@@ -1,0 +1,18 @@
+[package]
+name = "cv-platform-macos"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+block2 = "0.6"
+half = "2"
+objc2 = "0.6"
+objc2-core-ml = "0.3"
+objc2-foundation = "0.3"
+thiserror = "2"
+
+[lints]
+workspace = true

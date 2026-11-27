@@ -1,0 +1,40 @@
+[workspace]
+resolver = "3"
+members = [
+    "app",
+    "crates/domain",
+    "crates/i18n",
+    "crates/storage",
+    "crates/models",
+    "crates/audio",
+    "crates/transcription",
+    "crates/llm",
+    "crates/dictation",
+    "crates/meetings",
+    "crates/updater",
+    "crates/platform-macos",
+    "crates/ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license-file = "LICENSE"
+rust-version = "1.100"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+dbg_macro = "deny"
+todo = "deny"
+print_stdout = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

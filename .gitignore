@@ -1,0 +1,11 @@
+/target
+/dist
+*.part
+.DS_Store
+# Sparkle EdDSA private key: never commit (see RELEASING.md)
+*.key
+*_private_key*
+sparkle_private*
+/keys/
+# local test update feed
+/test-feed/
