@@ -293,3 +293,31 @@ pub fn form_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui, Id) -> R)
     ui.end_row();
     result
 }
+
+/// Flat progress bar: a visible track and an accent fill, no animation.
+pub fn progress_bar(ui: &mut Ui, t: &Tokens, fraction: f32) -> Response {
+    let height = 8.0;
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let fraction = fraction.clamp(0.0, 1.0);
+    response.widget_info(|| {
+        WidgetInfo::labeled(Role::ProgressIndicator, true, format!("{:.0}%", fraction * 100.0))
+    });
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        let r = egui::CornerRadius::same((height / 2.0) as u8);
+        painter.rect_filled(rect, r, t.surface_alt);
+        painter.rect_stroke(
+            rect,
+            r,
+            Stroke::new(theme::BORDER_WIDTH, t.border),
+            egui::StrokeKind::Inside,
+        );
+        if fraction > 0.0 {
+            let mut fill = rect;
+            fill.set_width((rect.width() * fraction).max(height));
+            painter.rect_filled(fill, r, t.accent);
+        }
+    }
+    response
+}

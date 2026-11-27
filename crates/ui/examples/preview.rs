@@ -77,7 +77,7 @@ fn main() -> anyhow_free::Result {
         commands,
         settings: Arc::new(RwLock::new(settings)),
         egui_slot: Arc::new(OnceLock::new()),
-        system_language: Lang::En,
+        system_language: preview_lang(),
         app_version: "0.1.0-preview",
     })?;
     Ok(())
@@ -85,8 +85,9 @@ fn main() -> anyhow_free::Result {
 
 /// Built-in prompts, as the app seeds them on first launch.
 fn seed_prompts(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
-    let i18n = I18n::new(Lang::En)?;
-    for seed in cv_llm::seeds(PromptLang::En) {
+    let i18n = I18n::new(preview_lang())?;
+    let plang = if preview_lang() == Lang::Fr { PromptLang::Fr } else { PromptLang::En };
+    for seed in cv_llm::seeds(plang) {
         let kind = match seed.kind {
             SeedKind::Summary => PromptKind::Summary,
             SeedKind::Merge => PromptKind::Merge,
@@ -157,4 +158,12 @@ fn seed_meetings(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
 /// Minimal error alias so the example needs no extra dependency.
 mod anyhow_free {
     pub type Result = std::result::Result<(), Box<dyn std::error::Error>>;
+}
+
+/// `CRAFTVOICE_PREVIEW_LANG=fr` shows the French interface.
+fn preview_lang() -> Lang {
+    match std::env::var("CRAFTVOICE_PREVIEW_LANG").as_deref() {
+        Ok("fr") => Lang::Fr,
+        _ => Lang::En,
+    }
 }

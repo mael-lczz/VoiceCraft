@@ -1,7 +1,7 @@
 //! Onboarding: permissions, model download, first dictation.
 
 use cv_domain::app::{Command, ModelState, Permission, PrivacyPaneId};
-use egui::{Align, Layout, ProgressBar, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Align, Layout, RichText, ScrollArea, TextEdit, Ui};
 
 use super::{model_failure_text, model_status_text, permission_text};
 use crate::app::{CraftApp, Section};
@@ -254,11 +254,11 @@ fn model_step(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
         ui.add_space(space::S);
         match &model {
             ModelState::Downloading { downloaded, total } => {
-                ui.add(
-                    ProgressBar::new(progress_fraction(*downloaded, *total))
-                        .fill(t.accent)
-                        .animate(false)
-                        .text(model_status_text(app, &model)),
+                widgets::progress_bar(ui, t, progress_fraction(*downloaded, *total));
+                ui.label(
+                    RichText::new(model_status_text(app, &model))
+                        .size(size::SMALL)
+                        .color(t.text_muted),
                 );
                 if ui
                     .add(widgets::secondary_button(t, &app.t("common-cancel")))
