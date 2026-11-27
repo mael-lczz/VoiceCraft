@@ -86,7 +86,11 @@ fn main() -> anyhow_free::Result {
 /// Built-in prompts, as the app seeds them on first launch.
 fn seed_prompts(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
     let i18n = I18n::new(preview_lang())?;
-    let plang = if preview_lang() == Lang::Fr { PromptLang::Fr } else { PromptLang::En };
+    let plang = if preview_lang() == Lang::Fr {
+        PromptLang::Fr
+    } else {
+        PromptLang::En
+    };
     for seed in cv_llm::seeds(plang) {
         let kind = match seed.kind {
             SeedKind::Summary => PromptKind::Summary,

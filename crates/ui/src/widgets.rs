@@ -301,7 +301,11 @@ pub fn progress_bar(ui: &mut Ui, t: &Tokens, fraction: f32) -> Response {
         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let fraction = fraction.clamp(0.0, 1.0);
     response.widget_info(|| {
-        WidgetInfo::labeled(Role::ProgressIndicator, true, format!("{:.0}%", fraction * 100.0))
+        WidgetInfo::labeled(
+            Role::ProgressIndicator,
+            true,
+            format!("{:.0}%", fraction * 100.0),
+        )
     });
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();

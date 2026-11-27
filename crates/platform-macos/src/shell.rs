@@ -138,7 +138,8 @@ pub fn menubar_install(
     on_select: impl Fn(isize) + Send + Sync + 'static,
 ) {
     let _ = MENU_CALLBACK.set(Box::new(on_select));
-    on_main(move |mtm| {
+    // Created once the AppKit event loop runs, so the status bar is ready.
+    on_main_later(move |mtm| {
         let item = NSStatusBar::systemStatusBar().statusItemWithLength(-1.0);
         if let Some(button) = item.button(mtm) {
             let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
@@ -397,7 +398,7 @@ fn layout(pill: &Pill, mtm: MainThreadMarker, content: &PillContent) {
 /// Creates the pill (hidden). `on_click` runs on the main thread.
 pub fn pill_install(on_click: impl Fn(PillClick) + Send + Sync + 'static) {
     let _ = PILL_CALLBACK.set(Box::new(on_click));
-    on_main(|mtm| {
+    on_main_later(|mtm| {
         let pill = create_pill(mtm);
         PILL.with(|p| *p.borrow_mut() = Some(pill));
     });
