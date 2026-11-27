@@ -1,0 +1,20 @@
+[package]
+name = "cv-models"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+fs4 = "1.1.0"
+hex = "0.4.3"
+sha2 = "0.11.2"
+thiserror = "2.0.21"
+ureq = "3.5.2"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"
