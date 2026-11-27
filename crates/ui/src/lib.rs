@@ -2,13 +2,17 @@
 #![forbid(unsafe_code)]
 
 mod app;
+mod panel;
 pub use eframe::egui;
 
 pub mod format;
 pub mod selection;
+mod snapshot;
 pub mod theme;
 mod views;
 pub mod widgets;
+
+pub use views::settings::ABOUT_PUBLIC_URL;
 
 use std::sync::{Arc, OnceLock, RwLock};
 

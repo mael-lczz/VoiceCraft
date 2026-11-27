@@ -9,10 +9,13 @@ use cv_domain::settings::UiLanguage;
 use cv_i18n::{Arg, I18n, Lang};
 use egui::{Context, Frame, Key, Margin, Modifiers, Panel, Stroke, Ui, ViewportCommand};
 
+use crate::panel::PanelState;
 use crate::theme::{self, SIDEBAR_WIDTH, space};
 use crate::views::history::HistoryView;
 use crate::views::home::HomeView;
+use crate::views::meetings::MeetingsView;
 use crate::views::onboarding::OnboardingView;
+use crate::views::settings::SettingsView;
 use crate::views::vocabulary::VocabView;
 use crate::views::{self};
 use crate::widgets;
@@ -68,9 +71,13 @@ pub struct CraftApp {
     pub history: HistoryView,
     pub vocab: VocabView,
     pub onboarding: OnboardingView,
+    pub meetings: MeetingsView,
+    pub settings_view: SettingsView,
+    pub panel: PanelState,
     copied: Option<(i64, Instant)>,
     seen_focus: Option<(FocusTarget, u64)>,
     applied_theme: Option<cv_domain::settings::Theme>,
+    tour: Option<crate::snapshot::Tour>,
 }
 
 impl CraftApp {
@@ -90,9 +97,13 @@ impl CraftApp {
             history: HistoryView::default(),
             vocab: VocabView::default(),
             onboarding: OnboardingView::default(),
+            meetings: MeetingsView::default(),
+            settings_view: SettingsView::default(),
+            panel: PanelState::default(),
             copied: None,
             seen_focus: None,
             applied_theme: None,
+            tour: crate::snapshot::Tour::from_env(),
         })
     }
 
@@ -194,6 +205,7 @@ impl CraftApp {
             FocusTarget::MeetingList => {
                 self.section = Section::Meetings;
                 self.requested_meeting = None;
+                self.meetings.open = None;
             }
             FocusTarget::MeetingWindow(id) => {
                 self.section = Section::Meetings;
@@ -272,6 +284,10 @@ impl CraftApp {
 impl eframe::App for CraftApp {
     fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.refresh(ctx);
+        if let Some(mut tour) = self.tour.take() {
+            tour.frame(self, ctx);
+            self.tour = Some(tour);
+        }
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
@@ -299,5 +315,6 @@ impl eframe::App for CraftApp {
                     }
                 });
             });
+        self.show_meeting_panel(&ctx);
     }
 }

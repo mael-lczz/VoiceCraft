@@ -1,0 +1,195 @@
+//! Settings: General, Dictation, Meetings, Prompts, History, Permissions.
+
+mod choices;
+mod dictation;
+mod general;
+mod history;
+mod licences;
+mod meetings;
+mod permissions;
+mod prompts;
+
+use std::collections::HashMap;
+
+use cv_domain::Settings;
+use cv_storage::{Prompt, PromptKind};
+use egui::{Response, ScrollArea, TextEdit, Ui};
+
+use self::licences::NoticeLine;
+use self::prompts::PromptsState;
+use crate::app::CraftApp;
+use crate::theme::{self, space};
+use crate::widgets;
+
+/// Public link shown in About. Empty until the project has a public page.
+pub const ABOUT_PUBLIC_URL: &str = "";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SettingsTab {
+    #[default]
+    General,
+    Dictation,
+    Meetings,
+    Prompts,
+    History,
+    Permissions,
+}
+
+impl SettingsTab {
+    const ALL: [Self; 6] = [
+        Self::General,
+        Self::Dictation,
+        Self::Meetings,
+        Self::Prompts,
+        Self::History,
+        Self::Permissions,
+    ];
+
+    fn label_key(self) -> &'static str {
+        match self {
+            Self::General => "settings-tab-general",
+            Self::Dictation => "settings-tab-dictation",
+            Self::Meetings => "settings-tab-meetings",
+            Self::Prompts => "settings-tab-prompts",
+            Self::History => "settings-tab-history",
+            Self::Permissions => "settings-tab-permissions",
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct SettingsView {
+    tab: SettingsTab,
+    /// Text fields that save when they lose focus, by field name.
+    buffers: HashMap<&'static str, String>,
+    /// Microphones, listed when the Dictation tab opens.
+    devices: Option<Vec<cv_audio::capture::InputDevice>>,
+    /// Slider / number edits that are not committed yet.
+    volume_edit: Option<f32>,
+    minutes_edit: Option<u32>,
+    /// API key being typed (never stored in settings).
+    api_key: String,
+    key_notice: Option<KeyNotice>,
+    confirm_delete_history: bool,
+    licences: Option<Vec<NoticeLine>>,
+    prompts: PromptsState,
+    pending_new_prompt: Option<PromptKind>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeyNotice {
+    Saved,
+    Removed,
+}
+
+impl SettingsView {
+    /// Opens the Prompts tab on a new prompt of `kind` (used by the merge dialog).
+    pub fn request_new_prompt(&mut self, kind: PromptKind) {
+        self.pending_new_prompt = Some(kind);
+        self.tab = SettingsTab::Prompts;
+    }
+}
+
+pub fn show(ui: &mut Ui, app: &mut CraftApp) {
+    let mut view = std::mem::take(&mut app.settings_view);
+    view.ui(ui, app);
+    app.settings_view = view;
+}
+
+impl SettingsView {
+    fn ui(&mut self, ui: &mut Ui, app: &mut CraftApp) {
+        let t = theme::tokens(ui.ctx());
+        widgets::page_title(ui, &t, &app.t("nav-settings"));
+        ui.add_space(space::XS);
+        let labels: Vec<String> = SettingsTab::ALL
+            .iter()
+            .map(|tab| app.t(tab.label_key()))
+            .collect();
+        let current = SettingsTab::ALL
+            .iter()
+            .position(|tab| *tab == self.tab)
+            .unwrap_or(0);
+        if let Some(index) = widgets::segmented(ui, &t, &labels, current)
+            && let Some(tab) = SettingsTab::ALL.get(index)
+        {
+            self.tab = *tab;
+        }
+        if self.tab != SettingsTab::Dictation {
+            self.devices = None;
+        }
+        ui.add_space(space::S);
+        if let Some(kind) = self.pending_new_prompt.take() {
+            self.prompts.create_new(app, kind);
+        }
+        ScrollArea::vertical()
+            .id_salt(("settings-scroll", self.tab as u8))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                match self.tab {
+                    SettingsTab::General => general::show(ui, app, self, &t),
+                    SettingsTab::Dictation => dictation::show(ui, app, self, &t),
+                    SettingsTab::Meetings => meetings::show(ui, app, self, &t),
+                    SettingsTab::Prompts => prompts::show(ui, app, self, &t),
+                    SettingsTab::History => history::show(ui, app, self, &t),
+                    SettingsTab::Permissions => permissions::show(ui, app, &t),
+                }
+                ui.add_space(space::L);
+            });
+    }
+}
+
+/// Display name of a prompt in dropdowns: its name, marked when it is the default one.
+pub fn prompt_option_label(app: &CraftApp, prompt: &Prompt) -> String {
+    if prompt.is_default {
+        app.t_args(
+            "prompts-default-label",
+            &[("name", prompt.name.clone().into())],
+        )
+    } else {
+        prompt.name.clone()
+    }
+}
+
+/// Checkbox bound to a boolean setting.
+fn toggle(
+    ui: &mut Ui,
+    app: &mut CraftApp,
+    label: &str,
+    get: impl Fn(&Settings) -> bool,
+    set: impl FnOnce(&mut Settings, bool),
+) {
+    let mut value = get(&app.settings);
+    if ui.checkbox(&mut value, label).changed() {
+        app.edit_settings(|s| set(s, value));
+    }
+}
+
+/// Single-line field kept in `buffers`; returns the new text when the user finished editing.
+fn text_field(
+    ui: &mut Ui,
+    buffers: &mut HashMap<&'static str, String>,
+    key: &'static str,
+    current: &str,
+    hint: &str,
+) -> (Response, Option<String>) {
+    let buffer = buffers.entry(key).or_insert_with(|| current.to_owned());
+    let response = ui.add(
+        TextEdit::singleline(buffer)
+            .hint_text(hint)
+            .desired_width(300.0),
+    );
+    let mut committed = None;
+    if response.lost_focus() && buffer.as_str() != current {
+        committed = Some(buffer.clone());
+    } else if !response.has_focus() && buffer.as_str() != current {
+        *buffer = current.to_owned();
+    }
+    (response, committed)
+}
+
+impl SettingsView {
+    /// Opens a given tab (used by the development snapshot tour).
+    pub fn set_tab(&mut self, tab: SettingsTab) {
+        self.tab = tab;
+    }
+}

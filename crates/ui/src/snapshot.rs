@@ -1,0 +1,168 @@
+//! Development tour: when `CRAFTVOICE_SNAPSHOT_DIR` is set, the window walks through every
+//! screen, saves a PNG of each into that folder, then quits. Used to check layouts without
+//! screen-recording permission. Inactive otherwise.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use egui::{ColorImage, Context, ThemePreference};
+
+use crate::app::{CraftApp, Section};
+use crate::views::settings::SettingsTab;
+
+#[derive(Debug, Clone, Copy)]
+enum Screen {
+    Onboarding(usize),
+    Section(Section),
+    MeetingDetail,
+    Settings(SettingsTab),
+}
+
+const STEPS: &[(&str, Screen, bool)] = &[
+    ("01-onboarding-permissions", Screen::Onboarding(0), false),
+    ("02-onboarding-model", Screen::Onboarding(1), false),
+    ("03-onboarding-try", Screen::Onboarding(2), false),
+    ("04-home", Screen::Section(Section::Home), false),
+    ("05-meetings", Screen::Section(Section::Meetings), false),
+    ("06-meeting-detail", Screen::MeetingDetail, false),
+    ("07-history", Screen::Section(Section::History), false),
+    ("08-vocabulary", Screen::Section(Section::Vocabulary), false),
+    (
+        "09-settings-general",
+        Screen::Settings(SettingsTab::General),
+        false,
+    ),
+    (
+        "10-settings-dictation",
+        Screen::Settings(SettingsTab::Dictation),
+        false,
+    ),
+    (
+        "11-settings-meetings",
+        Screen::Settings(SettingsTab::Meetings),
+        false,
+    ),
+    (
+        "12-settings-prompts",
+        Screen::Settings(SettingsTab::Prompts),
+        false,
+    ),
+    (
+        "13-settings-history",
+        Screen::Settings(SettingsTab::History),
+        false,
+    ),
+    (
+        "14-settings-permissions",
+        Screen::Settings(SettingsTab::Permissions),
+        false,
+    ),
+    ("15-home-dark", Screen::Section(Section::Home), true),
+    ("16-meetings-dark", Screen::Section(Section::Meetings), true),
+    (
+        "17-settings-general-dark",
+        Screen::Settings(SettingsTab::General),
+        true,
+    ),
+];
+
+/// Frames to wait after switching screens before capturing (layout settles, lists load).
+const SETTLE_FRAMES: u32 = 12;
+
+/// State of the tour.
+#[derive(Debug)]
+pub struct Tour {
+    dir: PathBuf,
+    step: usize,
+    frames: u32,
+    waiting: Option<Arc<std::sync::Mutex<Option<Arc<ColorImage>>>>>,
+}
+
+impl Tour {
+    /// Starts a tour if `CRAFTVOICE_SNAPSHOT_DIR` is set.
+    pub fn from_env() -> Option<Self> {
+        let dir = PathBuf::from(std::env::var_os("CRAFTVOICE_SNAPSHOT_DIR")?);
+        std::fs::create_dir_all(&dir).ok()?;
+        Some(Self {
+            dir,
+            step: 0,
+            frames: 0,
+            waiting: None,
+        })
+    }
+
+    fn apply(app: &mut CraftApp, ctx: &Context, screen: Screen, dark: bool) {
+        ctx.set_theme(if dark {
+            ThemePreference::Dark
+        } else {
+            ThemePreference::Light
+        });
+        match screen {
+            Screen::Onboarding(step) => {
+                app.onboarding_forced = true;
+                app.onboarding.set_step(step);
+            }
+            Screen::Section(section) => {
+                app.onboarding_forced = false;
+                app.section = section;
+            }
+            Screen::MeetingDetail => {
+                app.onboarding_forced = false;
+                app.section = Section::Meetings;
+                app.requested_meeting = app.meetings.first_meeting_id();
+            }
+            Screen::Settings(tab) => {
+                app.onboarding_forced = false;
+                app.section = Section::Settings;
+                app.settings_view.set_tab(tab);
+            }
+        }
+    }
+
+    /// Advances the tour by one frame.
+    pub fn frame(&mut self, app: &mut CraftApp, ctx: &Context) {
+        ctx.request_repaint();
+        let Some(&(name, screen, dark)) = STEPS.get(self.step) else {
+            std::process::exit(0);
+        };
+        if let Some(slot) = &self.waiting {
+            let image = slot.lock().ok().and_then(|mut s| s.take());
+            if let Some(image) = image {
+                save_png(&self.dir.join(format!("{name}.png")), &image);
+                self.waiting = None;
+                self.step += 1;
+                self.frames = 0;
+            }
+            return;
+        }
+        if self.frames == 0 {
+            Self::apply(app, ctx, screen, dark);
+        }
+        self.frames += 1;
+        if self.frames >= SETTLE_FRAMES {
+            let slot = Arc::new(std::sync::Mutex::new(None));
+            let target = slot.clone();
+            ctx.request_screenshot(move |image| {
+                if let Ok(mut s) = target.lock() {
+                    *s = Some(image);
+                }
+            });
+            self.waiting = Some(slot);
+        }
+    }
+}
+
+fn save_png(path: &std::path::Path, image: &ColorImage) {
+    let Ok(file) = std::fs::File::create(path) else {
+        return;
+    };
+    let [w, h] = image.size;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let Ok(mut writer) = encoder.write_header() else {
+        return;
+    };
+    let bytes: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
+    let _ = writer.write_image_data(&bytes);
+}

@@ -224,3 +224,18 @@ pub fn last_check_ms() -> Option<u64> {
         v => Some(v),
     }
 }
+
+/// Silent check (downloads the update when automatic install is on). Used at startup by the
+/// development update test (`CRAFTVOICE_DEV_UPDATE_CHECK=1`).
+pub fn check_in_background() {
+    on_main(|_| {
+        SPARKLE.with(|s| {
+            if let Some(sp) = s.borrow().as_ref()
+                && let Some(u) = updater(&sp.controller)
+            {
+                // SAFETY: documented SPUUpdater method.
+                let _: () = unsafe { msg_send![&*u, checkForUpdatesInBackground] };
+            }
+        });
+    });
+}

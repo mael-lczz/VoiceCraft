@@ -1,7 +1,7 @@
 //! Reusable widgets. Colours and sizes come from `theme`.
 
 use egui::{
-    Align, Align2, Button, Context, FontId, Frame, Id, Layout, Margin, Modal, Response, RichText,
+    Align, Button, ComboBox, Context, FontId, Frame, Id, Layout, Margin, Modal, Response, RichText,
     Role, Sense, Stroke, Ui, UiBuilder, WidgetInfo, vec2,
 };
 
@@ -143,13 +143,21 @@ pub fn nav_item(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> Respons
         } else {
             (theme::medium(), t.text)
         };
-        painter.text(
-            rect.left_center() + vec2(space::M, 0.0),
-            Align2::LEFT_CENTER,
-            label,
+        // Long labels are cut with an ellipsis; the full text stays in the hover text and
+        // the accessibility label.
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            label.to_owned(),
             FontId::new(size::BODY, family),
             color,
         );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 2.0 * space::M);
+        let galley = painter.layout_job(job);
+        let pos = rect.left_center() + vec2(space::M, -galley.size().y / 2.0);
+        let truncated = galley.elided;
+        painter.galley(pos, galley, color);
+        if truncated {
+            return response.on_hover_text(label);
+        }
     }
     response
 }
@@ -215,4 +223,73 @@ pub fn confirm_modal(ctx: &Context, t: &Tokens, id: Id, text: &ConfirmText<'_>) 
         None if response.should_close() => Some(false),
         None => None,
     }
+}
+
+/// Segmented control (tabs): returns the index clicked this frame.
+pub fn segmented(ui: &mut Ui, t: &Tokens, labels: &[String], selected: usize) -> Option<usize> {
+    let mut clicked = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = space::XS;
+        for (index, label) in labels.iter().enumerate() {
+            let on = index == selected;
+            let (fill, color, family) = if on {
+                (t.selection(), t.accent, theme::semibold())
+            } else {
+                (t.surface_alt, t.text, theme::medium())
+            };
+            let button = Button::new(RichText::new(label).color(color).family(family))
+                .fill(fill)
+                .stroke(Stroke::new(
+                    theme::BORDER_WIDTH,
+                    if on { t.accent } else { t.border },
+                ))
+                .min_size(vec2(0.0, CONTROL_HEIGHT));
+            let response = ui.add(button);
+            response.widget_info(|| WidgetInfo::selected(Role::Tab, true, on, label));
+            if response.clicked() {
+                clicked = Some(index);
+            }
+        }
+    });
+    clicked
+}
+
+/// Dropdown over `options`; returns the newly chosen value, if any. `label` is the
+/// accessible name.
+pub fn dropdown<T: PartialEq + Clone>(
+    ui: &mut Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    label: &str,
+    current: &T,
+    options: &[(T, String)],
+) -> Option<T> {
+    let selected_text = options
+        .iter()
+        .find(|(value, _)| value == current)
+        .map(|(_, text)| text.clone())
+        .unwrap_or_default();
+    let mut chosen = None;
+    let response = ComboBox::from_id_salt(id)
+        .selected_text(selected_text)
+        .width(260.0)
+        .show_ui(ui, |ui| {
+            for (value, text) in options {
+                if ui.selectable_label(value == current, text).clicked() {
+                    chosen = Some(value.clone());
+                }
+            }
+        });
+    response
+        .response
+        .widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label));
+    chosen
+}
+
+/// One row of a settings form: a label and a control, both in a two-column grid. The control
+/// gets the id of the label so it can call `Response::labelled_by`.
+pub fn form_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui, Id) -> R) -> R {
+    let label_response = ui.label(label);
+    let result = add(ui, label_response.id);
+    ui.end_row();
+    result
 }

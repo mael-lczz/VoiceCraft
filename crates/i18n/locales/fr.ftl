@@ -160,3 +160,217 @@ prompt-name-team-standup = Point d'équipe
 prompt-name-interview = Entretien
 prompt-name-merge-default = Fusion par défaut
 prompt-name-ask-default = Réponse par défaut
+
+## Shared formats and AI errors
+date-format = %d/%m/%Y
+time-format = %H:%M
+ai-error-offline = Impossible de joindre le fournisseur d’IA — vérifiez Réglages › Réunions.
+ai-error-auth = Le fournisseur d’IA a refusé la clé d’API — vérifiez Réglages › Réunions.
+ai-error-model-not-found = Le fournisseur d’IA ne connaît pas ce modèle — vérifiez Réglages › Réunions.
+ai-error-rate-limited = Le fournisseur d’IA limite les requêtes. Réessayez dans un instant.
+ai-error-other = La requête à l’IA a échoué. Réessayez.
+
+## Language names
+lang-name-fr = Français
+lang-name-en = Anglais
+lang-name-de = Allemand
+lang-name-es = Espagnol
+lang-name-it = Italien
+lang-name-nl = Néerlandais
+lang-name-pt = Portugais
+
+## Meetings list
+meetings-start = Démarrer une réunion
+meetings-open = Ouvrir
+meetings-open-live = Ouvrir
+meetings-recording = Enregistrement · { $time }
+meetings-search-hint = Rechercher dans les réunions
+meetings-empty = Aucune réunion pour l’instant.
+meetings-empty-search = Aucune réunion ne correspond à cette recherche.
+meetings-count =
+    { $count ->
+        [one] { $count } réunion
+       *[other] { $count } réunions
+    }
+meetings-selected =
+    { $count ->
+        [one] { $count } réunion sélectionnée
+       *[other] { $count } réunions sélectionnées
+    }
+meetings-select-row = Sélectionner la réunion « { $title } »
+meetings-day-today = Aujourd’hui
+meetings-day-yesterday = Hier
+meetings-status-recording = Enregistrement
+meetings-status-transcribing = Transcription
+meetings-status-done = Terminée
+meetings-status-failed = Échec
+meetings-merged-marker = Fusionnée
+meetings-delete-selected = Supprimer ({ $count })
+meetings-merge-selected = Fusionner ({ $count })
+meetings-live-excluded = La réunion en cours d’enregistrement n’est pas incluse.
+meetings-confirm-delete-title =
+    { $count ->
+        [one] Supprimer { $count } réunion ?
+       *[other] Supprimer { $count } réunions ?
+    }
+meetings-confirm-delete-body = Leurs transcriptions et leurs résumés seront supprimés définitivement. Cette action est irréversible.
+
+## Merge dialog
+meetings-merge-title =
+    { $count ->
+        [one] Fusionner { $count } réunion
+       *[other] Fusionner { $count } réunions
+    }
+meetings-merge-keeps-originals = Les réunions d’origine sont conservées.
+meetings-merge-name = Titre
+meetings-merged-default-title = Réunion fusionnée { $date }
+meetings-merge-prompt = Prompt
+meetings-merge-prompt-note = Les prompts se modifient dans Réglages › Prompts.
+meetings-merge-confirm = Fusionner
+meetings-merge-running = Fusion en cours…
+meetings-merge-cancel-ai = Annuler la fusion
+
+## Meeting detail
+meetings-back = Retour
+meetings-title-hint = Titre de la réunion
+meetings-not-found = Cette réunion n’existe plus.
+meetings-my-notes = Mes notes
+meetings-notes-hint = Vos propres notes pour cette réunion
+meetings-summary = Résumé
+meetings-summary-prompt = Prompt du résumé
+meetings-summary-generate = Générer
+meetings-summary-regenerate = Régénérer
+meetings-summary-cancel = Annuler
+meetings-summary-running = Rédaction du résumé…
+meetings-summary-none = Pas encore de résumé.
+meetings-summary-after-end = Le résumé peut être généré une fois la réunion terminée et transcrite.
+meetings-transcript = Transcription
+meetings-transcript-empty = Pas encore de transcription.
+meetings-copy-markdown = Copier en Markdown
+meetings-copy-transcript = Copier la transcription
+
+## Live meeting
+meetings-live-title = Enregistrement
+meetings-live-mic-on = Micro : activé
+meetings-live-mic-off = Micro : coupé
+meetings-live-system-on = Audio du système : activé
+meetings-live-system-off = Audio du système : désactivé
+meetings-live-pending =
+    { $count ->
+        [one] { $count } segment en attente de transcription
+       *[other] { $count } segments en attente de transcription
+    }
+meetings-live-mute = Couper le micro
+meetings-live-unmute = Réactiver le micro
+meetings-live-stop = Arrêter la réunion
+meetings-live-note = Fermer les fenêtres n’arrête pas l’enregistrement. Utilisez « Arrêter la réunion » pour le terminer.
+
+## Floating meeting panel
+panel-title = Réunion CraftVoice
+panel-open = Ouvrir dans CraftVoice
+panel-all-meetings = Toutes les réunions
+
+## Prompts
+prompts-new = Nouveau prompt
+prompts-new-name = Nouveau prompt
+prompts-restore-default = Restaurer le prompt par défaut
+prompts-restore-hint-builtin = Réécrit ce prompt avec le texte d’origine.
+prompts-restore-hint-custom = Revient au prompt par défaut. Ce prompt personnalisé n’est pas modifié.
+prompts-default-label = { $name } (par défaut)
+prompts-in-use-label = { $name } · utilisé
+prompts-name = Nom
+prompts-body = Texte du prompt
+prompts-empty = Aucun prompt à afficher.
+prompts-use-summaries = Utiliser pour les résumés
+prompts-use-merges = Utiliser pour les fusions
+prompts-confirm-delete-title = Supprimer « { $name } » ?
+prompts-confirm-delete-body = Ce prompt sera supprimé définitivement.
+
+## Settings
+settings-option-system = Système
+settings-language = Langue de l’interface
+settings-ui-language-en = English
+settings-ui-language-fr = Français
+settings-theme = Thème
+settings-theme-light = Clair
+settings-theme-dark = Sombre
+settings-updates = Mises à jour
+settings-updates-auto-check = Rechercher les mises à jour automatiquement
+settings-updates-auto-install = Télécharger et installer automatiquement
+settings-updates-check-now = Vérifier maintenant
+settings-updates-checking = Vérification…
+settings-updates-last-checked = Dernière vérification : { $date }
+settings-updates-never = jamais
+settings-updates-installed = Version installée : { $version }
+settings-updates-waiting = Une mise à jour s’installera à la fin de l’enregistrement en cours.
+settings-about = À propos
+settings-licences = Licences tierces
+
+settings-shortcut = Raccourci
+settings-shortcut-right-option = ⌥ droite seule
+settings-shortcut-fn = fn seule
+settings-shortcut-custom = { $shortcut } (personnalisé)
+settings-mode = Mode
+settings-mode-hold-or-tap = Maintenir ou appuyer
+settings-mode-hold-only = Maintenir seulement
+settings-mode-toggle = Bascule
+settings-mode-hold-or-tap-help = Maintenez le raccourci pendant que vous parlez, ou appuyez une fois pour démarrer et une autre fois pour arrêter.
+settings-mode-hold-only-help = L’enregistrement dure tant que vous maintenez le raccourci.
+settings-mode-toggle-help = Appuyez sur le raccourci pour démarrer, puis encore pour arrêter.
+settings-microphone = Microphone
+settings-mic-default = Par défaut du système
+settings-mic-missing = Microphone indisponible
+settings-sensitivity = Sensibilité d’entrée
+settings-sensitivity-normal = Normale
+settings-sensitivity-low = Faible
+settings-sensitivity-off = Désactivée
+settings-max-minutes = Durée maximale d’une dictée (minutes)
+settings-sounds = Jouer des sons
+settings-volume = Volume
+settings-add-space = Ajouter une espace après le collage
+settings-copy-only = Copier seulement (ne jamais coller)
+settings-light-cleanup = Nettoyage léger (anglais)
+settings-voice-commands = Commandes vocales (anglais)
+settings-dictation-languages = Langues de dictée
+settings-dictation-languages-help = Au moins une langue est requise.
+settings-engine = Moteur de reconnaissance
+settings-engine-parakeet = Parakeet Ultra — moteur principal
+settings-engine-permanent = Parakeet Ultra est le moteur de reconnaissance permanent de CraftVoice. Il ne peut être ni retiré, ni désactivé, ni remplacé.
+settings-engine-whisper = Whisper Large v3 Turbo
+settings-engine-apple-speech = Apple Speech
+settings-engine-later = { $name } : disponible dans une version ultérieure
+
+settings-system-audio = Capturer l’audio du système pendant les réunions
+settings-summary-language = Langue du résumé
+settings-summary-language-same = Celle de la réunion
+settings-provider = Fournisseur d’IA
+settings-provider-ollama = Ollama
+settings-provider-openai = Compatible OpenAI
+settings-base-url = URL de base
+settings-model = Modèle
+settings-model-hint = Nom du modèle
+settings-api-key = Clé d’API
+settings-api-key-save = Enregistrer la clé
+settings-api-key-remove = Supprimer la clé
+settings-api-key-saved = La clé est enregistrée dans le Trousseau.
+settings-api-key-removed = La clé est supprimée du Trousseau.
+settings-test = Tester
+settings-test-running = Test en cours…
+settings-test-ok = Le fournisseur répond correctement.
+settings-provider-note = Le prompt de résumé par défaut et la règle de langue s’appliquent à tous les fournisseurs.
+
+settings-prompts-summary = Prompts de résumé
+settings-prompts-merge = Prompts de fusion
+settings-prompts-ask = Modèles « Demander »
+settings-prompts-ask-note = Poser des questions sur une réunion arrive dans une version ultérieure. Ces modèles sont conservés pour cela.
+
+settings-history-enabled = Conserver un historique des dictées
+settings-retention = Conserver l’historique
+settings-retention-forever = Pour toujours
+settings-retention-last-100 = 100 dernières
+settings-retention-3-days = 3 jours
+settings-retention-2-weeks = 2 semaines
+settings-retention-3-months = 3 mois
+
+permission-system-audio-name = Enregistrement de l’audio du système
+permission-system-audio-why = Nécessaire pour transcrire les autres participants. macOS le demande à votre première réunion.

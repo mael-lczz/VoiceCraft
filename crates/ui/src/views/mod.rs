@@ -7,7 +7,7 @@ pub mod onboarding;
 pub mod settings;
 pub mod vocabulary;
 
-use cv_domain::app::{ModelFailure, ModelState, Permission};
+use cv_domain::app::{FailureKind, ModelFailure, ModelState, Permission};
 
 use crate::app::CraftApp;
 use crate::format::{megabytes, num};
@@ -58,5 +58,16 @@ pub fn permission_text(app: &CraftApp, permission: Permission) -> String {
         Permission::Denied => app.t("permission-denied"),
         Permission::NotAsked => app.t("permission-not-asked"),
         Permission::Unknown => app.t("permission-unknown"),
+    }
+}
+
+/// Message for a failed AI request (summary, merge, provider test).
+pub fn ai_failure_text(app: &CraftApp, kind: FailureKind) -> String {
+    match kind {
+        FailureKind::AiOffline => app.t("ai-error-offline"),
+        FailureKind::AiAuth => app.t("ai-error-auth"),
+        FailureKind::AiModelNotFound => app.t("ai-error-model-not-found"),
+        FailureKind::AiRateLimited => app.t("ai-error-rate-limited"),
+        _ => app.t("ai-error-other"),
     }
 }

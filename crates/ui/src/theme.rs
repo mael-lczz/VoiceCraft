@@ -135,6 +135,9 @@ pub fn semibold() -> FontFamily {
     FontFamily::Name(Arc::from("Inter-600"))
 }
 
+/// macOS font that contains the keyboard modifier symbols.
+const SYSTEM_SYMBOLS_FONT: &str = "/System/Library/Fonts/Apple Symbols.ttf";
+
 /// Embeds Inter; egui's default fonts stay as fallback for missing glyphs.
 pub fn install_fonts(ctx: &Context) {
     let mut defs = FontDefinitions::default();
@@ -156,11 +159,20 @@ pub fn install_fonts(ctx: &Context) {
         defs.font_data
             .insert(name.to_owned(), Arc::new(FontData::from_static(bytes)));
     }
-    let fallback: Vec<String> = defs
+    let mut fallback: Vec<String> = defs
         .families
         .get(&FontFamily::Proportional)
         .cloned()
         .unwrap_or_default();
+    // Key symbols (⌘ ⌥ ⌃ ⇧) are not in Inter or egui's fonts: read macOS's own symbol font at
+    // runtime (not redistributed). Without it the shortcut still shows its key name.
+    if let Ok(bytes) = std::fs::read(SYSTEM_SYMBOLS_FONT) {
+        defs.font_data.insert(
+            "system-symbols".to_owned(),
+            Arc::new(FontData::from_owned(bytes)),
+        );
+        fallback.push("system-symbols".to_owned());
+    }
     for (family, name) in [
         (FontFamily::Proportional, "Inter-400"),
         (medium(), "Inter-500"),

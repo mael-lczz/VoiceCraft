@@ -41,6 +41,10 @@ pub fn start(sv: &Services) {
         if sparkle::start(mtm, hooks).is_ok() {
             apply_preferences(&sv.settings());
             sv.set_state(|s| s.update.last_check_ms = sparkle::last_check_ms());
+            // Development update test (see RELEASING.md): check right away, in the background.
+            if std::env::var_os("CRAFTVOICE_DEV_UPDATE_CHECK").is_some() {
+                sparkle::check_in_background();
+            }
         }
     });
 }

@@ -1,0 +1,469 @@
+//! Meetings: list grouped by day, multi-select, merge and delete, and the detail view.
+
+mod detail;
+pub mod export;
+mod merge;
+
+use chrono::{Local, NaiveDate};
+use cv_domain::MeetingId;
+use cv_domain::app::Command;
+use cv_storage::{Meeting, MeetingStatus};
+use egui::{Align, Checkbox, Frame, Id, Layout, Margin, RichText, ScrollArea, Sense, Stroke};
+use egui::{Role, TextEdit, Ui, WidgetInfo};
+
+use self::detail::DetailState;
+use self::export::{DayLabel, day_label, duration_secs, elapsed_secs, format_clock, group_by_day};
+use self::merge::MergeDialog;
+use crate::app::CraftApp;
+use crate::format::{format_local, num};
+use crate::selection::{MultiSelect, fetch_limit, split_page};
+use crate::theme::{self, CONTROL_HEIGHT, Tokens, radius, size, space};
+use crate::widgets::{self, ConfirmText};
+
+/// Rows per page.
+pub const PAGE_SIZE: usize = 50;
+
+pub struct MeetingsView {
+    query: String,
+    applied_query: String,
+    pages: usize,
+    meetings: Vec<Meeting>,
+    has_more: bool,
+    loaded_version: Option<u64>,
+    reload: bool,
+    select: MultiSelect<MeetingId>,
+    confirm_delete: bool,
+    merge: Option<MergeDialog>,
+    /// Meeting shown in the detail view.
+    pub open: Option<MeetingId>,
+    detail: DetailState,
+}
+
+impl Default for MeetingsView {
+    fn default() -> Self {
+        Self {
+            query: String::new(),
+            applied_query: String::new(),
+            pages: 1,
+            meetings: Vec::new(),
+            has_more: false,
+            loaded_version: None,
+            reload: true,
+            select: MultiSelect::default(),
+            confirm_delete: false,
+            merge: None,
+            open: None,
+            detail: DetailState::default(),
+        }
+    }
+}
+
+pub fn show(ui: &mut Ui, app: &mut CraftApp) {
+    let mut view = std::mem::take(&mut app.meetings);
+    if let Some(id) = app.requested_meeting.take() {
+        view.open = Some(id);
+    }
+    view.ui(ui, app);
+    app.meetings = view;
+}
+
+impl MeetingsView {
+    fn ids(&self) -> Vec<MeetingId> {
+        self.meetings.iter().map(|m| m.id).collect()
+    }
+
+    fn load(&mut self, app: &mut CraftApp) {
+        if self.query != self.applied_query {
+            self.pages = 1;
+        }
+        let limit = fetch_limit(self.pages, PAGE_SIZE);
+        match app
+            .shared
+            .storage
+            .list_meetings(Some(&self.query), limit, 0)
+        {
+            Ok(mut rows) => {
+                self.has_more = split_page(&mut rows, self.pages, PAGE_SIZE);
+                self.meetings = rows;
+                let ids = self.ids();
+                self.select.retain_existing(&ids);
+            }
+            Err(_) => app.notice = Some(app.t("common-error-generic")),
+        }
+        self.applied_query = self.query.clone();
+        self.loaded_version = Some(app.state.data_version);
+        self.reload = false;
+    }
+
+    fn ui(&mut self, ui: &mut Ui, app: &mut CraftApp) {
+        if app.state.meeting.is_some() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs(1));
+        }
+        if let Some(id) = self.open {
+            if detail::show(ui, app, &mut self.detail, id) {
+                self.open = None;
+                self.reload = true;
+            }
+            return;
+        }
+        let t = theme::tokens(ui.ctx());
+        if self.reload
+            || self.loaded_version != Some(app.state.data_version)
+            || self.query != self.applied_query
+        {
+            self.load(app);
+        }
+
+        self.header(ui, app, &t);
+        ui.add(
+            TextEdit::singleline(&mut self.query)
+                .id(Id::unique("meetings-search"))
+                .hint_text(app.t("meetings-search-hint"))
+                .desired_width(f32::INFINITY)
+                .min_size(egui::vec2(0.0, CONTROL_HEIGHT)),
+        );
+        self.selection_bar(ui, app, &t);
+
+        let mut open = None;
+        ScrollArea::vertical()
+            .id_salt("meetings-scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if self.meetings.is_empty() {
+                    let title = if self.applied_query.is_empty() {
+                        app.t("meetings-empty")
+                    } else {
+                        app.t("meetings-empty-search")
+                    };
+                    widgets::empty_state(ui, &t, &title, None);
+                }
+                open = self.rows(ui, app, &t);
+                if self.has_more {
+                    ui.add_space(space::S);
+                    if ui
+                        .add(widgets::secondary_button(&t, &app.t("history-load-more")))
+                        .clicked()
+                    {
+                        self.pages += 1;
+                        self.reload = true;
+                    }
+                }
+                ui.add_space(space::L);
+            });
+        if open.is_some() {
+            self.open = open;
+        }
+
+        self.delete_dialog(ui, app, &t);
+        merge::show(ui, app, self, &t);
+    }
+
+    fn header(&mut self, ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
+        ui.horizontal(|ui| {
+            ui.set_min_height(CONTROL_HEIGHT);
+            widgets::page_title(ui, t, &app.t("nav-meetings"));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if let Some(live) = app.state.meeting.clone() {
+                    if ui
+                        .add(widgets::secondary_button(t, &app.t("meetings-open-live")))
+                        .clicked()
+                    {
+                        self.open = Some(live.id);
+                    }
+                    let secs = elapsed_secs(live.started_at_ms, export::now_unix_ms());
+                    let text =
+                        app.t_args("meetings-recording", &[("time", format_clock(secs).into())]);
+                    ui.label(
+                        RichText::new(text)
+                            .color(t.danger)
+                            .family(theme::semibold()),
+                    );
+                } else if ui
+                    .add(widgets::primary_button(t, &app.t("meetings-start")))
+                    .clicked()
+                {
+                    app.send(Command::StartMeeting);
+                }
+            });
+        });
+    }
+
+    /// Selected ids that may be deleted or merged (never the meeting being recorded).
+    fn actionable(&self, app: &CraftApp) -> (Vec<MeetingId>, bool) {
+        let live = app.state.meeting.as_ref().map(|m| m.id);
+        let selected = self.select.ids_in(&self.ids());
+        let excluded = live.is_some_and(|id| selected.contains(&id));
+        (
+            selected
+                .into_iter()
+                .filter(|id| Some(*id) != live)
+                .collect(),
+            excluded,
+        )
+    }
+
+    fn selection_bar(&mut self, ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
+        ui.horizontal(|ui| {
+            ui.set_min_height(CONTROL_HEIGHT);
+            let selected = self.select.len();
+            if selected == 0 {
+                let count = num(self.meetings.len() as u64);
+                ui.label(widgets::muted(
+                    t,
+                    app.t_args("meetings-count", &[("count", count)]),
+                ));
+                return;
+            }
+            let (ids, excluded) = self.actionable(app);
+            ui.label(app.t_args("meetings-selected", &[("count", num(selected as u64))]));
+            if ui
+                .add(widgets::secondary_button(
+                    t,
+                    &app.t("history-clear-selection"),
+                ))
+                .clicked()
+            {
+                self.select.clear();
+            }
+            if excluded {
+                ui.label(widgets::small_muted(t, app.t("meetings-live-excluded")));
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let delete = app.t_args(
+                    "meetings-delete-selected",
+                    &[("count", num(ids.len() as u64))],
+                );
+                if ui
+                    .add_enabled(!ids.is_empty(), widgets::danger_button(t, &delete))
+                    .clicked()
+                {
+                    self.confirm_delete = true;
+                }
+                let merge_label = app.t_args(
+                    "meetings-merge-selected",
+                    &[("count", num(ids.len() as u64))],
+                );
+                if ui
+                    .add_enabled(ids.len() >= 2, widgets::secondary_button(t, &merge_label))
+                    .clicked()
+                {
+                    self.merge = Some(MergeDialog::new(app, ids));
+                }
+            });
+        });
+    }
+
+    /// Draws the grouped rows; returns the meeting to open, if a row asked for it.
+    fn rows(&mut self, ui: &mut Ui, app: &mut CraftApp, t: &Tokens) -> Option<MeetingId> {
+        let ids = self.ids();
+        let live = app.state.meeting.as_ref().map(|m| m.id);
+        let today = Local::now().date_naive();
+        let days: Vec<NaiveDate> = self
+            .meetings
+            .iter()
+            .map(|m| local_day(m.started_at_ms))
+            .collect();
+        let mut open = None;
+        for (day, range) in group_by_day(&days) {
+            let heading = match day_label(day, today) {
+                DayLabel::Today => app.t("meetings-day-today"),
+                DayLabel::Yesterday => app.t("meetings-day-yesterday"),
+                DayLabel::Date(d) => d.format(&app.t("date-format")).to_string(),
+            };
+            ui.add_space(space::S);
+            ui.label(
+                RichText::new(heading)
+                    .size(size::SMALL)
+                    .family(theme::semibold())
+                    .color(t.text_muted),
+            );
+            ui.add_space(space::XS);
+            for index in range {
+                let Some(meeting) = self.meetings.get(index) else {
+                    continue;
+                };
+                if draw_row(ui, app, t, &ids, index, meeting, live, &mut self.select) {
+                    open = Some(meeting.id);
+                }
+            }
+        }
+        open
+    }
+
+    fn delete_dialog(&mut self, ui: &Ui, app: &mut CraftApp, t: &Tokens) {
+        if !self.confirm_delete {
+            return;
+        }
+        let (ids, excluded) = self.actionable(app);
+        let title = app.t_args(
+            "meetings-confirm-delete-title",
+            &[("count", num(ids.len() as u64))],
+        );
+        let mut body = app.t("meetings-confirm-delete-body");
+        if excluded {
+            body.push(' ');
+            body.push_str(&app.t("meetings-live-excluded"));
+        }
+        let text = ConfirmText {
+            title: &title,
+            body: &body,
+            confirm: &app.t("common-delete"),
+            cancel: &app.t("common-cancel"),
+        };
+        let Some(confirmed) =
+            widgets::confirm_modal(ui.ctx(), t, Id::unique("meetings-delete-confirm"), &text)
+        else {
+            return;
+        };
+        self.confirm_delete = false;
+        if !confirmed {
+            return;
+        }
+        match app.shared.storage.delete_meetings(&ids) {
+            Ok(_) => {
+                self.select.clear();
+                self.reload = true;
+            }
+            Err(_) => app.notice = Some(app.t("common-error-generic")),
+        }
+    }
+}
+
+fn local_day(ms: i64) -> NaiveDate {
+    chrono::DateTime::from_timestamp_millis(ms)
+        .map(|utc| utc.with_timezone(&Local).date_naive())
+        .unwrap_or_default()
+}
+
+pub(super) fn status_text(app: &CraftApp, status: MeetingStatus) -> String {
+    match status {
+        MeetingStatus::Recording => app.t("meetings-status-recording"),
+        MeetingStatus::Transcribing => app.t("meetings-status-transcribing"),
+        MeetingStatus::Done => app.t("meetings-status-done"),
+        MeetingStatus::Failed => app.t("meetings-status-failed"),
+    }
+}
+
+pub(super) fn display_title(app: &CraftApp, meeting: &Meeting) -> String {
+    if meeting.title.trim().is_empty() {
+        app.t("meeting-default-title")
+    } else {
+        meeting.title.clone()
+    }
+}
+
+/// One-line details: time, duration, status, merged marker.
+pub(super) fn meta_line(app: &CraftApp, meeting: &Meeting, live: bool) -> String {
+    let mut parts = vec![format_local(meeting.started_at_ms, &app.t("time-format"))];
+    if let Some(secs) = duration_secs(meeting) {
+        parts.push(format_clock(secs));
+    }
+    let status = if live {
+        MeetingStatus::Recording
+    } else {
+        meeting.status
+    };
+    parts.push(status_text(app, status));
+    if !meeting.merged_from.is_empty() {
+        parts.push(app.t("meetings-merged-marker"));
+    }
+    parts.join(" · ")
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_row(
+    ui: &mut Ui,
+    app: &CraftApp,
+    t: &Tokens,
+    ids: &[MeetingId],
+    index: usize,
+    meeting: &Meeting,
+    live: Option<MeetingId>,
+    select: &mut MultiSelect<MeetingId>,
+) -> bool {
+    let selected = select.contains(&meeting.id);
+    let fill = if selected { t.selection() } else { t.surface };
+    let title = display_title(app, meeting);
+    let meta = meta_line(app, meeting, live == Some(meeting.id));
+    let mut open = false;
+    ui.push_id(meeting.id.0, |ui| {
+        Frame::new()
+            .fill(fill)
+            .stroke(Stroke::new(theme::BORDER_WIDTH, t.border))
+            .corner_radius(radius::CARD)
+            .inner_margin(Margin::same(space::M as i8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.set_min_height(CONTROL_HEIGHT);
+                    let mut checked = selected;
+                    let label =
+                        app.t_args("meetings-select-row", &[("title", title.clone().into())]);
+                    let cb = ui.add(Checkbox::without_text(&mut checked));
+                    cb.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, selected, &label));
+                    if cb.clicked() {
+                        if ui.input(|i| i.modifiers.shift) {
+                            select.select_range(ids, index);
+                        } else {
+                            select.toggle(ids, index);
+                        }
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .add(widgets::secondary_button(t, &app.t("meetings-open")))
+                            .clicked()
+                        {
+                            open = true;
+                        }
+                        let width = ui.available_width();
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(width, CONTROL_HEIGHT),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                let title_response = ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&title)
+                                            .family(theme::semibold())
+                                            .color(t.text),
+                                    )
+                                    .truncate()
+                                    .selectable(false)
+                                    .sense(Sense::click()),
+                                );
+                                let meta_response = ui.add(
+                                    egui::Label::new(widgets::small_muted(t, &meta))
+                                        .truncate()
+                                        .selectable(false)
+                                        .sense(Sense::click()),
+                                );
+                                for response in [title_response, meta_response] {
+                                    if !response.clicked() {
+                                        continue;
+                                    }
+                                    let modifiers = ui.input(|i| i.modifiers);
+                                    if modifiers.command {
+                                        select.toggle(ids, index);
+                                    } else if modifiers.shift {
+                                        select.select_range(ids, index);
+                                    } else {
+                                        open = true;
+                                    }
+                                }
+                            },
+                        );
+                    });
+                });
+            });
+    });
+    ui.add_space(space::S);
+    open
+}
+
+impl MeetingsView {
+    /// First loaded meeting (used by the development snapshot tour).
+    pub fn first_meeting_id(&self) -> Option<MeetingId> {
+        self.meetings.first().map(|m| m.id)
+    }
+}

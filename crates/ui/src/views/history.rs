@@ -71,6 +71,11 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp) {
 }
 
 impl HistoryView {
+    /// Reloads the list on the next frame (after the data changed outside this view).
+    pub fn request_reload(&mut self) {
+        self.reload = true;
+    }
+
     fn load(&mut self, app: &mut CraftApp) {
         if self.query != self.applied_query {
             self.pages = 1;

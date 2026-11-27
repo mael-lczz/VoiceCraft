@@ -7,8 +7,12 @@ use std::sync::{Arc, OnceLock, RwLock};
 
 use cv_domain::Settings;
 use cv_domain::app::{ModelState, Permission, SharedState};
-use cv_i18n::Lang;
-use cv_storage::{AppPaths, NewHistoryEntry, Storage};
+use cv_i18n::{I18n, Lang};
+use cv_llm::{PromptLang, SeedKind};
+use cv_storage::{
+    AppPaths, MeetingStatus, NewHistoryEntry, NewMeeting, NewSegment, PromptKind, SegmentSource,
+    Storage,
+};
 use cv_ui::UiContext;
 
 fn main() -> anyhow_free::Result {
@@ -47,6 +51,9 @@ fn main() -> anyhow_free::Result {
     storage.add_vocab("craft voice", "CraftVoice")?;
     storage.add_vocab("parakeet", "Parakeet")?;
 
+    seed_prompts(&storage)?;
+    seed_meetings(&storage)?;
+
     let onboarding = std::env::args().any(|a| a == "onboarding");
     let settings = Settings {
         onboarding_done: !onboarding,
@@ -73,6 +80,77 @@ fn main() -> anyhow_free::Result {
         system_language: Lang::En,
         app_version: "0.1.0-preview",
     })?;
+    Ok(())
+}
+
+/// Built-in prompts, as the app seeds them on first launch.
+fn seed_prompts(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
+    let i18n = I18n::new(Lang::En)?;
+    for seed in cv_llm::seeds(PromptLang::En) {
+        let kind = match seed.kind {
+            SeedKind::Summary => PromptKind::Summary,
+            SeedKind::Merge => PromptKind::Merge,
+            SeedKind::Ask => PromptKind::Ask,
+        };
+        storage.upsert_seed(
+            kind,
+            seed.preset_key,
+            &i18n.t(seed.name_key),
+            seed.body,
+            seed.is_default,
+        )?;
+    }
+    Ok(())
+}
+
+/// Two finished meetings: one with a transcript and a summary, one still empty.
+fn seed_meetings(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
+    let now = 1_760_000_000_000_i64;
+    let first = storage.create_meeting(NewMeeting {
+        title: "Weekly product sync".to_owned(),
+        started_at_ms: now - 90_000_000,
+    })?;
+    let lines = [
+        (SegmentSource::Me, "Let's start with the release plan."),
+        (
+            SegmentSource::Them,
+            "The beta is ready, we only wait for the legal review.",
+        ),
+        (
+            SegmentSource::Me,
+            "Good. Anna, can you send the notes to the team?",
+        ),
+        (
+            SegmentSource::Them,
+            "Yes, I will send them tomorrow morning.",
+        ),
+    ];
+    for (index, (source, text)) in lines.into_iter().enumerate() {
+        let start_ms = index as i64 * 20_000;
+        storage.add_segment(NewSegment {
+            meeting_id: first,
+            source,
+            start_ms,
+            end_ms: start_ms + 15_000,
+            text: text.to_owned(),
+        })?;
+    }
+    storage.set_meeting_end(first, now - 90_000_000 + 1_800_000)?;
+    storage.update_meeting_status(first, MeetingStatus::Done)?;
+    storage.update_my_notes(first, "Follow up with legal on Friday.")?;
+    storage.set_summary(
+        first,
+        "## Decisions\n- The beta ships once the legal review is done.\n\n## Actions\n- Anna sends the notes tomorrow morning.",
+        None,
+        Some("en"),
+    )?;
+
+    let second = storage.create_meeting(NewMeeting {
+        title: "Candidate interview".to_owned(),
+        started_at_ms: now - 3_600_000,
+    })?;
+    storage.set_meeting_end(second, now - 1_800_000)?;
+    storage.update_meeting_status(second, MeetingStatus::Done)?;
     Ok(())
 }
 

@@ -160,3 +160,217 @@ prompt-name-team-standup = Team stand-up
 prompt-name-interview = Interview
 prompt-name-merge-default = Default merge
 prompt-name-ask-default = Default answer
+
+## Shared formats and AI errors
+date-format = %Y-%m-%d
+time-format = %H:%M
+ai-error-offline = Cannot reach the AI provider — check Settings › Meetings.
+ai-error-auth = The AI provider refused the API key — check Settings › Meetings.
+ai-error-model-not-found = The AI provider does not know this model — check Settings › Meetings.
+ai-error-rate-limited = The AI provider is limiting requests. Try again in a moment.
+ai-error-other = The AI request failed. Try again.
+
+## Language names
+lang-name-fr = French
+lang-name-en = English
+lang-name-de = German
+lang-name-es = Spanish
+lang-name-it = Italian
+lang-name-nl = Dutch
+lang-name-pt = Portuguese
+
+## Meetings list
+meetings-start = Start a meeting
+meetings-open = Open
+meetings-open-live = Open
+meetings-recording = Recording · { $time }
+meetings-search-hint = Search meetings
+meetings-empty = No meeting yet.
+meetings-empty-search = No meeting matches this search.
+meetings-count =
+    { $count ->
+        [one] { $count } meeting
+       *[other] { $count } meetings
+    }
+meetings-selected =
+    { $count ->
+        [one] { $count } meeting selected
+       *[other] { $count } meetings selected
+    }
+meetings-select-row = Select the meeting “{ $title }”
+meetings-day-today = Today
+meetings-day-yesterday = Yesterday
+meetings-status-recording = Recording
+meetings-status-transcribing = Transcribing
+meetings-status-done = Done
+meetings-status-failed = Failed
+meetings-merged-marker = Merged
+meetings-delete-selected = Delete ({ $count })
+meetings-merge-selected = Merge ({ $count })
+meetings-live-excluded = The meeting being recorded is not included.
+meetings-confirm-delete-title =
+    { $count ->
+        [one] Delete { $count } meeting?
+       *[other] Delete { $count } meetings?
+    }
+meetings-confirm-delete-body = Their transcripts and summaries will be deleted permanently. This cannot be undone.
+
+## Merge dialog
+meetings-merge-title =
+    { $count ->
+        [one] Merge { $count } meeting
+       *[other] Merge { $count } meetings
+    }
+meetings-merge-keeps-originals = The original meetings are kept.
+meetings-merge-name = Title
+meetings-merged-default-title = Merged meeting { $date }
+meetings-merge-prompt = Prompt
+meetings-merge-prompt-note = Prompts are edited in Settings › Prompts.
+meetings-merge-confirm = Merge
+meetings-merge-running = Merging…
+meetings-merge-cancel-ai = Cancel the merge
+
+## Meeting detail
+meetings-back = Back
+meetings-title-hint = Meeting title
+meetings-not-found = This meeting no longer exists.
+meetings-my-notes = My notes
+meetings-notes-hint = Your own notes for this meeting
+meetings-summary = Summary
+meetings-summary-prompt = Summary prompt
+meetings-summary-generate = Generate
+meetings-summary-regenerate = Regenerate
+meetings-summary-cancel = Cancel
+meetings-summary-running = Writing the summary…
+meetings-summary-none = No summary yet.
+meetings-summary-after-end = The summary can be generated once the meeting is finished and transcribed.
+meetings-transcript = Transcript
+meetings-transcript-empty = No transcript yet.
+meetings-copy-markdown = Copy as Markdown
+meetings-copy-transcript = Copy transcript
+
+## Live meeting
+meetings-live-title = Recording
+meetings-live-mic-on = Microphone: on
+meetings-live-mic-off = Microphone: muted
+meetings-live-system-on = System audio: on
+meetings-live-system-off = System audio: off
+meetings-live-pending =
+    { $count ->
+        [one] { $count } segment waiting to be transcribed
+       *[other] { $count } segments waiting to be transcribed
+    }
+meetings-live-mute = Mute microphone
+meetings-live-unmute = Unmute microphone
+meetings-live-stop = Stop the meeting
+meetings-live-note = Closing windows does not stop the recording. Use “Stop the meeting” to end it.
+
+## Floating meeting panel
+panel-title = CraftVoice meeting
+panel-open = Open in CraftVoice
+panel-all-meetings = All meetings
+
+## Prompts
+prompts-new = New prompt
+prompts-new-name = New prompt
+prompts-restore-default = Restore default prompt
+prompts-restore-hint-builtin = Rewrites this prompt with the built-in text.
+prompts-restore-hint-custom = Goes back to the default prompt. This custom prompt is not changed.
+prompts-default-label = { $name } (default)
+prompts-in-use-label = { $name } · in use
+prompts-name = Name
+prompts-body = Prompt text
+prompts-empty = No prompt to show.
+prompts-use-summaries = Use for summaries
+prompts-use-merges = Use for merges
+prompts-confirm-delete-title = Delete “{ $name }”?
+prompts-confirm-delete-body = This prompt will be deleted permanently.
+
+## Settings
+settings-option-system = System
+settings-language = Interface language
+settings-ui-language-en = English
+settings-ui-language-fr = Français
+settings-theme = Theme
+settings-theme-light = Light
+settings-theme-dark = Dark
+settings-updates = Updates
+settings-updates-auto-check = Check for updates automatically
+settings-updates-auto-install = Download and install automatically
+settings-updates-check-now = Check now
+settings-updates-checking = Checking…
+settings-updates-last-checked = Last checked: { $date }
+settings-updates-never = never
+settings-updates-installed = Installed version: { $version }
+settings-updates-waiting = An update will install when the current recording ends.
+settings-about = About
+settings-licences = Third-party licences
+
+settings-shortcut = Shortcut
+settings-shortcut-right-option = Right ⌥ alone
+settings-shortcut-fn = fn alone
+settings-shortcut-custom = { $shortcut } (custom)
+settings-mode = Mode
+settings-mode-hold-or-tap = Hold or tap
+settings-mode-hold-only = Hold only
+settings-mode-toggle = Toggle
+settings-mode-hold-or-tap-help = Hold the shortcut while you speak, or tap it once to start and again to stop.
+settings-mode-hold-only-help = Recording lasts as long as you hold the shortcut.
+settings-mode-toggle-help = Tap the shortcut to start and tap again to stop.
+settings-microphone = Microphone
+settings-mic-default = System default
+settings-mic-missing = Unavailable microphone
+settings-sensitivity = Input sensitivity
+settings-sensitivity-normal = Normal
+settings-sensitivity-low = Low
+settings-sensitivity-off = Off
+settings-max-minutes = Maximum dictation length (minutes)
+settings-sounds = Play sounds
+settings-volume = Volume
+settings-add-space = Add a space after pasting
+settings-copy-only = Copy only (never paste)
+settings-light-cleanup = Light clean-up (English)
+settings-voice-commands = Voice commands (English)
+settings-dictation-languages = Dictation languages
+settings-dictation-languages-help = At least one language is required.
+settings-engine = Speech engine
+settings-engine-parakeet = Parakeet Ultra — primary engine
+settings-engine-permanent = Parakeet Ultra is the permanent speech engine of CraftVoice. It cannot be removed, disabled or replaced.
+settings-engine-whisper = Whisper Large v3 Turbo
+settings-engine-apple-speech = Apple Speech
+settings-engine-later = { $name }: available in a later version
+
+settings-system-audio = Capture system audio during meetings
+settings-summary-language = Summary language
+settings-summary-language-same = Same as the meeting
+settings-provider = AI provider
+settings-provider-ollama = Ollama
+settings-provider-openai = OpenAI-compatible
+settings-base-url = Base URL
+settings-model = Model
+settings-model-hint = Model name
+settings-api-key = API key
+settings-api-key-save = Save key
+settings-api-key-remove = Remove key
+settings-api-key-saved = The key is saved in the Keychain.
+settings-api-key-removed = The key is removed from the Keychain.
+settings-test = Test
+settings-test-running = Testing…
+settings-test-ok = The provider answers correctly.
+settings-provider-note = The default summary prompt and the language rule apply to every provider.
+
+settings-prompts-summary = Summary prompts
+settings-prompts-merge = Merge prompts
+settings-prompts-ask = Ask templates
+settings-prompts-ask-note = Asking questions about a meeting arrives in a later version. These templates are kept for it.
+
+settings-history-enabled = Keep a history of dictations
+settings-retention = Keep history
+settings-retention-forever = Forever
+settings-retention-last-100 = Last 100
+settings-retention-3-days = 3 days
+settings-retention-2-weeks = 2 weeks
+settings-retention-3-months = 3 months
+
+permission-system-audio-name = System audio recording
+permission-system-audio-why = Needed to transcribe the other participants. macOS asks for it at your first meeting.

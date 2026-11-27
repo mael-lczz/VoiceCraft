@@ -292,6 +292,14 @@ fn model_step(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
     });
 }
 
+impl OnboardingView {
+    /// Jumps to a step (used by the development snapshot tour).
+    pub fn set_step(&mut self, step: usize) {
+        self.step = step;
+        self.auto_started = true;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

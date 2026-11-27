@@ -83,6 +83,7 @@ impl AiService {
     fn spawn(&self, sv: &Services, job: impl FnOnce(&Services, &AtomicBool) + Send + 'static) {
         self.cancel.store(false, Ordering::SeqCst);
         let cancel = self.cancel.clone();
+        sv.set_state(|s| s.ai = None);
         let sv = sv.clone();
         let _ = thread::Builder::new()
             .name("cv-ai".into())
