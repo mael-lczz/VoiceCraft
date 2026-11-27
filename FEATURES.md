@@ -1,0 +1,137 @@
+# FEATURES — CraftVoice
+
+Spécification fonctionnelle de CraftVoice, classée par version cible.
+
+Version : **0.1** = livré dans la v0.1 · **0.2+** = prévu plus tard · **—** = hors périmètre.
+Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
+
+## 1. Moteurs de transcription
+
+| Fonctionnalité | Comportement attendu | Cible | Statut |
+|---|---|---|---|
+| **Parakeet Ultra** | Moteur par défaut, obligatoire et permanent : impossible à supprimer, désactiver ou remplacer comme moteur principal. Modèle `moondream/parakeet-ultra` (0,6 Md de paramètres, 25 langues européennes, ponctuation), version CoreML `FluidInference/parakeet-ultra-coreml` exécutée sur le Neural Engine depuis Rust. | 0.1 | ⬜ |
+| Téléchargement du modèle | Parakeet Ultra se télécharge au premier lancement, avec barre de progression, vérification SHA-256 et reprise après interruption ; message clair si le disque est plein ou si l'appareil est hors ligne. Une mise à jour de l'application ne supprime jamais le modèle. | 0.1 | ⬜ |
+| Filtre d'alphabet « Langues de dictée » (Parakeet Ultra) | Empêche les caractères d'un autre alphabet quand les langues choisies partagent le même. | 0.1 | ⬜ |
+| Aperçu en direct | Ré-analyse la fin de l'audio environ une fois par seconde et l'affiche dans la pilule. | 0.2+ | ⬜ |
+| Booster de phrases (CTC 110M) | Second modèle (~100 Mo) qui corrige l'orthographe des mots du vocabulaire. Anglais seulement. Moteur complémentaire. | 0.2+ | ⬜ |
+| Autres moteurs locaux : Parakeet v2/v3/110M/ja, Whisper (3 variantes), Cohere, Apple Speech | Catalogue de modèles locaux, en complément uniquement ; jamais moteur principal. | 0.2+ | ⬜ |
+| Transcription par API (Sarvam, Smallest, compatible OpenAI) et abonnement Codex | En complément. L'audio est envoyé au fournisseur choisi. | 0.2+ | ⬜ |
+
+## 2. Dictée
+
+| Fonctionnalité | Comportement attendu | Cible | Statut |
+|---|---|---|---|
+| Raccourci de dictée (⌥ Espace par défaut) | Raccourci global configurable, pouvant être une combinaison ou un modificateur seul. Capturé par CGEventTap (keyDown, keyUp, flagsChanged). | 0.1 | ⬜ |
+| Modes : maintenir ou taper / maintenir seulement / basculer | Un appui plus long que 0,3 s est traité comme un maintien, un appui plus court comme un tap. | 0.1 | ⬜ |
+| Annulation par Échap | Échap annule la dictée en cours ; il n'est capturé que pendant une session de dictée. Raccourci d'annulation personnalisé prévu en 0.2+. | 0.1 | ⬜ |
+| Collage dans l'application active | Le texte est placé dans le presse-papiers, puis ⌘V est simulé par CGEvent vers le processus cible (touche V résolue selon la disposition du clavier). Le presse-papiers est restauré après 750 ms. Si l'application ou le champ actif a changé, si l'accessibilité est absente ou si le presse-papiers a changé entre-temps, le texte est seulement copié. | 0.1 | ⬜ |
+| Espace après collage, copie seule | Options : ajouter une espace après le texte collé ; ne faire que la copie dans le presse-papiers. | 0.1 | ⬜ |
+| Nettoyage léger | Retire les hésitations, bégaiements et autocorrections. Anglais seulement. | 0.1 | ⬜ |
+| Nettoyage moyen (LLM) | Réécriture du texte par le fournisseur de nettoyage configuré, avec garde-fous. | 0.2+ | ⬜ |
+| Commandes vocales (« comma », « new line », « scratch that », @, #, %, domaines) | Transforme les commandes dictées en ponctuation, sauts de ligne ou symboles. Anglais seulement. | 0.1 | ⬜ |
+| Nombres dictés → chiffres | Convertit les nombres dictés en chiffres, dans toutes les langues à espaces. | 0.2+ | ⬜ |
+| Mise en page d'e-mail dictée | Met en forme un e-mail dicté. Anglais seulement. | 0.2+ | ⬜ |
+| Dictée et mise en forme (fn ⌃) | Mise en forme du texte dicté par LLM selon la catégorie de l'application. | 0.2+ | ⬜ |
+| Nettoyage du texte sélectionné | Réécrit le texte sélectionné via l'accessibilité. | 0.2+ | ⬜ |
+| Style : ton par application, modes d'écriture, contexte de l'écran, OCR | Page de style, placée dans Réglages › Dictée. | 0.2+ | ⬜ |
+| Envoi automatique (Entrée ou touche choisie) | Après le collage, appuie sur Entrée (ou sur une touche choisie) après un compte à rebours. | 0.2+ | ⬜ |
+| Pause de la musique, baisse du son des autres applications | Met en pause Music ou Spotify par Apple Events ; coupe le son des autres applications par un tap Core Audio. | 0.2+ | ⬜ |
+| Sons de dictée | Sons système à chaque étape, avec réglage du volume. | 0.1 | ⬜ |
+| Choix du micro, sensibilité d'entrée | Micro désigné par son identifiant Core Audio ; seuils de sensibilité 0,002 / 0,0005 / 0. | 0.1 | ⬜ |
+| Dictées échouées (« Non transcrit ») | Audio conservé jusqu'à 7 jours (20 fichiers, 1 Go maximum), avec action « Réessayer ». | 0.2+ | ⬜ |
+| Dictées longues | Arrêt dur des dictées trop longues ; pas de demande de confirmation à 10 min. | 0.1 | ⬜ |
+| Déchargement du modèle inactif, préchauffage | Le modèle est déchargé quand il est inactif et préchauffé avec un signal synthétique d'une seconde. | 0.1 | ⬜ |
+
+## 3. Pilule d'enregistrement (capsule)
+
+| Fonctionnalité | Comportement attendu | Cible | Statut |
+|---|---|---|---|
+| Panneau flottant non activant | Position bas centre, gauche ou droite ; visible sur tous les Spaces. | 0.1 | ⬜ |
+| Barre d'outils au survol | Au repos, petite pilule. Au survol : micro, démarrer une réunion, ouvrir les notes. Interface épurée. | 0.1 | ⬜ |
+| Pilule pendant une réunion | Clic, clic droit ou action VoiceOver ouvre la fenêtre de réunion ou la met au premier plan. N'arrête jamais l'enregistrement. | 0.1 | ⬜ |
+| Cartes d'état | Cartes avec compte à rebours pour l'échec, la dictée non collée (bouton « Copier ») et la dictée annulée (bouton « Annuler »). | 0.1 | ⬜ |
+| Invite de détection de réunion | Propose de démarrer une réunion, déclenchée par l'activité du micro et les titres de fenêtres. | 0.2+ | ⬜ |
+
+## 4. Réunions
+
+| Fonctionnalité | Comportement attendu | Cible | Statut |
+|---|---|---|---|
+| Enregistrement micro (« Moi ») et audio système (« Eux ») | Tap de processus Core Audio (macOS 14.2+) ; segments de 3 à 20 s découpés aux pauses. | 0.1 | ⬜ |
+| Transcription en direct, segments horodatés | File de transcription sérielle par réunion, avec nettoyage léger et vocabulaire. | 0.1 | ⬜ |
+| Couper le micro pendant la réunion | Bouton dans la barre d'outils. | 0.1 | ⬜ |
+| **Arrêt** | Seul le bouton **Stop** de la vue réunion (fenêtre principale ou panneau flottant) arrête. Fermer une fenêtre n'arrête jamais l'enregistrement ni la transcription. | 0.1 | ⬜ |
+| Notes libres « Mes notes » | Modifiables pendant l'enregistrement. | 0.1 | ⬜ |
+| Identification des locuteurs (SpeakerKit), « Ma voix », voix mémorisées | Téléchargement optionnel. | 0.2+ | ⬜ |
+| Suppression de l'écho du micro | Retire les propos de « Moi » répétés dans « Eux ». | 0.2+ | ⬜ |
+| **Résumé** : aperçu, points clés, décisions, actions ; empreinte de la source ; condensation des textes longs | Prompt de résumé personnalisable : il remplace les instructions par défaut, pour tous les fournisseurs. Trois presets modifiables (compte rendu client, point d'équipe, entretien) et « Rétablir le prompt par défaut ». La langue du résumé s'applique toujours. | 0.1 | ⬜ |
+| **Fusion de réunions** | Sélection multiple, puis fusion avec un prompt choisi dans une liste (prompt par défaut, prompts enregistrés, « Nouveau prompt », « Rétablir le prompt par défaut »). Crée une nouvelle réunion et conserve les réunions sources. L'édition des prompts se fait uniquement dans Réglages › Prompts. | 0.1 | ⬜ |
+| Sélection multiple, suppression en lot | Sélection de plusieurs réunions et suppression en lot, avec confirmation. | 0.1 | ⬜ |
+| Ask (réponses citées) par réunion et sur toutes les réunions ; « Qu'est-ce que j'ai raté ? » | Questions posées sur une réunion ou sur l'ensemble des réunions, avec réponses citées. Templates d'Ask gérés dans Réglages › Prompts. | 0.2+ | ⬜ |
+| Panneau flottant (fenêtre de réunion ancrée à droite) | Deux boutons bien visibles : « Ouvrir dans CraftVoice » et « Toutes les réunions » (ferme le panneau et ouvre la liste). Tout arrêt ferme le panneau. | 0.1 | ⬜ |
+| Liste groupée par jour, recherche | Liste des réunions groupée par jour, avec recherche. | 0.1 | ⬜ |
+| Copier en Markdown / copier la transcription | Copie dans le presse-papiers, au format Markdown ou en transcription seule. | 0.1 | ⬜ |
+| Transcrire des fichiers et des liens (yt-dlp) | Transcription de fichiers audio ou vidéo et de liens. | 0.2+ | ⬜ |
+
+## 5. Historique et vocabulaire
+
+| Fonctionnalité | Comportement attendu | Cible | Statut |
+|---|---|---|---|
+| Historique : recherche, copie, correction, texte brut, suppression | Recherche, copie et correction des dictées ; accès au texte brut (avant correction) ; suppression. | 0.1 | ⬜ |
+| Sélection multiple, suppression en lot | Sélection multiple et suppression en lot, avec confirmation, ainsi que « Supprimer tout l'historique ». | 0.1 | ⬜ |
+| Conservation | Durée réglable : toujours, 100 dernières entrées, 3 jours, 2 semaines ou 3 mois. Une protection contre les sauts d'horloge évite les suppressions intempestives. | 0.1 | ⬜ |
+| Désactiver l'historique | Option pour cesser d'enregistrer l'historique. | 0.1 | ⬜ |
+| Export JSON | Export de l'historique au format JSON, depuis le menu Fichier. | 0.2+ | ⬜ |
+| Vocabulaire : expression → remplacement (200 maximum), indices pour le modèle | Associe une expression à son remplacement (200 entrées maximum) et transmet des indices au modèle. | 0.1 | ⬜ |
+| Apprentissage des corrections | Surveillance des corrections par l'accessibilité, relecture par LLM. | 0.2+ | ⬜ |
+
+## 6. Fournisseurs d'IA (résumés, Ask, nettoyage)
+
+| Fournisseur | Comportement attendu | Cible | Statut |
+|---|---|---|---|
+| Ollama | Appels HTTP vers `127.0.0.1:11434/api/{tags,show,chat}`, avec `num_ctx` à 8192. | 0.1 | ⬜ |
+| Endpoint compatible OpenAI (+ presets OpenAI, Anthropic, Gemini, OpenRouter) | `POST …/chat/completions` ; clé API stockée dans le trousseau. | 0.1 | ⬜ |
+| Claude Code (CLI) | Appel de `claude --print --output-format json …`. | 0.2+ | ⬜ |
+| Codex (CLI) | Appel de `codex exec …`. | 0.2+ | ⬜ |
+| Apple Intelligence | Via FoundationModels, par une passerelle Swift isolée. | 0.2+ | ⬜ |
+| Qwen intégré (Qwen3.5-2B GGUF, llama.cpp) | Modèle exécuté dans le processus, avec Metal. | 0.2+ | ⬜ |
+| Test du modèle de notes | Test du fournisseur avec un échantillon synthétique. | 0.1 | ⬜ |
+
+## 7. Application, réglages, plateforme
+
+| Fonctionnalité | Comportement attendu | Cible | Statut |
+|---|---|---|---|
+| Application de barre des menus | Icône de menu : statut, démarrer la dictée, démarrer une réunion, ouvrir, quitter. Pas d'action « Arrêter la réunion » (voir § 4). | 0.1 | ⬜ |
+| Fenêtre principale | Barre latérale : Accueil, Réunions, Historique, Vocabulaire, Réglages. Les modèles sont dans Réglages › Dictée et Réglages › Réunions ; À propos est dans Réglages › Général. | 0.1 | ⬜ |
+| Accueil | Salutation, carte de dictée, dictées récentes et checklist de configuration. | 0.1 | ⬜ |
+| Statistiques d'usage | Quelques tuiles de statistiques sur l'Accueil. | 0.2+ | ⬜ |
+| Réglages | Sous-onglets : Général, Dictée, Réunions, Prompts, Historique, Permissions. Prompts contient aussi les templates d'Ask. Les options de mise à jour sont dans Général. | 0.1 | ⬜ |
+| Thèmes | Système, Clair ou Sombre, appliqués à partir de tokens de couleur centralisés. | 0.1 | ⬜ |
+| Onboarding | Permissions, puis téléchargement de Parakeet Ultra (sans choix de modèle), puis essai d'une dictée. | 0.1 | ⬜ |
+| Permissions : micro, accessibilité | Statut de chaque permission, avec bouton d'autorisation. | 0.1 | ⬜ |
+| Permission d'enregistrement audio système | Demandée implicitement au premier tap. | 0.1 | ⬜ |
+| Permissions d'automatisation, d'enregistrement d'écran, de reconnaissance vocale | Demandées selon les fonctionnalités activées. | 0.2+ | ⬜ |
+| Ouvrir au démarrage, afficher dans le Dock | Options gérées via SMAppService. | 0.2+ | ⬜ |
+| Toasts | Notifications brèves affichées dans la pilule. | 0.1 | ⬜ |
+| Serveur MCP (« Connected apps ») | Serveur stdio JSON-RPC (`--mcp`) exposant `list_meetings`, `get_meeting`, `search_meetings` ; désactivé par défaut. | 0.2+ | ⬜ |
+| CLI de développement | Sous-ensemble : `--transcribe-file` pour transcrire un fichier. | 0.1 | ⬜ |
+| Localisation | Fluent, clés stables ; anglais et français complets dès le départ. | 0.1 | ⬜ |
+| Stockage | Données dans `~/Library/Application Support/CraftVoice/` : SQLite versionné et `settings.json` versionné. Clés API dans le trousseau (Keychain). | 0.1 | ⬜ |
+| À propos | Nom, version, une phrase de description, lien vers le site public ou le dépôt (masqué tant qu'il n'existe pas), section « Licences tierces » issue de THIRD_PARTY_NOTICES.md. Rien d'autre. | 0.1 | ⬜ |
+
+## 8. Mises à jour
+
+| Fonctionnalité | Comportement attendu | Cible | Statut |
+|---|---|---|---|
+| Signature des mises à jour | Mises à jour via Sparkle 2, signées en EdDSA ; une mise à jour dont la signature est invalide est refusée. | 0.1 | ⬜ |
+| Options dans Réglages › Général | « Rechercher automatiquement les mises à jour » (activé par défaut), « Télécharger et installer automatiquement » (désactivé par défaut), « Rechercher maintenant », date de la dernière vérification, version installée. | 0.1 | ⬜ |
+| Moment d'installation | Aucune installation pendant un enregistrement, une dictée ou une transcription : elle attend la fin ou le prochain lancement. | 0.1 | ⬜ |
+| Fenêtre de mise à jour | Fenêtre discrète affichant les notes de version, en anglais et en français. | 0.1 | ⬜ |
+| Données et modèle | Données utilisateur et modèle conservés. Migration des données au démarrage, précédée d'une sauvegarde. | 0.1 | ⬜ |
+| Script de publication | Compilation du .app, signature locale, archivage, génération de l'appcast. | 0.1 | ⬜ |
+
+## 9. Hors périmètre
+
+| Fonctionnalité | Comportement attendu | Statut |
+|---|---|---|
+| Intégration calendrier | Aucune intégration avec un calendrier (EventKit, vues, création de notes depuis un événement). | — |
+| Télémétrie et analytics | CraftVoice n'envoie aucune télémétrie ni analytics. Le réseau n'est utilisé que pour le téléchargement des modèles, les fournisseurs d'IA configurés par l'utilisateur et les mises à jour. | — |
