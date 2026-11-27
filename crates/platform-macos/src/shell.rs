@@ -413,3 +413,42 @@ pub fn pill_set(content: PillContent) {
         });
     });
 }
+
+/// First preferred language of the user (e.g. "fr-FR"), "en" if unknown.
+pub fn preferred_language() -> String {
+    objc2_foundation::NSLocale::preferredLanguages()
+        .firstObject()
+        .map_or_else(|| "en".to_owned(), |s| s.to_string())
+}
+
+/// Plays a built-in system sound ("Tink", "Pop"…) at `volume` (0–1).
+pub fn play_sound(name: &'static str, volume: f32) {
+    on_main(move |_| {
+        if let Some(sound) = objc2_app_kit::NSSound::soundNamed(&NSString::from_str(name)) {
+            sound.setVolume(volume.clamp(0.0, 1.0));
+            sound.play();
+        }
+    });
+}
+
+/// Runs the AppKit event loop (used by the headless development mode).
+pub fn run_app_loop(mtm: MainThreadMarker) {
+    NSApplication::sharedApplication(mtm).run();
+}
+
+/// Formats a Unix-ms timestamp as local "yyyy-MM-dd HH:mm".
+pub fn format_local_datetime(ms: i64) -> String {
+    let date = objc2_foundation::NSDate::dateWithTimeIntervalSince1970(ms as f64 / 1000.0);
+    let fmt = objc2_foundation::NSDateFormatter::new();
+    fmt.setDateFormat(Some(&NSString::from_str("yyyy-MM-dd HH:mm")));
+    fmt.stringFromDate(&date).to_string()
+}
+
+/// Queues `f` on the main thread, to run once the event loop is running.
+pub fn on_main_later(f: impl FnOnce(MainThreadMarker) + Send + 'static) {
+    dispatch2::DispatchQueue::main().exec_async(move || {
+        if let Some(mtm) = MainThreadMarker::new() {
+            f(mtm);
+        }
+    });
+}

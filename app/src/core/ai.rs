@@ -1,0 +1,259 @@
+//! Summaries and merges through the configured AI provider.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::Instant;
+
+use cv_domain::app::{AiTask, FailureKind};
+use cv_domain::{MeetingId, PromptId, SummaryLanguage};
+use cv_llm::{
+    DEFAULT_BUDGET_CHARS, DefaultPrompts, LlmError, MergeSource, PromptLang, PromptTemplate,
+    Provider, SummaryJob, merge_request, provider_from_settings, summarize_long, test_provider,
+};
+use cv_storage::{PromptKind, SegmentSource};
+
+use super::Services;
+
+fn failure(e: &LlmError) -> FailureKind {
+    match e {
+        LlmError::Offline => FailureKind::AiOffline,
+        LlmError::Auth => FailureKind::AiAuth,
+        LlmError::NotFound => FailureKind::AiModelNotFound,
+        LlmError::RateLimited => FailureKind::AiRateLimited,
+        _ => FailureKind::AiOther,
+    }
+}
+
+fn prompt_lang(sv: &Services) -> PromptLang {
+    let s = sv.settings();
+    match super::ui_lang(&s, sv.system_lang) {
+        cv_i18n::Lang::Fr => PromptLang::Fr,
+        cv_i18n::Lang::En => PromptLang::En,
+    }
+}
+
+fn provider(sv: &Services) -> Box<dyn Provider> {
+    let ai = sv.settings().ai;
+    let key = cv_platform_macos::keychain::get(&ai.openai.keychain_account)
+        .ok()
+        .flatten();
+    provider_from_settings(&ai, key)
+}
+
+/// Body of the chosen prompt, falling back to the default of that kind.
+fn prompt_body(sv: &Services, id: Option<PromptId>, kind: PromptKind) -> String {
+    if let Some(p) = id.and_then(|id| sv.storage.get_prompt(id).ok()) {
+        return p.body;
+    }
+    if let Some(p) = sv
+        .storage
+        .list_prompts(kind)
+        .ok()
+        .and_then(|l| l.into_iter().find(|p| p.is_default))
+    {
+        return p.body;
+    }
+    let which = match kind {
+        PromptKind::Summary => PromptTemplate::SummaryDefault,
+        PromptKind::Merge => PromptTemplate::MergeDefault,
+        PromptKind::Ask => PromptTemplate::AskDefault,
+    };
+    DefaultPrompts::get(prompt_lang(sv), which).to_owned()
+}
+
+fn language_code(lang: &SummaryLanguage) -> Option<String> {
+    match lang {
+        SummaryLanguage::SameAsMeeting => None,
+        SummaryLanguage::Code(c) => Some(c.clone()),
+    }
+}
+
+/// Runs AI tasks one at a time; a new task cancels nothing, it waits its turn.
+#[derive(Debug, Clone, Default)]
+pub struct AiService {
+    cancel: Arc<AtomicBool>,
+}
+
+impl AiService {
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::SeqCst);
+    }
+
+    fn spawn(&self, sv: &Services, job: impl FnOnce(&Services, &AtomicBool) + Send + 'static) {
+        self.cancel.store(false, Ordering::SeqCst);
+        let cancel = self.cancel.clone();
+        let sv = sv.clone();
+        let _ = thread::Builder::new()
+            .name("cv-ai".into())
+            .spawn(move || job(&sv, &cancel));
+    }
+
+    /// Writes (or rewrites) the summary of a meeting.
+    pub fn summarize(&self, sv: &Services, meeting: MeetingId, prompt: Option<PromptId>) {
+        self.spawn(sv, move |sv, cancel| {
+            let settings = sv.settings();
+            let prompt = prompt.or(settings.meetings.summary_prompt_id);
+            let body = prompt_body(sv, prompt, PromptKind::Summary);
+            let Ok(m) = sv.storage.get_meeting(meeting) else {
+                return;
+            };
+            let segments: Vec<String> = sv
+                .storage
+                .list_segments(meeting)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|s| {
+                    let who = match s.source {
+                        SegmentSource::Me => sv.t("meeting-speaker-me"),
+                        SegmentSource::Them => sv.t("meeting-speaker-them"),
+                    };
+                    format!("{who}: {}", s.text)
+                })
+                .collect();
+            let lang = settings.meetings.summary_language.clone();
+            let job = SummaryJob {
+                body: &body,
+                transcript_segments: &segments,
+                notes: &m.my_notes,
+                lang: &lang,
+                budget_chars: DEFAULT_BUDGET_CHARS,
+            };
+            sv.set_state(|s| {
+                s.ai = Some(AiTask::Summarizing {
+                    meeting,
+                    partial: String::new(),
+                })
+            });
+            let provider = provider(sv);
+            let mut partial = String::new();
+            let mut last = Instant::now();
+            let result = summarize_long(
+                provider.as_ref(),
+                &job,
+                &mut |chunk| {
+                    partial.push_str(chunk);
+                    if last.elapsed().as_millis() > 120 {
+                        last = Instant::now();
+                        let p = partial.clone();
+                        sv.set_state(|s| {
+                            s.ai = Some(AiTask::Summarizing {
+                                meeting,
+                                partial: p,
+                            })
+                        });
+                    }
+                },
+                cancel,
+            );
+            match result {
+                Ok(text) => {
+                    let _ = sv.storage.set_summary(
+                        meeting,
+                        &text,
+                        prompt,
+                        language_code(&lang).as_deref(),
+                    );
+                    sv.set_state(|s| s.ai = Some(AiTask::Done { meeting }));
+                    sv.data_changed();
+                }
+                Err(LlmError::Cancelled) => sv.set_state(|s| s.ai = None),
+                Err(e) => sv.set_state(|s| s.ai = Some(AiTask::Failed { kind: failure(&e) })),
+            }
+        });
+    }
+
+    /// Creates a merged meeting from `meetings` (originals kept) and writes its notes.
+    pub fn merge(
+        &self,
+        sv: &Services,
+        meetings: Vec<MeetingId>,
+        prompt: Option<PromptId>,
+        title: String,
+    ) {
+        self.spawn(sv, move |sv, cancel| {
+            let Ok(merged) = sv.storage.create_merged_meeting(&title, &meetings) else {
+                sv.set_state(|s| {
+                    s.ai = Some(AiTask::Failed {
+                        kind: FailureKind::Storage,
+                    })
+                });
+                return;
+            };
+            sv.data_changed();
+            let settings = sv.settings();
+            let prompt = prompt.or(settings.meetings.merge_prompt_id);
+            let body = prompt_body(sv, prompt, PromptKind::Merge);
+            let mut sources: Vec<(i64, MergeSource)> = meetings
+                .iter()
+                .filter_map(|id| sv.storage.get_meeting(*id).ok())
+                .map(|m| {
+                    let transcript = sv
+                        .storage
+                        .list_segments(m.id)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|s| s.text)
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    (
+                        m.started_at_ms,
+                        MergeSource {
+                            title: m.title.clone(),
+                            started_at_text: super::format_date(m.started_at_ms),
+                            summary: m.summary.clone(),
+                            transcript,
+                        },
+                    )
+                })
+                .collect();
+            sources.sort_by_key(|(t, _)| *t);
+            let sources: Vec<MergeSource> = sources.into_iter().map(|(_, s)| s).collect();
+            let lang = settings.meetings.summary_language.clone();
+            let req = merge_request(&body, &sources, &lang);
+            sv.set_state(|s| {
+                s.ai = Some(AiTask::Merging {
+                    partial: String::new(),
+                })
+            });
+            let provider = provider(sv);
+            let mut partial = String::new();
+            let mut last = Instant::now();
+            let result = provider.complete(
+                &req,
+                &mut |chunk| {
+                    partial.push_str(chunk);
+                    if last.elapsed().as_millis() > 120 {
+                        last = Instant::now();
+                        let p = partial.clone();
+                        sv.set_state(|s| s.ai = Some(AiTask::Merging { partial: p }));
+                    }
+                },
+                cancel,
+            );
+            match result {
+                Ok(text) => {
+                    let _ = sv.storage.set_summary(
+                        merged,
+                        &text,
+                        prompt,
+                        language_code(&lang).as_deref(),
+                    );
+                    sv.set_state(|s| s.ai = Some(AiTask::Done { meeting: merged }));
+                    sv.data_changed();
+                }
+                Err(LlmError::Cancelled) => sv.set_state(|s| s.ai = None),
+                Err(e) => sv.set_state(|s| s.ai = Some(AiTask::Failed { kind: failure(&e) })),
+            }
+        });
+    }
+
+    /// Sends a tiny request to check the provider settings.
+    pub fn test(&self, sv: &Services) {
+        self.spawn(sv, move |sv, cancel| {
+            sv.set_state(|s| s.ai_test = Some(None));
+            let result = test_provider(provider(sv).as_ref(), cancel).map_err(|e| failure(&e));
+            sv.set_state(|s| s.ai_test = Some(Some(result)));
+        });
+    }
+}

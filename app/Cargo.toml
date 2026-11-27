@@ -11,6 +11,20 @@ name = "craftvoice"
 path = "src/main.rs"
 
 [dependencies]
+anyhow = "1"
+crossbeam-channel = "0.5"
+cv-audio = { version = "0.1.0", path = "../crates/audio" }
+cv-dictation = { version = "0.1.0", path = "../crates/dictation" }
+cv-domain = { version = "0.1.0", path = "../crates/domain" }
+cv-i18n = { version = "0.1.0", path = "../crates/i18n" }
+cv-llm = { version = "0.1.0", path = "../crates/llm" }
+cv-models = { version = "0.1.0", path = "../crates/models" }
+cv-platform-macos = { version = "0.1.0", path = "../crates/platform-macos" }
+cv-storage = { version = "0.1.0", path = "../crates/storage" }
+cv-transcription = { version = "0.1.0", path = "../crates/transcription" }
+cv-ui = { version = "0.1.0", path = "../crates/ui" }
+cv-updater = { version = "0.1.0", path = "../crates/updater" }
+hound = "3"
 
 [lints]
 workspace = true

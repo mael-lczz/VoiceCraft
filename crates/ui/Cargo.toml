@@ -7,6 +7,17 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+cv-domain = { version = "0.1.0", path = "../domain" }
+cv-i18n = { version = "0.1.0", path = "../i18n" }
+cv-storage = { version = "0.1.0", path = "../storage" }
+eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "wgpu"] }
+egui = { version = "0.37", default-features = false }
+thiserror = "2.0.21"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+crossbeam-channel = "0.5"
+tempfile = "3.27.0"

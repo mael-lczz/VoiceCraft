@@ -206,10 +206,7 @@ mod tests {
                 w("Marie", 10_100, 10_500),
             ],
         );
-        assert_eq!(
-            texts(&stitch(&[a, b])),
-            vec!["la", "discussion,", "Marie"]
-        );
+        assert_eq!(texts(&stitch(&[a, b])), vec!["la", "discussion,", "Marie"]);
         // When the shared word is A's last word, B's punctuation wins.
         let a2 = win(0, 10_000, vec![w("bureau.", 9_400, 9_900)]);
         let b2 = win(

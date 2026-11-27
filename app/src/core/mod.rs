@@ -1,0 +1,314 @@
+//! Background services and their wiring. See ARCHITECTURE.md section 2.
+
+pub mod ai;
+pub mod dictation;
+pub mod engine;
+pub mod lang;
+pub mod meeting;
+pub mod menu;
+pub mod model;
+pub mod pill;
+
+use std::sync::{Arc, Mutex, RwLock};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use crossbeam_channel::{Receiver, Sender, unbounded};
+use cv_dictation::HotkeyMachine;
+use cv_domain::app::{Command, LiveState, Permission, PrivacyPaneId, SharedState};
+use cv_domain::{Activity, Settings};
+use cv_i18n::{I18n, Lang};
+use cv_platform_macos::hotkey::HotkeyTap;
+use cv_platform_macos::permissions::{self, PermissionState, PrivacyPane};
+use cv_storage::{AppPaths, Storage};
+
+use engine::Engine;
+use model::ModelController;
+
+/// Milliseconds since the Unix epoch.
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+/// Repaint hook set by the UI once it exists.
+pub type Repaint = Arc<dyn Fn() + Send + Sync>;
+
+/// Everything the services share. Cheap to clone.
+#[derive(Clone)]
+pub struct Services {
+    pub storage: Arc<Storage>,
+    pub paths: AppPaths,
+    pub state: SharedState,
+    pub settings: Arc<RwLock<Settings>>,
+    pub activity: Activity,
+    pub engine: Engine,
+    pub i18n: Arc<RwLock<I18n>>,
+    pub system_lang: Lang,
+    pub repaint: Repaint,
+    pub commands: Sender<Command>,
+}
+
+impl std::fmt::Debug for Services {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Services")
+    }
+}
+
+impl Services {
+    /// Updates the live state and asks the UI to redraw.
+    pub fn set_state(&self, f: impl FnOnce(&mut LiveState)) {
+        self.state.update(f);
+        (self.repaint)();
+    }
+
+    /// Current settings (copy).
+    pub fn settings(&self) -> Settings {
+        self.settings.read().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    /// Translates a key with the current UI language.
+    pub fn t(&self, key: &str) -> String {
+        self.i18n
+            .read()
+            .map(|i| i.t(key))
+            .unwrap_or_else(|_| key.to_owned())
+    }
+
+    /// Translates a key with arguments.
+    pub fn t_args(&self, key: &str, args: &[(&str, cv_i18n::Arg)]) -> String {
+        self.i18n
+            .read()
+            .map(|i| i.t_args(key, args))
+            .unwrap_or_else(|_| key.to_owned())
+    }
+
+    /// Signals that stored data changed (lists must reload).
+    pub fn data_changed(&self) {
+        self.set_state(|s| s.data_version += 1);
+    }
+}
+
+/// Resolves the UI language from settings.
+pub fn ui_lang(settings: &Settings, system: Lang) -> Lang {
+    match settings.ui_language {
+        cv_domain::UiLanguage::System => system,
+        cv_domain::UiLanguage::En => Lang::En,
+        cv_domain::UiLanguage::Fr => Lang::Fr,
+    }
+}
+
+fn permission(p: PermissionState) -> Permission {
+    match p {
+        PermissionState::Granted => Permission::Granted,
+        PermissionState::Denied => Permission::Denied,
+        PermissionState::NotAsked => Permission::NotAsked,
+    }
+}
+
+/// Handles to the running services.
+pub struct Core {
+    pub services: Services,
+    model: ModelController,
+    dictation: Sender<dictation::Input>,
+    hotkey: Arc<Mutex<HotkeyMachine>>,
+    meeting: Mutex<Option<meeting::MeetingHandle>>,
+    ai: ai::AiService,
+}
+
+impl Core {
+    /// Starts every background service. Call after the AppKit app object exists.
+    pub fn start(services: Services, commands: Receiver<Command>) -> anyhow::Result<()> {
+        let settings = services.settings();
+        let hotkey = Arc::new(Mutex::new(HotkeyMachine::new(
+            settings.dictation.hotkey,
+            settings.dictation.mode,
+        )));
+        let dictation = dictation::spawn(services.clone(), hotkey.clone())?;
+        let model = ModelController::new(cv_models::ModelStore::new(services.paths.models()));
+        model.startup(&services);
+        let core = Core {
+            services,
+            model,
+            dictation,
+            hotkey,
+            meeting: Mutex::new(None),
+            ai: ai::AiService::default(),
+        };
+        core.start_permission_watch();
+        pill::spawn(core.services.clone())?;
+        menu::install(&core.services);
+        thread::Builder::new()
+            .name("cv-commands".into())
+            .spawn(move || core.run(&commands))?;
+        Ok(())
+    }
+
+    /// Polls permissions; starts the keyboard listener once Accessibility is granted.
+    fn start_permission_watch(&self) {
+        let sv = self.services.clone();
+        let hotkey = self.hotkey.clone();
+        let dictation = self.dictation.clone();
+        let _ = thread::Builder::new()
+            .name("cv-permissions".into())
+            .spawn(move || {
+                let mut tap: Option<HotkeyTap> = None;
+                loop {
+                    let mic = permission(permissions::microphone());
+                    let ax = permission(permissions::accessibility());
+                    if tap.is_none() && ax == Permission::Granted {
+                        tap = start_hotkey(hotkey.clone(), dictation.clone()).ok();
+                    }
+                    let active = tap.is_some();
+                    let s = sv.state.get();
+                    if s.mic_permission != mic
+                        || s.accessibility_permission != ax
+                        || s.hotkey_active != active
+                    {
+                        sv.set_state(|s| {
+                            s.mic_permission = mic;
+                            s.accessibility_permission = ax;
+                            s.hotkey_active = active;
+                        });
+                    }
+                    thread::sleep(Duration::from_secs(2));
+                }
+            });
+    }
+
+    fn run(self, commands: &Receiver<Command>) {
+        while let Ok(cmd) = commands.recv() {
+            self.handle(cmd);
+        }
+    }
+
+    fn handle(&self, cmd: Command) {
+        let sv = &self.services;
+        match cmd {
+            Command::StartModelDownload => self.model.download(sv),
+            Command::CancelModelDownload => self.model.cancel(),
+            Command::RequestMicrophone => {
+                let sv2 = sv.clone();
+                permissions::request_microphone(move |granted| {
+                    let p = if granted {
+                        Permission::Granted
+                    } else {
+                        Permission::Denied
+                    };
+                    sv2.set_state(|s| s.mic_permission = p);
+                });
+            }
+            Command::RequestAccessibility => {
+                let p = permission(permissions::request_accessibility());
+                sv.set_state(|s| s.accessibility_permission = p);
+            }
+            Command::OpenPrivacyPane(pane) => {
+                let pane = match pane {
+                    PrivacyPaneId::Microphone => PrivacyPane::Microphone,
+                    PrivacyPaneId::Accessibility => PrivacyPane::Accessibility,
+                    PrivacyPaneId::AudioCapture => PrivacyPane::AudioCapture,
+                };
+                permissions::open_privacy_pane(pane);
+            }
+            Command::ToggleDictation => {
+                let _ = self.dictation.send(dictation::Input::Toggle);
+            }
+            Command::SettingsChanged(new) => {
+                if let Ok(mut h) = self.hotkey.lock() {
+                    h.set_config(new.dictation.hotkey, new.dictation.mode);
+                }
+                let lang = ui_lang(&new, sv.system_lang);
+                if let Ok(mut s) = sv.settings.write() {
+                    *s = *new;
+                }
+                if let (Ok(i18n), Ok(mut slot)) = (I18n::new(lang), sv.i18n.write()) {
+                    *slot = i18n;
+                }
+                let _ = self.dictation.send(dictation::Input::SettingsChanged);
+                crate::updates::apply_preferences(&sv.settings());
+                menu::refresh(sv);
+            }
+            Command::SetApiKey(key) => {
+                let account = sv.settings().ai.openai.keychain_account;
+                let _ = cv_platform_macos::keychain::set(&account, key.as_deref());
+            }
+            Command::Quit => {
+                std::process::exit(0);
+            }
+            // Meetings, AI tasks and updates are wired in their own services.
+            other => self.handle_more(other),
+        }
+    }
+
+    fn handle_more(&self, cmd: Command) {
+        let sv = &self.services;
+        match cmd {
+            Command::StartMeeting => {
+                if let Ok(mut slot) = self.meeting.lock()
+                    && sv.state.get().meeting.is_none()
+                {
+                    *slot = meeting::start(sv);
+                }
+            }
+            Command::StopMeeting => {
+                if let Ok(mut slot) = self.meeting.lock()
+                    && let Some(handle) = slot.take()
+                {
+                    handle.stop();
+                }
+            }
+            Command::SetMeetingMicMuted(muted) => {
+                if let Ok(slot) = self.meeting.lock()
+                    && let Some(handle) = slot.as_ref()
+                {
+                    handle.set_muted(muted);
+                    sv.set_state(|s| {
+                        if let Some(m) = s.meeting.as_mut() {
+                            m.mic_muted = muted;
+                        }
+                    });
+                }
+            }
+            Command::Summarize { meeting, prompt } => self.ai.summarize(sv, meeting, prompt),
+            Command::Merge {
+                meetings,
+                prompt,
+                title,
+            } => self.ai.merge(sv, meetings, prompt, title),
+            Command::CancelAi => self.ai.cancel(),
+            Command::TestAiProvider => self.ai.test(sv),
+            Command::CheckForUpdates => {
+                sv.set_state(|s| s.update.checking = true);
+                crate::updates::check_now();
+            }
+            _ => {}
+        }
+    }
+}
+
+fn start_hotkey(
+    machine: Arc<Mutex<HotkeyMachine>>,
+    dictation: Sender<dictation::Input>,
+) -> Result<HotkeyTap, cv_platform_macos::hotkey::HotkeyError> {
+    HotkeyTap::start(Box::new(move |ev| {
+        let Ok(mut m) = machine.lock() else {
+            return false;
+        };
+        let decision = m.on_event(ev, now_ms());
+        if let Some(action) = decision.action {
+            let _ = dictation.send(dictation::Input::Action(action));
+        }
+        decision.swallow
+    }))
+}
+
+/// Local date and time for prompts ("2026-11-27 14:05").
+pub fn format_date(ms: i64) -> String {
+    cv_platform_macos::shell::format_local_datetime(ms)
+}
+
+/// Creates an unbounded command channel.
+pub fn command_channel() -> (Sender<Command>, Receiver<Command>) {
+    unbounded()
+}

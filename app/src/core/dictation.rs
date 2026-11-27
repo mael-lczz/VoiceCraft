@@ -1,0 +1,369 @@
+//! Dictation service: shortcut actions → record → transcribe → clean up → paste → history.
+
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use crossbeam_channel::{Receiver, Sender, select, unbounded};
+use cv_audio::capture::{CaptureError, Recorder};
+use cv_audio::level::{is_speech_with, threshold_for};
+use cv_dictation::{
+    Action, EngineOutput, HotkeyMachine, Outcome, PasteContext, PasteDecision, PostOptions, Reason,
+    SessionMachine, Transition, postprocess, with_trailing_space,
+};
+use cv_domain::app::{CopyReason, DictationNotice, DictationPhase, FailureKind, ModelState};
+use cv_domain::{ActivityGuard, ActivityKind};
+use cv_platform_macos::paste;
+use cv_platform_macos::permissions::{self, PermissionState};
+use cv_platform_macos::shell;
+use cv_storage::NewHistoryEntry;
+use cv_transcription::tokenizer::join_words;
+
+use super::engine::Priority;
+use super::{Services, lang, now_ms};
+
+/// Inputs of the dictation thread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Input {
+    Action(Action),
+    /// Start or stop from a button or the menu.
+    Toggle,
+    SettingsChanged,
+}
+
+/// How long the previous clipboard waits before being restored.
+const RESTORE_DELAY: Duration = Duration::from_millis(750);
+const POLL: Duration = Duration::from_millis(30);
+
+struct Active {
+    recorder: Recorder,
+    target_pid: Option<i32>,
+    pasteboard_count: isize,
+    started_ms: u64,
+    _guard: ActivityGuard,
+}
+
+struct Worker {
+    sv: Services,
+    hotkey: Arc<Mutex<HotkeyMachine>>,
+    session: SessionMachine,
+    active: Option<Active>,
+}
+
+/// Starts the dictation thread.
+pub fn spawn(sv: Services, hotkey: Arc<Mutex<HotkeyMachine>>) -> anyhow::Result<Sender<Input>> {
+    let (tx, rx) = unbounded();
+    let max = sv.settings().dictation.max_duration_secs;
+    thread::Builder::new()
+        .name("cv-dictation".into())
+        .spawn(move || {
+            let mut w = Worker {
+                sv,
+                hotkey,
+                session: SessionMachine::new(max),
+                active: None,
+            };
+            w.run(&rx);
+        })?;
+    Ok(tx)
+}
+
+fn sound(name: &'static str, sv: &Services) {
+    let s = sv.settings().dictation;
+    if s.sounds_enabled {
+        shell::play_sound(name, s.sound_volume);
+    }
+}
+
+impl Worker {
+    fn run(&mut self, rx: &Receiver<Input>) {
+        loop {
+            let input = if self.active.is_some() {
+                match rx.recv_timeout(POLL) {
+                    Ok(i) => Some(i),
+                    Err(crossbeam_channel::RecvTimeoutError::Timeout) => None,
+                    Err(crossbeam_channel::RecvTimeoutError::Disconnected) => return,
+                }
+            } else {
+                match rx.recv() {
+                    Ok(i) => Some(i),
+                    Err(_) => return,
+                }
+            };
+            match input {
+                Some(Input::Action(a)) => self.act(a, rx),
+                Some(Input::Toggle) => {
+                    let a = if self.active.is_some() {
+                        Action::Stop
+                    } else {
+                        Action::Start
+                    };
+                    self.act(a, rx);
+                }
+                Some(Input::SettingsChanged) => {
+                    self.session
+                        .set_max_duration_secs(self.sv.settings().dictation.max_duration_secs);
+                }
+                None => {}
+            }
+            self.poll_recording(rx);
+        }
+    }
+
+    fn notice(&self, n: DictationNotice) {
+        self.sv.set_state(|s| {
+            s.notice = Some((n, now_ms()));
+            s.dictation = DictationPhase::Idle;
+            s.input_level = 0.0;
+        });
+    }
+
+    fn reset_hotkey(&self) {
+        if let Ok(mut h) = self.hotkey.lock() {
+            h.reset();
+        }
+    }
+
+    fn poll_recording(&mut self, rx: &Receiver<Input>) {
+        let Some(active) = self.active.as_mut() else {
+            return;
+        };
+        let level = match active.recorder.poll() {
+            Ok(new) => cv_audio::level::rms(new),
+            Err(_) => 0.0,
+        };
+        // Map RMS (speech ≈ 0.01–0.2) to a 0–1 meter.
+        let meter = (level * 8.0).sqrt().min(1.0);
+        self.sv.state.update(|s| s.input_level = meter);
+        if let Some(a) = self.session.tick(now_ms()) {
+            self.act(a, rx);
+        }
+    }
+
+    fn act(&mut self, action: Action, rx: &Receiver<Input>) {
+        let now = now_ms();
+        if action == Action::Start && self.sv.state.get().model != ModelState::Ready {
+            self.reset_hotkey();
+            self.notice(DictationNotice::Failed(FailureKind::ModelNotReady));
+            return;
+        }
+        match self.session.apply(action, now) {
+            Transition::StartRecording => self.start(now),
+            Transition::Transcribe { ticket } => self.stop_and_transcribe(ticket, rx),
+            Transition::TooShort => {
+                self.active = None;
+                self.sv.set_state(|s| s.dictation = DictationPhase::Idle);
+            }
+            Transition::RecordingCancelled | Transition::TranscriptionCancelled => {
+                self.active = None;
+                self.reset_hotkey();
+                self.notice(DictationNotice::Cancelled);
+            }
+            Transition::Ignored => {}
+        }
+    }
+
+    fn start(&mut self, now: u64) {
+        let mic = self.sv.settings().dictation.microphone_uid;
+        match Recorder::start(mic.as_deref()) {
+            Ok(recorder) => {
+                self.active = Some(Active {
+                    recorder,
+                    target_pid: paste::frontmost_app().map(|a| a.pid),
+                    pasteboard_count: paste::pasteboard_change_count(),
+                    started_ms: now,
+                    _guard: self.sv.activity.begin(ActivityKind::Dictating),
+                });
+                sound("Tink", &self.sv);
+                self.sv
+                    .set_state(|s| s.dictation = DictationPhase::Recording { since_ms: now });
+            }
+            Err(e) => {
+                self.session.abort();
+                self.reset_hotkey();
+                let kind = match e {
+                    CaptureError::PermissionDenied => FailureKind::MicrophonePermission,
+                    _ if permissions::microphone() != PermissionState::Granted => {
+                        FailureKind::MicrophonePermission
+                    }
+                    _ => FailureKind::Microphone,
+                };
+                self.notice(DictationNotice::Failed(kind));
+            }
+        }
+    }
+
+    fn stop_and_transcribe(&mut self, ticket: u64, rx: &Receiver<Input>) {
+        let Some(active) = self.active.take() else {
+            self.session.abort();
+            return;
+        };
+        let Active {
+            recorder,
+            target_pid,
+            pasteboard_count,
+            started_ms,
+            _guard,
+        } = active;
+        sound("Pop", &self.sv);
+        self.sv.set_state(|s| {
+            s.dictation = DictationPhase::Transcribing;
+            s.input_level = 0.0;
+        });
+        let samples = match recorder.finish() {
+            Ok(s) => s,
+            Err(_) => {
+                self.session.fail_transcription(ticket);
+                self.notice(DictationNotice::Failed(FailureKind::Microphone));
+                return;
+            }
+        };
+        let settings = self.sv.settings();
+        let threshold = threshold_for(settings.dictation.sensitivity);
+        if !is_speech_with(&samples, threshold) {
+            let out = EngineOutput {
+                text: String::new(),
+                speech_detected: false,
+            };
+            let _ = self.session.finish_transcription(ticket, &out);
+            self.session.finish_paste();
+            self.notice(DictationNotice::NothingHeard);
+            return;
+        }
+        let duration_ms = samples.len() as u64 / 16;
+        let result = self.sv.engine.transcribe(samples, Priority::Dictation);
+        // Wait for the result while still honouring Esc / cancel.
+        let words = loop {
+            select! {
+                recv(result) -> r => break r.unwrap_or_else(|e| Err(e.to_string())),
+                recv(rx) -> input => {
+                    if let Ok(Input::Action(Action::Cancel)) = input {
+                        let _ = self.session.apply(Action::Cancel, now_ms());
+                        self.reset_hotkey();
+                        self.notice(DictationNotice::Cancelled);
+                        return;
+                    }
+                }
+            }
+        };
+        let raw = match words {
+            Ok(w) => join_words(&w),
+            Err(_) => {
+                self.session.fail_transcription(ticket);
+                self.notice(DictationNotice::Failed(FailureKind::Transcription));
+                return;
+            }
+        };
+        let out = EngineOutput {
+            text: raw.clone(),
+            speech_detected: true,
+        };
+        match self.session.finish_transcription(ticket, &out) {
+            Outcome::Text(text) => {
+                self.deliver(
+                    &text,
+                    &raw,
+                    target_pid,
+                    pasteboard_count,
+                    started_ms,
+                    duration_ms,
+                );
+                self.session.finish_paste();
+            }
+            Outcome::Empty => {
+                self.session.finish_paste();
+                self.notice(DictationNotice::NothingHeard);
+            }
+            Outcome::Discarded => {}
+        }
+    }
+
+    fn deliver(
+        &self,
+        text: &str,
+        raw: &str,
+        target_pid: Option<i32>,
+        pasteboard_count: isize,
+        started_ms: u64,
+        duration_ms: u64,
+    ) {
+        let settings = self.sv.settings();
+        let d = &settings.dictation;
+        let vocabulary: Vec<(String, String)> = self
+            .sv
+            .storage
+            .list_vocab()
+            .map(|v| v.into_iter().map(|e| (e.phrase, e.replacement)).collect())
+            .unwrap_or_default();
+        let language = lang::guess(text, &d.dictation_languages);
+        let opts = PostOptions {
+            language: language.clone(),
+            light_cleanup: d.light_cleanup,
+            voice_commands: d.voice_commands,
+            vocabulary: &vocabulary,
+            french_typography: true,
+        };
+        let final_text = with_trailing_space(&postprocess(text, &opts), d.add_space_after_paste);
+        if final_text.trim().is_empty() {
+            self.notice(DictationNotice::NothingHeard);
+            return;
+        }
+        let ctx = PasteContext {
+            target_pid_at_start: target_pid,
+            frontmost_pid_now: paste::frontmost_app().map(|a| a.pid),
+            accessibility_granted: permissions::accessibility() == PermissionState::Granted,
+            copy_only_setting: d.copy_only,
+            pasteboard_changed_since_start: paste::pasteboard_change_count() != pasteboard_count,
+        };
+        let (notice, pasted) = match cv_dictation::paste::decide(&ctx) {
+            PasteDecision::Paste => {
+                let snapshot = paste::snapshot_pasteboard();
+                let ours = paste::set_pasteboard_text(&final_text);
+                paste::send_paste_shortcut();
+                let _ = thread::Builder::new()
+                    .name("cv-restore".into())
+                    .spawn(move || {
+                        thread::sleep(RESTORE_DELAY);
+                        if paste::pasteboard_change_count() == ours {
+                            paste::restore_pasteboard(&snapshot);
+                        }
+                    });
+                (DictationNotice::Pasted, true)
+            }
+            PasteDecision::CopyOnly(reason) => {
+                paste::set_pasteboard_text(&final_text);
+                (DictationNotice::CopiedOnly(copy_reason(reason)), false)
+            }
+        };
+        if settings.history.enabled {
+            let entry = NewHistoryEntry {
+                created_at_ms: i64::try_from(started_ms).unwrap_or(i64::MAX),
+                text: final_text.trim_end().to_owned(),
+                raw_text: raw.to_owned(),
+                engine: "parakeet-ultra".to_owned(),
+                language,
+                duration_ms: i64::try_from(duration_ms).unwrap_or(i64::MAX),
+                target_app: paste::frontmost_app().and_then(|a| a.bundle_id),
+                pasted,
+            };
+            if self.sv.storage.add_history(entry).is_ok() {
+                let _ = self
+                    .sv
+                    .storage
+                    .prune_history(settings.history.retention, now_ms() as i64);
+                self.sv.state.update(|s| s.data_version += 1);
+            }
+        }
+        self.notice(notice);
+    }
+}
+
+fn copy_reason(r: Reason) -> CopyReason {
+    match r {
+        Reason::Setting => CopyReason::Setting,
+        Reason::NoAccessibility => CopyReason::NoAccessibility,
+        Reason::AppChanged => CopyReason::AppChanged,
+        Reason::NoTarget => CopyReason::NoTarget,
+        Reason::PasteboardBusy => CopyReason::PasteboardBusy,
+    }
+}

@@ -9,3 +9,4 @@ sparkle_private*
 /keys/
 # local test update feed
 /test-feed/
+/vendor/

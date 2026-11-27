@@ -1,0 +1,62 @@
+//! Screens of the main window.
+
+pub mod history;
+pub mod home;
+pub mod meetings;
+pub mod onboarding;
+pub mod settings;
+pub mod vocabulary;
+
+use cv_domain::app::{ModelFailure, ModelState, Permission};
+
+use crate::app::CraftApp;
+use crate::format::{megabytes, num};
+
+/// One-line, user-facing description of the model state.
+pub fn model_status_text(app: &CraftApp, model: &ModelState) -> String {
+    match model {
+        ModelState::Unknown => app.t("model-unknown"),
+        ModelState::Missing => app.t("model-missing"),
+        ModelState::Downloading { downloaded, total } => app.t_args(
+            "model-downloading",
+            &[
+                ("done", num(megabytes(*downloaded))),
+                ("total", num(megabytes(*total))),
+            ],
+        ),
+        ModelState::Verifying => app.t("model-verifying"),
+        ModelState::Loading => app.t("model-loading"),
+        ModelState::Ready => app.t("model-ready"),
+        ModelState::Failed(failure) => model_failure_text(app, failure),
+    }
+}
+
+/// Message for a failed download or load.
+pub fn model_failure_text(app: &CraftApp, failure: &ModelFailure) -> String {
+    match failure {
+        ModelFailure::Offline => app.t("model-failed-offline"),
+        ModelFailure::DiskFull {
+            needed_mb,
+            available_mb,
+        } => app.t_args(
+            "model-failed-disk-full",
+            &[
+                ("needed", num(*needed_mb)),
+                ("available", num(*available_mb)),
+            ],
+        ),
+        ModelFailure::Corrupted => app.t("model-failed-corrupted"),
+        ModelFailure::LoadFailed => app.t("model-failed-load"),
+        ModelFailure::Other => app.t("model-failed-other"),
+    }
+}
+
+/// State text of a permission row.
+pub fn permission_text(app: &CraftApp, permission: Permission) -> String {
+    match permission {
+        Permission::Granted => app.t("permission-granted"),
+        Permission::Denied => app.t("permission-denied"),
+        Permission::NotAsked => app.t("permission-not-asked"),
+        Permission::Unknown => app.t("permission-unknown"),
+    }
+}

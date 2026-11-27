@@ -24,8 +24,9 @@ sed -e "s|@VERSION@|$VERSION|g" -e "s|@BUILD@|$BUILD|g" -e "s|@FEED_URL@|$FEED_U
     -e "s|@ED_PUBLIC_KEY@|$ED_KEY|g" packaging/Info.plist.in > "$APP/Contents/Info.plist"
 cp -R packaging/en.lproj packaging/fr.lproj "$APP/Contents/Resources/"
 [ -f packaging/AppIcon.icns ] && cp packaging/AppIcon.icns "$APP/Contents/Resources/"
-if [ -d vendor/Sparkle.framework ]; then
-  cp -R vendor/Sparkle.framework "$APP/Contents/Frameworks/"
+[ -d vendor/sparkle-dist/Sparkle.framework ] || scripts/fetch-sparkle.sh
+if [ -d vendor/sparkle-dist/Sparkle.framework ]; then
+  ditto vendor/sparkle-dist/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
 fi
 cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/" 2>/dev/null || true
 

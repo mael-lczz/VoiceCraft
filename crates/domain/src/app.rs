@@ -17,7 +17,10 @@ pub enum ModelState {
     #[default]
     Unknown,
     Missing,
-    Downloading { downloaded: u64, total: u64 },
+    Downloading {
+        downloaded: u64,
+        total: u64,
+    },
     Verifying,
     /// Files present, loading into the Neural Engine.
     Loading,
@@ -40,7 +43,9 @@ pub enum ModelFailure {
 pub enum DictationPhase {
     #[default]
     Idle,
-    Recording { since_ms: u64 },
+    Recording {
+        since_ms: u64,
+    },
     Transcribing,
 }
 
@@ -139,11 +144,15 @@ pub struct LiveState {
     pub data_version: u64,
     /// Ask the UI to show a given screen (e.g. the pill was clicked during a meeting).
     pub focus_request: Option<(FocusTarget, u64)>,
+    /// Result of "Test the provider": `Some(None)` while running.
+    pub ai_test: Option<Option<Result<(), FailureKind>>>,
 }
 
 /// Screens the services can ask the UI to bring forward.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FocusTarget {
+    /// Show the main window as it was.
+    Main,
     MeetingWindow(MeetingId),
     MeetingList,
     Onboarding,
@@ -181,8 +190,15 @@ pub enum Command {
     /// Only sent by the Stop button of a meeting view.
     StopMeeting,
     SetMeetingMicMuted(bool),
-    Summarize { meeting: MeetingId, prompt: Option<PromptId> },
-    Merge { meetings: Vec<MeetingId>, prompt: Option<PromptId>, title: String },
+    Summarize {
+        meeting: MeetingId,
+        prompt: Option<PromptId>,
+    },
+    Merge {
+        meetings: Vec<MeetingId>,
+        prompt: Option<PromptId>,
+        title: String,
+    },
     CancelAi,
     TestAiProvider,
     /// Settings were edited and saved; services re-read what they need.
