@@ -1,2 +1,24 @@
-//! cv-llm
+//! cv-llm: prompts, prompt composition and AI providers.
+//!
+//! Version 0.1 ships [`Ollama`] and [`OpenAiCompatible`]. Apple Intelligence, the built-in
+//! Qwen model, Claude Code and Codex will implement the same [`Provider`] trait and reuse
+//! the same prompts and composition functions.
 #![forbid(unsafe_code)]
+
+mod compose;
+mod error;
+mod http;
+mod ollama;
+mod openai;
+mod prompts;
+mod provider;
+
+pub use compose::{
+    DEFAULT_BUDGET_CHARS, MergeSource, SummaryJob, ask_request, language_rule, merge_request,
+    summarize_long, summary_request,
+};
+pub use error::LlmError;
+pub use ollama::{Ollama, OllamaEvent, parse_ollama_line};
+pub use openai::{OpenAiCompatible, SseEvent, parse_sse_line};
+pub use prompts::{DefaultPrompts, PromptLang, PromptTemplate, Seed, SeedKind, seeds};
+pub use provider::{ChatRequest, Provider, provider_from_settings, test_provider};
