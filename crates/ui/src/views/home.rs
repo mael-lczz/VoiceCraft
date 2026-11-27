@@ -57,7 +57,7 @@ impl HomeView {
 }
 
 fn row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.set_min_height(CONTROL_HEIGHT);
         add(ui)
     })
@@ -68,34 +68,34 @@ fn status_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
     let model = app.state.model.clone();
     let mic = app.state.mic_permission;
     let accessibility = app.state.accessibility_permission;
-    let shortcut = format_hotkey(&app.settings.dictation.hotkey);
+    let shortcut = format_hotkey(&app.i18n, &app.settings.dictation.hotkey);
     widgets::card(ui, t, |ui| {
         row(ui, |ui| {
             ui.label(widgets::muted(t, app.t("home-model")));
-            ui.label(model_status_text(app, &model));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let (label, command, primary) = match &model {
-                    ModelState::Missing => {
-                        (app.t("model-download"), Command::StartModelDownload, true)
-                    }
-                    ModelState::Failed(_) => {
-                        (app.t("common-retry"), Command::StartModelDownload, true)
-                    }
-                    ModelState::Downloading { .. } => {
-                        (app.t("common-cancel"), Command::CancelModelDownload, false)
-                    }
-                    _ => return,
-                };
-                let button = if primary {
-                    widgets::primary_button(t, &label)
-                } else {
-                    widgets::secondary_button(t, &label)
-                };
-                if ui.add(button).clicked() {
-                    app.send(command);
-                }
-            });
+            ui.add(egui::Label::new(model_status_text(app, &model)).wrap());
         });
+        let action = match &model {
+            ModelState::Missing => {
+                Some((app.t("model-download"), Command::StartModelDownload, true))
+            }
+            ModelState::Failed(_) => {
+                Some((app.t("common-retry"), Command::StartModelDownload, true))
+            }
+            ModelState::Downloading { .. } => {
+                Some((app.t("common-cancel"), Command::CancelModelDownload, false))
+            }
+            _ => None,
+        };
+        if let Some((label, command, primary)) = action {
+            let button = if primary {
+                widgets::primary_button(t, &label)
+            } else {
+                widgets::secondary_button(t, &label)
+            };
+            if ui.add(button).clicked() {
+                app.send(command);
+            }
+        }
         row(ui, |ui| {
             ui.label(widgets::muted(t, app.t("home-shortcut")));
             ui.label(egui::RichText::new(shortcut).family(theme::semibold()));
@@ -138,27 +138,26 @@ fn permission_problem(
     request: Command,
     pane: PrivacyPaneId,
 ) {
-    row(ui, |ui| {
-        ui.label(widgets::error_text(t, text));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if permission == Permission::Denied {
-                if ui
-                    .add(widgets::secondary_button(
-                        t,
-                        &app.t("permission-open-settings"),
-                    ))
-                    .clicked()
-                {
-                    app.send(Command::OpenPrivacyPane(pane));
-                }
-            } else if ui
-                .add(widgets::primary_button(t, &app.t("permission-allow")))
+    ui.add_space(space::S);
+    ui.add(egui::Label::new(widgets::error_text(t, text)).wrap());
+    ui.label(widgets::small_muted(t, permission_text(app, permission)));
+    ui.horizontal_wrapped(|ui| {
+        if permission == Permission::Denied {
+            if ui
+                .add(widgets::secondary_button(
+                    t,
+                    &app.t("permission-open-settings"),
+                ))
                 .clicked()
             {
-                app.send(request);
+                app.send(Command::OpenPrivacyPane(pane));
             }
-            ui.label(widgets::small_muted(t, permission_text(app, permission)));
-        });
+        } else if ui
+            .add(widgets::primary_button(t, &app.t("permission-allow")))
+            .clicked()
+        {
+            app.send(request);
+        }
     });
 }
 

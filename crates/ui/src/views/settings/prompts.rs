@@ -9,10 +9,8 @@ use super::SettingsView;
 use super::choices::{prompt_lang, starter_template, template_for_preset};
 use super::prompt_option_label;
 use crate::app::CraftApp;
-use crate::theme::{CONTROL_HEIGHT, Tokens, space};
+use crate::theme::{self, CONTROL_HEIGHT, Tokens, space};
 use crate::widgets::{self, ConfirmText};
-
-const LIST_WIDTH: f32 = 230.0;
 
 pub struct PromptsState {
     kind: PromptKind,
@@ -176,11 +174,17 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
 
     let mut action = None;
     ui.horizontal_top(|ui| {
-        ui.allocate_ui_with_layout(vec2(LIST_WIDTH, 0.0), Layout::top_down(Align::Min), |ui| {
-            list(ui, app, st, t, &mut action)
-        });
+        ui.allocate_ui_with_layout(
+            vec2(theme::LIST_WIDTH, 0.0),
+            Layout::top_down(Align::Min),
+            |ui| list(ui, app, st, t, &mut action),
+        );
         ui.add_space(space::M);
-        ui.vertical(|ui| editor(ui, app, st, t, &mut action));
+        let width = ui.available_width().max(0.0);
+        ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+            ui.set_width(width);
+            editor(ui, app, st, t, &mut action);
+        });
     });
 
     if let Some(action) = action {
@@ -257,7 +261,7 @@ fn editor(
 
     let dirty = st.name != prompt.name || st.body != prompt.body;
     let valid = !st.name.trim().is_empty() && !st.body.trim().is_empty();
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui
             .add_enabled(
                 dirty && valid,
@@ -289,7 +293,7 @@ fn editor(
     } else {
         app.t("prompts-restore-hint-custom")
     };
-    ui.label(widgets::small_muted(t, hint));
+    ui.add(egui::Label::new(widgets::small_muted(t, hint)).wrap());
 }
 
 fn apply(app: &mut CraftApp, st: &mut PromptsState, action: Action) {

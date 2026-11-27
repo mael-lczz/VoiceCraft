@@ -1,6 +1,7 @@
 //! Development tour: when `CRAFTVOICE_SNAPSHOT_DIR` is set, the window walks through every
 //! screen, saves a PNG of each into that folder, then quits. Used to check layouts without
-//! screen-recording permission. Inactive otherwise.
+//! screen-recording permission. `CRAFTVOICE_SNAPSHOT_SIZE=760x520` sets the window size.
+//! Inactive otherwise.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -136,6 +137,17 @@ impl Tour {
             return;
         }
         if self.frames == 0 {
+            if self.step == 0
+                && let Some((w, h)) = std::env::var("CRAFTVOICE_SNAPSHOT_SIZE")
+                    .ok()
+                    .and_then(|v| {
+                        v.split_once('x')
+                            .map(|(w, h)| (w.parse().ok(), h.parse().ok()))
+                    })
+                    .and_then(|(w, h)| Some((w?, h?)))
+            {
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
+            }
             Self::apply(app, ctx, screen, dark);
         }
         self.frames += 1;

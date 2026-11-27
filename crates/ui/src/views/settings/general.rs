@@ -2,7 +2,7 @@
 
 use cv_domain::app::Command;
 use cv_domain::settings::{Theme, UiLanguage};
-use egui::{CollapsingHeader, Grid, RichText, Ui};
+use egui::{CollapsingHeader, RichText, Ui};
 
 use super::choices::public_url;
 use super::{ABOUT_PUBLIC_URL, SettingsView, licences, toggle};
@@ -12,14 +12,14 @@ use crate::theme::{self, Tokens, size, space};
 use crate::widgets;
 
 pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens) {
-    appearance(ui, app);
+    appearance(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-updates"));
     updates(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-about"));
     about(ui, app, view, t);
 }
 
-fn appearance(ui: &mut Ui, app: &mut CraftApp) {
+fn appearance(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
     let languages = [
         (UiLanguage::System, app.t("settings-option-system")),
         (UiLanguage::En, app.t("settings-ui-language-en")),
@@ -32,25 +32,18 @@ fn appearance(ui: &mut Ui, app: &mut CraftApp) {
     ];
     let (language_label, theme_label) = (app.t("settings-language"), app.t("settings-theme"));
     let (current_language, current_theme) = (app.settings.ui_language, app.settings.theme);
-    let (new_language, new_theme) = Grid::new("settings-general-grid")
-        .num_columns(2)
-        .spacing([space::L, space::S])
-        .show(ui, |ui| {
-            let language = widgets::form_row(ui, &language_label, |ui, _| {
-                widgets::dropdown(
-                    ui,
-                    "settings-language",
-                    &language_label,
-                    &current_language,
-                    &languages,
-                )
-            });
-            let theme = widgets::form_row(ui, &theme_label, |ui, _| {
-                widgets::dropdown(ui, "settings-theme", &theme_label, &current_theme, &themes)
-            });
-            (language, theme)
-        })
-        .inner;
+    let new_language = widgets::form_row(ui, t, &language_label, None, |ui, _| {
+        widgets::dropdown(
+            ui,
+            "settings-language",
+            &language_label,
+            &current_language,
+            &languages,
+        )
+    });
+    let new_theme = widgets::form_row(ui, t, &theme_label, None, |ui, _| {
+        widgets::dropdown(ui, "settings-theme", &theme_label, &current_theme, &themes)
+    });
     if let Some(language) = new_language {
         app.edit_settings(|s| s.ui_language = language);
     }
@@ -82,7 +75,7 @@ fn updates(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
             },
         );
         ui.add_space(space::S);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let checking = app.state.update.checking;
             let label = if checking {
                 app.t("settings-updates-checking")

@@ -60,15 +60,13 @@ fn row(
     pane: PrivacyPaneId,
 ) {
     widgets::card(ui, t, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(name).family(crate::theme::semibold()));
-            if let Some(state) = state {
-                ui.label(widgets::muted(t, permission_text(app, state)));
-            }
-        });
+        ui.label(egui::RichText::new(name).family(crate::theme::semibold()));
+        if let Some(state) = state {
+            ui.label(widgets::small_muted(t, permission_text(app, state)));
+        }
         ui.label(widgets::muted(t, why));
         ui.add_space(space::XS);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if let Some(command) = request
                 && ui
                     .add(widgets::primary_button(t, &app.t("permission-allow")))

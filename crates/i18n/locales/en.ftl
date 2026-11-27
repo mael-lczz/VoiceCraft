@@ -308,6 +308,8 @@ settings-licences = Third-party licences
 
 settings-shortcut = Shortcut
 settings-shortcut-right-option = Right ⌥ alone
+settings-volume-value = { $percent }%
+key-space = Space
 settings-shortcut-fn = fn alone
 settings-shortcut-custom = { $shortcut } (custom)
 settings-mode = Mode

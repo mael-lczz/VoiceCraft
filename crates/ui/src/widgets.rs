@@ -228,8 +228,8 @@ pub fn confirm_modal(ctx: &Context, t: &Tokens, id: Id, text: &ConfirmText<'_>) 
 /// Segmented control (tabs): returns the index clicked this frame.
 pub fn segmented(ui: &mut Ui, t: &Tokens, labels: &[String], selected: usize) -> Option<usize> {
     let mut clicked = None;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = space::XS;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
         for (index, label) in labels.iter().enumerate() {
             let on = index == selected;
             let (fill, color, family) = if on {
@@ -271,7 +271,7 @@ pub fn dropdown<T: PartialEq + Clone>(
     let mut chosen = None;
     let response = ComboBox::from_id_salt(id)
         .selected_text(selected_text)
-        .width(260.0)
+        .width(ui.spacing().combo_width)
         .show_ui(ui, |ui| {
             for (value, text) in options {
                 if ui.selectable_label(value == current, text).clicked() {
@@ -285,13 +285,60 @@ pub fn dropdown<T: PartialEq + Clone>(
     chosen
 }
 
-/// One row of a settings form: a label and a control, both in a two-column grid. The control
-/// gets the id of the label so it can call `Response::labelled_by`.
-pub fn form_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui, Id) -> R) -> R {
-    let label_response = ui.label(label);
-    let result = add(ui, label_response.id);
-    ui.end_row();
-    result
+/// One row of a settings form. The label sits in a fixed left column (wrapping, aligned with the
+/// top of the control); the control goes in the second column at the standard control width,
+/// shrinking with the window but never below `CONTROL_MIN_WIDTH`; the optional hint is shown
+/// under the control. The control closure receives the id of the label for
+/// `Response::labelled_by`.
+pub fn form_row<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    label: &str,
+    hint: Option<&str>,
+    add: impl FnOnce(&mut Ui, Id) -> R,
+) -> R {
+    let gap = space::L;
+    let available = ui.available_width();
+    let label_width = theme::FORM_LABEL_WIDTH.min((available * 0.4).max(0.0));
+    let column_width = (available - label_width - gap).max(theme::CONTROL_MIN_WIDTH);
+    let control_width = column_width.clamp(theme::CONTROL_MIN_WIDTH, theme::CONTROL_WIDTH);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        let label_id = ui
+            .allocate_ui_with_layout(vec2(label_width, 0.0), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(label_width);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                // Centre the first line of text on the control next to it.
+                let line = ui.text_style_height(&egui::TextStyle::Body);
+                ui.add_space(((CONTROL_HEIGHT - line) / 2.0).max(0.0));
+                ui.add(egui::Label::new(label).wrap()).id
+            })
+            .inner;
+        ui.allocate_ui_with_layout(
+            vec2(column_width, 0.0),
+            Layout::top_down(Align::Min),
+            |ui| {
+                ui.set_width(column_width);
+                let spacing = ui.spacing_mut();
+                spacing.combo_width = control_width;
+                spacing.text_edit_width = control_width;
+                spacing.slider_width = control_width;
+                spacing.item_spacing.y = space::XS;
+                let result = add(ui, label_id);
+                if let Some(hint) = hint {
+                    ui.add(egui::Label::new(small_muted(t, hint)).wrap());
+                }
+                result
+            },
+        )
+        .inner
+    })
+    .inner
+}
+
+/// Gap between two rows of a form or two stacked checkboxes.
+pub fn row_gap(ui: &mut Ui) {
+    ui.add_space(space::S);
 }
 
 /// Flat progress bar: a visible track and an accent fill, no animation.

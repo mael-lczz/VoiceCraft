@@ -1,7 +1,7 @@
 //! History: enable, retention, delete everything.
 
 use cv_domain::settings::Retention;
-use egui::{Grid, Id, Ui};
+use egui::{Id, Ui};
 
 use super::{SettingsView, toggle};
 use crate::app::CraftApp;
@@ -17,7 +17,6 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
         |s| s.history.enabled,
         |s, v| s.history.enabled = v,
     );
-    ui.add_space(space::S);
 
     let options = [
         (Retention::Forever, app.t("settings-retention-forever")),
@@ -28,15 +27,9 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
     ];
     let label = app.t("settings-retention");
     let current = app.settings.history.retention;
-    let chosen = Grid::new("settings-history-grid")
-        .num_columns(2)
-        .spacing([space::L, space::S])
-        .show(ui, |ui| {
-            widgets::form_row(ui, &label, |ui, _| {
-                widgets::dropdown(ui, "settings-retention", &label, &current, &options)
-            })
-        })
-        .inner;
+    let chosen = widgets::form_row(ui, t, &label, None, |ui, _| {
+        widgets::dropdown(ui, "settings-retention", &label, &current, &options)
+    });
     if let Some(retention) = chosen {
         app.edit_settings(|s| s.history.retention = retention);
     }

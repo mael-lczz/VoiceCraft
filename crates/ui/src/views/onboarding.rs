@@ -79,7 +79,7 @@ impl OnboardingView {
             app.t("onboarding-step-model"),
             app.t("onboarding-step-try"),
         ];
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (index, name) in names.into_iter().enumerate() {
                 let text = if index == self.step {
                     RichText::new(name)
@@ -133,7 +133,7 @@ impl OnboardingView {
 
     fn try_step(&mut self, ui: &mut Ui, app: &CraftApp, t: &Tokens) {
         widgets::card(ui, t, |ui| {
-            let shortcut = format_hotkey(&app.settings.dictation.hotkey);
+            let shortcut = format_hotkey(&app.i18n, &app.settings.dictation.hotkey);
             ui.label(
                 RichText::new(shortcut)
                     .size(size::TITLE)
@@ -200,20 +200,19 @@ struct PermissionRow {
 
 fn permission_row(ui: &mut Ui, app: &CraftApp, t: &Tokens, row: &PermissionRow) {
     widgets::card(ui, t, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(&row.name)
-                    .size(size::HEADING)
-                    .family(theme::semibold()),
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(permission_text(app, row.permission));
-            });
-        });
+        ui.label(
+            RichText::new(&row.name)
+                .size(size::HEADING)
+                .family(theme::semibold()),
+        );
+        ui.label(widgets::small_muted(
+            t,
+            permission_text(app, row.permission),
+        ));
         ui.label(widgets::muted(t, &row.why));
         if row.permission != Permission::Granted {
             ui.add_space(space::XS);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if row.permission == Permission::Denied {
                     if ui
                         .add(widgets::primary_button(

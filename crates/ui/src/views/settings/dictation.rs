@@ -2,7 +2,7 @@
 
 use cv_domain::settings::{Hotkey, HotkeyMode, InputSensitivity};
 use cv_transcription::registry::{EngineId, EngineRegistry, EngineRole};
-use egui::{DragValue, Grid, RichText, Slider, Ui};
+use egui::{DragValue, RichText, Slider, Ui};
 
 use super::choices::{ShortcutPreset, toggle_language};
 use super::{SettingsView, toggle};
@@ -19,6 +19,9 @@ enum ShortcutChoice {
     Custom,
 }
 
+/// Room kept for the percentage shown after the volume slider.
+const VALUE_WIDTH: f32 = 48.0;
+
 /// Changes made in the form during this frame.
 #[derive(Default)]
 struct Edits {
@@ -33,13 +36,13 @@ fn preset_label(app: &CraftApp, preset: ShortcutPreset) -> String {
     match preset {
         ShortcutPreset::RightOption => app.t("settings-shortcut-right-option"),
         ShortcutPreset::Function => app.t("settings-shortcut-fn"),
-        other => format_hotkey(&other.hotkey()),
+        other => format_hotkey(&app.i18n, &other.hotkey()),
     }
 }
 
 pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens) {
     let edits = form(ui, app, view);
-    let volume = sounds(ui, app, &mut view.volume_edit);
+    let volume = sounds(ui, app, t, &mut view.volume_edit);
     if edits.hotkey.is_some()
         || edits.mode.is_some()
         || edits.microphone.is_some()
@@ -69,7 +72,6 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
             }
         });
     }
-    ui.add_space(space::S);
     behaviour(ui, app);
     widgets::section_header(ui, t, &app.t("settings-dictation-languages"));
     languages(ui, app, t);
@@ -92,7 +94,7 @@ fn form(ui: &mut Ui, app: &CraftApp, view: &mut SettingsView) -> Edits {
             ShortcutChoice::Custom,
             app.t_args(
                 "settings-shortcut-custom",
-                &[("shortcut", format_hotkey(&d.hotkey).into())],
+                &[("shortcut", format_hotkey(&app.i18n, &d.hotkey).into())],
             ),
         ));
     }
@@ -132,78 +134,72 @@ fn form(ui: &mut Ui, app: &CraftApp, view: &mut SettingsView) -> Edits {
 
     let minutes_value = (d.max_duration_secs / 60).clamp(1, 60);
     let minutes_edit = &mut view.minutes_edit;
-    Grid::new("settings-dictation-grid")
-        .num_columns(2)
-        .spacing([space::L, space::S])
-        .show(ui, |ui| {
-            let label = app.t("settings-shortcut");
-            if let Some(ShortcutChoice::Preset(p)) = widgets::form_row(ui, &label, |ui, _| {
-                widgets::dropdown(ui, "settings-shortcut", &label, &current_choice, &shortcuts)
-            }) {
-                edits.hotkey = Some(p.hotkey());
+    let t = theme::tokens(ui.ctx());
+    let t = &t;
+
+    let label = app.t("settings-shortcut");
+    if let Some(ShortcutChoice::Preset(p)) = widgets::form_row(ui, t, &label, None, |ui, _| {
+        widgets::dropdown(ui, "settings-shortcut", &label, &current_choice, &shortcuts)
+    }) {
+        edits.hotkey = Some(p.hotkey());
+    }
+
+    let label = app.t("settings-mode");
+    edits.mode = widgets::form_row(ui, t, &label, Some(&mode_explanation), |ui, _| {
+        widgets::dropdown(ui, "settings-mode", &label, &d.mode, &modes)
+    });
+
+    let label = app.t("settings-microphone");
+    edits.microphone = widgets::form_row(ui, t, &label, None, |ui, _| {
+        widgets::dropdown(
+            ui,
+            "settings-microphone",
+            &label,
+            &d.microphone_uid,
+            &microphones,
+        )
+    });
+
+    let label = app.t("settings-sensitivity");
+    edits.sensitivity = widgets::form_row(ui, t, &label, None, |ui, _| {
+        widgets::dropdown(
+            ui,
+            "settings-sensitivity",
+            &label,
+            &d.sensitivity,
+            &sensitivities,
+        )
+    });
+
+    let label = app.t("settings-max-minutes");
+    widgets::form_row(ui, t, &label, None, |ui, id| {
+        let mut value = minutes_edit.unwrap_or(minutes_value);
+        let response = ui
+            .add(DragValue::new(&mut value).range(1..=60))
+            .labelled_by(id);
+        if response.changed() {
+            *minutes_edit = Some(value);
+        }
+        if let Some(v) = *minutes_edit
+            && !response.dragged()
+            && !response.has_focus()
+        {
+            if v != minutes_value {
+                edits.minutes = Some(v);
             }
-
-            let label = app.t("settings-mode");
-            ui.label(&label);
-            ui.vertical(|ui| {
-                if let Some(mode) = widgets::dropdown(ui, "settings-mode", &label, &d.mode, &modes)
-                {
-                    edits.mode = Some(mode);
-                }
-                ui.label(widgets::small_muted(
-                    &theme::tokens(ui.ctx()),
-                    &mode_explanation,
-                ));
-            });
-            ui.end_row();
-
-            let label = app.t("settings-microphone");
-            edits.microphone = widgets::form_row(ui, &label, |ui, _| {
-                widgets::dropdown(
-                    ui,
-                    "settings-microphone",
-                    &label,
-                    &d.microphone_uid,
-                    &microphones,
-                )
-            });
-
-            let label = app.t("settings-sensitivity");
-            edits.sensitivity = widgets::form_row(ui, &label, |ui, _| {
-                widgets::dropdown(
-                    ui,
-                    "settings-sensitivity",
-                    &label,
-                    &d.sensitivity,
-                    &sensitivities,
-                )
-            });
-
-            let label = app.t("settings-max-minutes");
-            widgets::form_row(ui, &label, |ui, id| {
-                let mut value = minutes_edit.unwrap_or(minutes_value);
-                let response = ui
-                    .add(DragValue::new(&mut value).range(1..=60))
-                    .labelled_by(id);
-                if response.changed() {
-                    *minutes_edit = Some(value);
-                }
-                if let Some(v) = *minutes_edit
-                    && !response.dragged()
-                    && !response.has_focus()
-                {
-                    if v != minutes_value {
-                        edits.minutes = Some(v);
-                    }
-                    *minutes_edit = None;
-                }
-            });
-        });
+            *minutes_edit = None;
+        }
+    });
     edits
 }
 
 /// Sounds checkbox and volume slider; returns a volume to save.
-fn sounds(ui: &mut Ui, app: &mut CraftApp, volume_edit: &mut Option<f32>) -> Option<f32> {
+fn sounds(
+    ui: &mut Ui,
+    app: &mut CraftApp,
+    t: &Tokens,
+    volume_edit: &mut Option<f32>,
+) -> Option<f32> {
     let enabled = app.settings.dictation.sounds_enabled;
     let stored = app.settings.dictation.sound_volume;
     let label = app.t("settings-sounds");
@@ -217,12 +213,30 @@ fn sounds(ui: &mut Ui, app: &mut CraftApp, volume_edit: &mut Option<f32>) -> Opt
         },
     );
     let mut percent = volume_edit.unwrap_or(stored) * 100.0;
-    let response = ui.add_enabled(
-        enabled,
-        Slider::new(&mut percent, 0.0..=100.0)
-            .integer()
-            .text(app.t("settings-volume")),
-    );
+    let volume_label = app.t("settings-volume");
+    let response = widgets::form_row(ui, t, &volume_label, None, |ui, id| {
+        ui.add_enabled_ui(enabled, |ui| {
+            ui.horizontal(|ui| {
+                // Leave room for the percentage after the slider.
+                let slider_width = (ui.spacing().slider_width - VALUE_WIDTH).max(0.0);
+                ui.spacing_mut().slider_width = slider_width;
+                let response = ui
+                    .add(
+                        Slider::new(&mut percent, 0.0..=100.0)
+                            .integer()
+                            .show_value(false),
+                    )
+                    .labelled_by(id);
+                ui.label(app.t_args(
+                    "settings-volume-value",
+                    &[("percent", (percent.round() as i64).into())],
+                ));
+                response
+            })
+            .inner
+        })
+        .inner
+    });
     if response.changed() {
         *volume_edit = Some((percent / 100.0).clamp(0.0, 1.0));
     }

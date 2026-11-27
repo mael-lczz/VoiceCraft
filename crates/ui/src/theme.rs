@@ -37,6 +37,13 @@ pub mod size {
 pub const SIDEBAR_WIDTH: f32 = 184.0;
 pub const CONTENT_MAX_WIDTH: f32 = 720.0;
 pub const CONTROL_HEIGHT: f32 = 32.0;
+/// Settings forms: fixed label column, standard control width, and the smallest width a
+/// control may shrink to.
+pub const FORM_LABEL_WIDTH: f32 = 200.0;
+pub const CONTROL_WIDTH: f32 = 260.0;
+pub const CONTROL_MIN_WIDTH: f32 = 160.0;
+/// Width of the prompt list next to the prompt editor.
+pub const LIST_WIDTH: f32 = 220.0;
 /// Width of confirmation dialogs.
 pub const MODAL_WIDTH: f32 = 380.0;
 /// Height of a nav item or a list row's minimum.
@@ -253,6 +260,9 @@ fn style_for(t: &Tokens) -> Style {
     style.spacing.item_spacing = vec2(space::S, space::S);
     style.spacing.button_padding = vec2(space::M, space::S - 1.0);
     style.spacing.interact_size = vec2(CONTROL_HEIGHT, CONTROL_HEIGHT);
+    style.spacing.combo_width = CONTROL_WIDTH;
+    style.spacing.text_edit_width = CONTROL_WIDTH;
+    style.spacing.slider_width = CONTROL_WIDTH;
     style.spacing.window_margin = Margin::same(space::L as i8);
     style.spacing.menu_margin = Margin::same(space::S as i8);
     style.spacing.scroll.bar_width = 8.0;

@@ -2,6 +2,10 @@
 
 use chrono::{DateTime, Local, TimeZone};
 use cv_domain::settings::Hotkey;
+use cv_i18n::I18n;
+
+/// Virtual key code of the space bar; its name is translated.
+const KEY_CODE_SPACE: u16 = 49;
 
 /// Name of a macOS virtual key code (ANSI layout), or `None` when unknown.
 fn key_name(code: u16) -> Option<&'static str> {
@@ -54,7 +58,6 @@ fn key_name(code: u16) -> Option<&'static str> {
         46 => "M",
         47 => ".",
         48 => "⇥",
-        49 => "Space",
         50 => "`",
         51 => "⌫",
         53 => "⎋",
@@ -86,9 +89,9 @@ fn key_name(code: u16) -> Option<&'static str> {
     })
 }
 
-/// Formats a shortcut the way macOS shows it, for example "⌥ Space" or "fn ⌃ ⇧ ⌘ K".
+/// Formats a shortcut the way macOS shows it, for example "⌥ Space" ("⌥ Espace" in French) or "fn ⌃ ⇧ ⌘ K".
 /// Unknown key codes are shown as "#code".
-pub fn format_hotkey(hotkey: &Hotkey) -> String {
+pub fn format_hotkey(i18n: &I18n, hotkey: &Hotkey) -> String {
     let m = &hotkey.modifiers;
     let mut parts: Vec<String> = Vec::new();
     for (on, symbol) in [
@@ -102,11 +105,13 @@ pub fn format_hotkey(hotkey: &Hotkey) -> String {
             parts.push(symbol.to_owned());
         }
     }
-    parts.push(
+    parts.push(if hotkey.key_code == KEY_CODE_SPACE {
+        i18n.t("key-space")
+    } else {
         key_name(hotkey.key_code)
             .map(str::to_owned)
-            .unwrap_or_else(|| format!("#{}", hotkey.key_code)),
-    );
+            .unwrap_or_else(|| format!("#{}", hotkey.key_code))
+    });
     parts.join(" ")
 }
 
@@ -149,6 +154,10 @@ mod tests {
     use super::*;
     use cv_domain::settings::Modifiers;
 
+    fn en() -> I18n {
+        I18n::new(cv_i18n::Lang::En).expect("en bundle")
+    }
+
     fn hk(key_code: u16, mods: Modifiers) -> Hotkey {
         Hotkey {
             key_code,
@@ -158,7 +167,9 @@ mod tests {
 
     #[test]
     fn default_hotkey_is_option_space() {
-        assert_eq!(format_hotkey(&Hotkey::default()), "⌥ Space");
+        assert_eq!(format_hotkey(&en(), &Hotkey::default()), "⌥ Space");
+        let fr = I18n::new(cv_i18n::Lang::Fr).expect("fr bundle");
+        assert_eq!(format_hotkey(&fr, &Hotkey::default()), "⌥ Espace");
     }
 
     #[test]
@@ -170,22 +181,22 @@ mod tests {
             shift: true,
             function: true,
         };
-        assert_eq!(format_hotkey(&hk(40, all)), "fn ⌃ ⌥ ⇧ ⌘ K");
+        assert_eq!(format_hotkey(&en(), &hk(40, all)), "fn ⌃ ⌥ ⇧ ⌘ K");
         let cmd = Modifiers {
             command: true,
             ..Modifiers::default()
         };
-        assert_eq!(format_hotkey(&hk(2, cmd)), "⌘ D");
+        assert_eq!(format_hotkey(&en(), &hk(2, cmd)), "⌘ D");
     }
 
     #[test]
     fn special_and_unknown_keys() {
         let none = Modifiers::default();
-        assert_eq!(format_hotkey(&hk(122, none)), "F1");
-        assert_eq!(format_hotkey(&hk(36, none)), "↩");
-        assert_eq!(format_hotkey(&hk(53, none)), "⎋");
-        assert_eq!(format_hotkey(&hk(126, none)), "↑");
-        assert_eq!(format_hotkey(&hk(999, none)), "#999");
+        assert_eq!(format_hotkey(&en(), &hk(122, none)), "F1");
+        assert_eq!(format_hotkey(&en(), &hk(36, none)), "↩");
+        assert_eq!(format_hotkey(&en(), &hk(53, none)), "⎋");
+        assert_eq!(format_hotkey(&en(), &hk(126, none)), "↑");
+        assert_eq!(format_hotkey(&en(), &hk(999, none)), "#999");
     }
 
     #[test]

@@ -173,11 +173,8 @@ fn text_field(
     hint: &str,
 ) -> (Response, Option<String>) {
     let buffer = buffers.entry(key).or_insert_with(|| current.to_owned());
-    let response = ui.add(
-        TextEdit::singleline(buffer)
-            .hint_text(hint)
-            .desired_width(300.0),
-    );
+    // The width comes from the form row (`spacing.text_edit_width`).
+    let response = ui.add(TextEdit::singleline(buffer).hint_text(hint));
     let mut committed = None;
     if response.lost_focus() && buffer.as_str() != current {
         committed = Some(buffer.clone());
