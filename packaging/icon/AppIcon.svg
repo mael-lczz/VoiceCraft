@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- CraftVoice app icon: a singing nightingale on a branch, drawn as an ink engraving on a flat violet tile. -->
+  <defs>
+    <clipPath id="tile">
+      <rect x="100" y="100" width="824" height="824" rx="185"/>
+    </clipPath>
+    <!-- Engraving hatches -->
+    <pattern id="hatch" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+      <line x1="0" y1="0" x2="0" y2="13" stroke="#16131A" stroke-width="4.2"/>
+    </pattern>
+    <pattern id="hatchFine" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)">
+      <line x1="0" y1="0" x2="0" y2="11" stroke="#16131A" stroke-width="2.6"/>
+    </pattern>
+    <pattern id="cross" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-52)">
+      <line x1="0" y1="0" x2="0" y2="12" stroke="#16131A" stroke-width="3.4"/>
+    </pattern>
+    <path id="body" d="M 410 400
+      C 420 365 460 345 505 345
+      C 555 345 595 365 630 400
+      C 690 455 745 520 770 595
+      L 880 790
+      C 888 806 872 826 852 818
+      L 720 712
+      C 670 735 580 745 515 715
+      C 440 680 395 600 392 520
+      C 390 485 396 458 412 442
+      C 404 430 403 414 410 400 Z"/>
+    <clipPath id="bodyClip"><use href="#body"/></clipPath>
+    <path id="wing" d="M 555 420
+      C 630 440 720 540 770 660
+      C 776 680 760 690 742 680
+      C 670 650 610 620 575 580
+      C 540 540 530 470 555 420 Z"/>
+    <clipPath id="wingClip"><use href="#wing"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <rect x="100" y="100" width="824" height="824" fill="#7C4DFF"/>
+
+    <g transform="translate(500 510) scale(1.1) translate(-560 -560)">
+
+    <!-- Branch -->
+    <path d="M 120 792 C 300 760 520 770 700 748 C 800 736 880 716 940 700" fill="none" stroke="#16131A" stroke-width="34" stroke-linecap="round"/>
+    <g fill="none" stroke="#7C4DFF" stroke-width="4" stroke-linecap="round">
+      <path d="M 180 788 q 30 -8 60 -6"/>
+      <path d="M 300 774 q 40 -6 80 -4"/>
+      <path d="M 430 776 q 26 -4 52 -2"/>
+      <path d="M 690 754 q 30 -6 60 -10"/>
+      <path d="M 820 724 q 30 -8 56 -14"/>
+    </g>
+    <path d="M 760 738 C 800 700 830 690 872 686" fill="none" stroke="#16131A" stroke-width="16" stroke-linecap="round"/>
+
+    <!-- Legs -->
+    <g stroke="#16131A" stroke-width="12" stroke-linecap="round" fill="none">
+      <path d="M 560 722 L 552 774 M 552 774 L 520 782 M 552 774 L 580 786"/>
+      <path d="M 626 734 L 630 772 M 630 772 L 600 780 M 630 772 L 660 782"/>
+    </g>
+
+    <!-- Body, paper white -->
+    <use href="#body" fill="#FBF6EC"/>
+    <!-- Shading: belly and back in hatches -->
+    <g clip-path="url(#bodyClip)">
+      <ellipse cx="590" cy="745" rx="240" ry="80" fill="url(#hatch)"/>
+      <ellipse cx="730" cy="540" rx="90" ry="150" fill="url(#cross)"/>
+      <ellipse cx="540" cy="352" rx="120" ry="40" fill="url(#hatchFine)"/>
+      <path d="M 760 640 L 890 800 L 860 830 L 720 712 Z" fill="url(#hatch)"/>
+      <ellipse cx="500" cy="452" rx="44" ry="30" fill="url(#hatchFine)"/>
+      <ellipse cx="380" cy="560" rx="40" ry="120" fill="url(#hatchFine)"/>
+    </g>
+
+    <!-- Wing with feather rows -->
+    <use href="#wing" fill="#FBF6EC"/>
+    <g clip-path="url(#wingClip)">
+      <rect x="520" y="400" width="280" height="300" fill="url(#hatchFine)"/>
+      <g fill="#FBF6EC" stroke="#16131A" stroke-width="7">
+        <path d="M 562 446 C 600 456 630 490 644 532 C 606 526 576 500 562 446 Z"/>
+        <path d="M 596 530 C 640 540 680 576 704 622 C 660 616 620 590 596 530 Z"/>
+      </g>
+      <g fill="none" stroke="#16131A" stroke-width="6" stroke-linecap="round">
+        <path d="M 660 600 C 700 616 734 640 758 672"/>
+        <path d="M 626 616 C 668 636 708 656 740 678"/>
+      </g>
+    </g>
+    <use href="#wing" fill="none" stroke="#16131A" stroke-width="12" stroke-linejoin="round"/>
+    <g fill="none" stroke="#16131A" stroke-width="5" stroke-linecap="round">
+      <path d="M 600 440 q 10 16 26 18"/>
+      <path d="M 640 470 q 10 16 26 18"/>
+      <path d="M 678 506 q 10 16 26 18"/>
+      <path d="M 712 546 q 10 16 26 18"/>
+    </g>
+
+    <!-- Body outline -->
+    <use href="#body" fill="none" stroke="#16131A" stroke-width="13" stroke-linejoin="round"/>
+    <!-- Tail feather lines -->
+    <g stroke="#16131A" stroke-width="6" stroke-linecap="round">
+      <path d="M 772 618 L 872 800"/>
+      <path d="M 744 690 L 858 812"/>
+    </g>
+    <!-- Breast feather marks -->
+    <g fill="none" stroke="#16131A" stroke-width="5" stroke-linecap="round">
+      <path d="M 430 560 q 14 10 28 0"/>
+      <path d="M 452 610 q 14 10 28 0"/>
+      <path d="M 410 512 q 14 10 28 0"/>
+      <path d="M 486 652 q 14 10 28 0"/>
+      <path d="M 470 530 q 14 10 28 0"/>
+      <path d="M 500 584 q 14 10 28 0"/>
+      <path d="M 526 636 q 14 10 28 0"/>
+      <path d="M 448 470 q 12 8 24 0"/>
+      <path d="M 540 690 q 14 10 28 0"/>
+    </g>
+
+    <!-- Beak, open: singing -->
+    <g stroke="#16131A" stroke-width="10" stroke-linejoin="round" fill="#16131A">
+      <path d="M 412 398 L 300 330 L 414 422 Z"/>
+      <path d="M 412 438 L 318 400 L 414 458 Z"/>
+    </g>
+
+    <!-- Eye -->
+    <circle cx="458" cy="398" r="19" fill="#16131A"/>
+    <circle cx="452" cy="392" r="6" fill="#FBF6EC"/>
+    <path d="M 430 376 q 28 -18 56 0" fill="none" stroke="#16131A" stroke-width="5" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>
