@@ -67,7 +67,7 @@ Storage: one `rusqlite::Connection` in WAL mode behind a `Mutex`, shared through
 CoreML is reached through `objc2-core-ml` in `platform-macos` (`MLModel`, `MLMultiArray`, compute units = CPU + Neural Engine). The exact tensor names and shapes are read from each model's `metadata.json` when implementing and recorded in docs/parakeet-model.md. Target: > 100× real time. A `craftvoice --transcribe-file <wav>` command measures speed.
 
 ### Long audio (meetings, long dictations)
-The encoder takes a fixed 15 s window, so segments are **at most 15 s** (stricter than the brief's 30 s limit). The segmenter prefers a cut at the quietest point (energy-based silence detection) in the last seconds of the window, with **1 s overlap**. Stitching keeps words by timestamp: in the overlap zone, words from the segment whose centre is closer win; duplicates are removed by matching normalized words in the overlap. Tested with synthetic token streams.
+The encoder takes a fixed 15 s window, so segments are **at most 15 s** (stricter than the brief's 30 s limit). The segmenter prefers a cut at the quietest point (energy-based silence detection) in the last 3 s of the window, with **1 s overlap**. Stitching aligns the last words of a window with the first words of the next (longest common run of normalized words, tolerant to a cut-off ending), keeps the first window's version of the shared words (the next window tends to capitalise them as a sentence start) with the next window's trailing punctuation, then continues with the next window. Without an alignment it splits at the middle of the overlap. Measured on 65 s of French speech: no duplicated or missing words at the seams, 182× real time.
 
 ## 4. Model download (`cv-models`)
 
@@ -81,7 +81,7 @@ The encoder takes a fixed 15 s window, so segments are **at most 15 s** (stricte
 
 - Hotkey state machine: modes *hold or tap*, *hold only*, *toggle*; 300 ms threshold between a tap and a hold; Esc cancels. Pure logic, tested with timed event sequences.
 - Session: start capture → stop → transcribe → post-process (vocabulary replacements, English-only light clean-up and voice commands, optional trailing space) → paste decision.
-- Paste (main thread): remember the target app (PID) at start; put text on the pasteboard, send ⌘V to that PID with the V key resolved from the current keyboard layout, restore the previous pasteboard after 750 ms. If the target app or field changed, Accessibility is missing or the pasteboard changed meanwhile: copy only and say so in the pill.
+- Paste (main thread): remember the target app (PID) at start; put text on the pasteboard, check that the target app is still frontmost, then post ⌘V at the HID level (more reliable than posting to a PID) with the V key resolved from the current keyboard layout, restore the previous pasteboard after 750 ms. If the target app or field changed, Accessibility is missing or the pasteboard changed meanwhile: copy only and say so in the pill.
 - Length limit: hard stop at a configurable maximum (default 10 min).
 
 ## 6. Meetings (`cv-meetings`)

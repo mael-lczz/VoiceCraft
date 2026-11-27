@@ -187,6 +187,13 @@ dependencies = [
 [[package]]
 name = "cv-llm"
 version = "0.1.0"
+dependencies = [
+ "cv-domain",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "ureq",
+]
 
 [[package]]
 name = "cv-meetings"
