@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.1.0] - 2026-11-27
+
+### Added
+
+- Local dictation with Parakeet Ultra on the Neural Engine (permanent primary engine, first-launch download with progress, resume and SHA-256 verification).
+- Push-to-talk shortcut with three modes, paste into the active app with clipboard restore, English voice commands and light clean-up, vocabulary replacements.
+- History with search, multi-select delete and delete all.
+- Meetings with microphone and system audio, live transcription, mute, stop only from the meeting view, floating panel.
+- AI summaries (Ollama, OpenAI-compatible) with customisable prompt, three presets, summary language.
+- Merging meetings with a chosen prompt.
+- Settings in six tabs.
+- English and French interface.
+- Light and dark themes.
+- Automatic updates with Sparkle (EdDSA signatures, never during a recording).
+- About page with third-party licences.

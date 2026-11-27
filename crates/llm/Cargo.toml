@@ -15,3 +15,6 @@ ureq = "3"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+cv-domain = { path = "../domain" }

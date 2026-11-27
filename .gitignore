@@ -10,3 +10,4 @@ sparkle_private*
 # local test update feed
 /test-feed/
 /vendor/
+/releases/

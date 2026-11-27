@@ -945,9 +945,12 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "crossbeam-channel",
+ "cv-audio",
  "cv-domain",
  "cv-i18n",
+ "cv-llm",
  "cv-storage",
+ "cv-transcription",
  "eframe",
  "egui",
  "tempfile",

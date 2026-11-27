@@ -11,7 +11,7 @@ VERSION=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')
 BUILD="${CRAFTVOICE_BUILD:-$VERSION}"
 FEED_URL="${CRAFTVOICE_FEED_URL:-http://127.0.0.1:8765/appcast.xml}"
 IDENTITY="${CRAFTVOICE_SIGN_IDENTITY:--}"
-ED_KEY="${CRAFTVOICE_ED_PUBLIC_KEY:-$( [ -f keys/ed_public.txt ] && cat keys/ed_public.txt || echo "")}"
+ED_KEY="${CRAFTVOICE_ED_PUBLIC_KEY:-$(cat packaging/sparkle_public_key.txt)}"
 APP=dist/CraftVoice.app
 
 echo "Building CraftVoice $VERSION ($BUILD)…"
