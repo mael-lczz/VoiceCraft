@@ -1,0 +1,627 @@
+//! Meetings, their segments, and merging (D19).
+
+use crate::{Storage, StorageError, like_pattern};
+use cv_domain::{MeetingId, PromptId, SegmentId};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+/// Lifecycle of a meeting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeetingStatus {
+    /// Audio is being captured.
+    Recording,
+    /// Audio is being transcribed.
+    Transcribing,
+    /// Finished.
+    Done,
+    /// Failed.
+    Failed,
+}
+
+impl MeetingStatus {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Recording => "recording",
+            Self::Transcribing => "transcribing",
+            Self::Done => "done",
+            Self::Failed => "failed",
+        }
+    }
+
+    fn parse(s: &str) -> Result<Self, StorageError> {
+        match s {
+            "recording" => Ok(Self::Recording),
+            "transcribing" => Ok(Self::Transcribing),
+            "done" => Ok(Self::Done),
+            "failed" => Ok(Self::Failed),
+            other => Err(StorageError::InvalidData(format!(
+                "meeting status {other:?}"
+            ))),
+        }
+    }
+}
+
+/// Who spoke.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SegmentSource {
+    /// The user (microphone).
+    Me,
+    /// Other participants (system audio).
+    Them,
+}
+
+impl SegmentSource {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Me => "me",
+            Self::Them => "them",
+        }
+    }
+
+    fn parse(s: &str) -> Result<Self, StorageError> {
+        match s {
+            "me" => Ok(Self::Me),
+            "them" => Ok(Self::Them),
+            other => Err(StorageError::InvalidData(format!(
+                "segment source {other:?}"
+            ))),
+        }
+    }
+}
+
+/// A stored meeting.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Meeting {
+    /// Row id.
+    pub id: MeetingId,
+    /// Title.
+    pub title: String,
+    /// Start time (Unix ms).
+    pub started_at_ms: i64,
+    /// End time (Unix ms).
+    pub ended_at_ms: Option<i64>,
+    /// Status.
+    pub status: MeetingStatus,
+    /// The user's own notes.
+    pub my_notes: String,
+    /// Generated summary.
+    pub summary: Option<String>,
+    /// Prompt used for the summary.
+    pub summary_prompt_id: Option<PromptId>,
+    /// Language of the summary.
+    pub summary_language: Option<String>,
+    /// Source meetings if this one was merged.
+    pub merged_from: Vec<MeetingId>,
+}
+
+/// Data for a new meeting (status starts as `Recording`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewMeeting {
+    /// Title.
+    pub title: String,
+    /// Start time (Unix ms).
+    pub started_at_ms: i64,
+}
+
+/// A transcribed piece of a meeting.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Segment {
+    /// Row id.
+    pub id: SegmentId,
+    /// Owning meeting.
+    pub meeting_id: MeetingId,
+    /// Speaker side.
+    pub source: SegmentSource,
+    /// Start offset from meeting start, ms.
+    pub start_ms: i64,
+    /// End offset from meeting start, ms.
+    pub end_ms: i64,
+    /// Text.
+    pub text: String,
+}
+
+/// Data for a new segment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewSegment {
+    /// Owning meeting.
+    pub meeting_id: MeetingId,
+    /// Speaker side.
+    pub source: SegmentSource,
+    /// Start offset, ms.
+    pub start_ms: i64,
+    /// End offset, ms.
+    pub end_ms: i64,
+    /// Text.
+    pub text: String,
+}
+
+const COLS: &str = "id, title, started_at, ended_at, status, my_notes, summary, \
+                    summary_prompt_id, summary_language, merged_from";
+
+fn map_meeting(r: &Row<'_>) -> rusqlite::Result<Result<Meeting, StorageError>> {
+    let status: String = r.get(4)?;
+    let merged: String = r.get(9)?;
+    let id: i64 = r.get(0)?;
+    let title: String = r.get(1)?;
+    let started_at_ms: i64 = r.get(2)?;
+    let ended_at_ms: Option<i64> = r.get(3)?;
+    let my_notes: String = r.get(5)?;
+    let summary: Option<String> = r.get(6)?;
+    let prompt: Option<i64> = r.get(7)?;
+    let summary_language: Option<String> = r.get(8)?;
+    Ok((|| {
+        Ok(Meeting {
+            id: MeetingId(id),
+            title,
+            started_at_ms,
+            ended_at_ms,
+            status: MeetingStatus::parse(&status)?,
+            my_notes,
+            summary,
+            summary_prompt_id: prompt.map(PromptId),
+            summary_language,
+            merged_from: serde_json::from_str(&merged)?,
+        })
+    })())
+}
+
+fn fetch_meeting(conn: &Connection, id: MeetingId) -> Result<Meeting, StorageError> {
+    let sql = format!("SELECT {COLS} FROM meetings WHERE id = ?1");
+    conn.query_row(&sql, [id.0], map_meeting)
+        .optional()?
+        .ok_or(StorageError::MeetingNotFound(id))?
+}
+
+fn update_one(
+    conn: &Connection,
+    sql: &str,
+    args: impl rusqlite::Params,
+    id: MeetingId,
+) -> Result<(), StorageError> {
+    if conn.execute(sql, args)? == 0 {
+        return Err(StorageError::MeetingNotFound(id));
+    }
+    Ok(())
+}
+
+impl Storage {
+    /// Creates a meeting in `Recording` state.
+    pub fn create_meeting(&self, m: NewMeeting) -> Result<MeetingId, StorageError> {
+        let conn = self.conn()?;
+        conn.execute(
+            "INSERT INTO meetings (title, started_at, status) VALUES (?1, ?2, 'recording')",
+            params![m.title, m.started_at_ms],
+        )?;
+        Ok(MeetingId(conn.last_insert_rowid()))
+    }
+
+    /// Fetches a meeting.
+    pub fn get_meeting(&self, id: MeetingId) -> Result<Meeting, StorageError> {
+        let conn = self.conn()?;
+        fetch_meeting(&conn, id)
+    }
+
+    /// Lists meetings newest first; the search looks in title, summary and segment text.
+    pub fn list_meetings(
+        &self,
+        query: Option<&str>,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<Meeting>, StorageError> {
+        let conn = self.conn()?;
+        let sql = match query.filter(|q| !q.is_empty()) {
+            None => format!(
+                "SELECT {COLS} FROM meetings ORDER BY started_at DESC, id DESC LIMIT ?1 OFFSET ?2"
+            ),
+            Some(_) => format!(
+                "SELECT {COLS} FROM meetings WHERE title LIKE ?3 ESCAPE '\\'
+                 OR summary LIKE ?3 ESCAPE '\\'
+                 OR EXISTS (SELECT 1 FROM meeting_segments s
+                            WHERE s.meeting_id = meetings.id AND s.text LIKE ?3 ESCAPE '\\')
+                 ORDER BY started_at DESC, id DESC LIMIT ?1 OFFSET ?2"
+            ),
+        };
+        let mut stmt = conn.prepare(&sql)?;
+        let (limit, offset) = (limit as i64, offset as i64);
+        let mut out = Vec::new();
+        match query.filter(|q| !q.is_empty()) {
+            None => {
+                for row in stmt.query_map(params![limit, offset], map_meeting)? {
+                    out.push(row??);
+                }
+            }
+            Some(q) => {
+                for row in stmt.query_map(params![limit, offset, like_pattern(q)], map_meeting)? {
+                    out.push(row??);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Changes the status.
+    pub fn update_meeting_status(
+        &self,
+        id: MeetingId,
+        status: MeetingStatus,
+    ) -> Result<(), StorageError> {
+        let conn = self.conn()?;
+        update_one(
+            &conn,
+            "UPDATE meetings SET status = ?1 WHERE id = ?2",
+            params![status.as_str(), id.0],
+            id,
+        )
+    }
+
+    /// Sets the end time.
+    pub fn set_meeting_end(&self, id: MeetingId, ended_at_ms: i64) -> Result<(), StorageError> {
+        let conn = self.conn()?;
+        update_one(
+            &conn,
+            "UPDATE meetings SET ended_at = ?1 WHERE id = ?2",
+            params![ended_at_ms, id.0],
+            id,
+        )
+    }
+
+    /// Renames a meeting.
+    pub fn update_meeting_title(&self, id: MeetingId, title: &str) -> Result<(), StorageError> {
+        let conn = self.conn()?;
+        update_one(
+            &conn,
+            "UPDATE meetings SET title = ?1 WHERE id = ?2",
+            params![title, id.0],
+            id,
+        )
+    }
+
+    /// Replaces the user's notes.
+    pub fn update_my_notes(&self, id: MeetingId, notes: &str) -> Result<(), StorageError> {
+        let conn = self.conn()?;
+        update_one(
+            &conn,
+            "UPDATE meetings SET my_notes = ?1 WHERE id = ?2",
+            params![notes, id.0],
+            id,
+        )
+    }
+
+    /// Stores a summary with the prompt and language that produced it.
+    pub fn set_summary(
+        &self,
+        id: MeetingId,
+        text: &str,
+        prompt_id: Option<PromptId>,
+        language: Option<&str>,
+    ) -> Result<(), StorageError> {
+        let conn = self.conn()?;
+        update_one(
+            &conn,
+            "UPDATE meetings SET summary = ?1, summary_prompt_id = ?2, summary_language = ?3
+             WHERE id = ?4",
+            params![text, prompt_id.map(|p| p.0), language, id.0],
+            id,
+        )
+    }
+
+    /// Adds a segment.
+    pub fn add_segment(&self, s: NewSegment) -> Result<SegmentId, StorageError> {
+        let conn = self.conn()?;
+        conn.execute(
+            "INSERT INTO meeting_segments (meeting_id, source, start_ms, end_ms, text)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                s.meeting_id.0,
+                s.source.as_str(),
+                s.start_ms,
+                s.end_ms,
+                s.text
+            ],
+        )
+        .map_err(|e| match e {
+            rusqlite::Error::SqliteFailure(f, _)
+                if f.code == rusqlite::ErrorCode::ConstraintViolation =>
+            {
+                StorageError::MeetingNotFound(s.meeting_id)
+            }
+            other => other.into(),
+        })?;
+        Ok(SegmentId(conn.last_insert_rowid()))
+    }
+
+    /// Lists the segments of a meeting ordered by start time.
+    pub fn list_segments(&self, meeting_id: MeetingId) -> Result<Vec<Segment>, StorageError> {
+        let conn = self.conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, meeting_id, source, start_ms, end_ms, text FROM meeting_segments
+             WHERE meeting_id = ?1 ORDER BY start_ms, id",
+        )?;
+        let rows = stmt.query_map([meeting_id.0], |r| {
+            let source: String = r.get(2)?;
+            Ok((
+                Segment {
+                    id: SegmentId(r.get(0)?),
+                    meeting_id: MeetingId(r.get(1)?),
+                    source: SegmentSource::Me,
+                    start_ms: r.get(3)?,
+                    end_ms: r.get(4)?,
+                    text: r.get(5)?,
+                },
+                source,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (mut seg, source) = row?;
+            seg.source = SegmentSource::parse(&source)?;
+            out.push(seg);
+        }
+        Ok(out)
+    }
+
+    /// Deletes meetings (and their segments) in one transaction; returns how many existed.
+    pub fn delete_meetings(&self, ids: &[MeetingId]) -> Result<usize, StorageError> {
+        let mut conn = self.conn()?;
+        let tx = conn.transaction()?;
+        let mut n = 0;
+        {
+            let mut stmt = tx.prepare("DELETE FROM meetings WHERE id = ?1")?;
+            for id in ids {
+                n += stmt.execute([id.0])?;
+            }
+        }
+        tx.commit()?;
+        Ok(n)
+    }
+
+    /// Merges meetings into a new `Done` meeting; the originals are kept (D19).
+    ///
+    /// The new meeting spans min(start)..max(end). Sources are ordered by start time and their
+    /// segments are copied with offsets shifted by `source.started_at - merged.started_at`.
+    pub fn create_merged_meeting(
+        &self,
+        title: &str,
+        sources: &[MeetingId],
+    ) -> Result<MeetingId, StorageError> {
+        let mut unique: Vec<MeetingId> = Vec::with_capacity(sources.len());
+        for id in sources {
+            if !unique.contains(id) {
+                unique.push(*id);
+            }
+        }
+        if unique.len() < 2 {
+            return Err(StorageError::NotEnoughMeetings);
+        }
+        let mut conn = self.conn()?;
+        let tx = conn.transaction()?;
+        let mut metas = unique
+            .iter()
+            .map(|id| fetch_meeting(&tx, *id))
+            .collect::<Result<Vec<_>, _>>()?;
+        metas.sort_by_key(|m| (m.started_at_ms, m.id));
+        let started = metas.iter().map(|m| m.started_at_ms).min().unwrap_or(0);
+        let ended = metas
+            .iter()
+            .map(|m| m.ended_at_ms.unwrap_or(m.started_at_ms))
+            .max()
+            .unwrap_or(started);
+        let merged_from: Vec<MeetingId> = metas.iter().map(|m| m.id).collect();
+        tx.execute(
+            "INSERT INTO meetings (title, started_at, ended_at, status, merged_from)
+             VALUES (?1, ?2, ?3, 'done', ?4)",
+            params![title, started, ended, serde_json::to_string(&merged_from)?],
+        )?;
+        let new_id = MeetingId(tx.last_insert_rowid());
+        for m in &metas {
+            tx.execute(
+                "INSERT INTO meeting_segments (meeting_id, source, start_ms, end_ms, text)
+                 SELECT ?1, source, start_ms + ?2, end_ms + ?2, text
+                 FROM meeting_segments WHERE meeting_id = ?3 ORDER BY start_ms, id",
+                params![new_id.0, m.started_at_ms - started, m.id.0],
+            )?;
+        }
+        tx.commit()?;
+        Ok(new_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_store as store;
+
+    fn meeting(s: &Storage, title: &str, start: i64, end: Option<i64>) -> MeetingId {
+        let id = s
+            .create_meeting(NewMeeting {
+                title: title.into(),
+                started_at_ms: start,
+            })
+            .unwrap();
+        if let Some(e) = end {
+            s.set_meeting_end(id, e).unwrap();
+        }
+        id
+    }
+
+    fn seg(s: &Storage, m: MeetingId, source: SegmentSource, a: i64, b: i64, text: &str) {
+        s.add_segment(NewSegment {
+            meeting_id: m,
+            source,
+            start_ms: a,
+            end_ms: b,
+            text: text.into(),
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn lifecycle_and_updates() {
+        let (_t, s) = store();
+        let id = meeting(&s, "Weekly", 1000, None);
+        let m = s.get_meeting(id).unwrap();
+        assert_eq!(m.status, MeetingStatus::Recording);
+        assert!(m.ended_at_ms.is_none() && m.merged_from.is_empty());
+        s.set_meeting_end(id, 5000).unwrap();
+        s.update_meeting_status(id, MeetingStatus::Transcribing)
+            .unwrap();
+        s.update_meeting_title(id, "Weekly sync").unwrap();
+        s.update_my_notes(id, "notes").unwrap();
+        s.set_summary(id, "sum", None, Some("fr")).unwrap();
+        let m = s.get_meeting(id).unwrap();
+        assert_eq!(m.ended_at_ms, Some(5000));
+        assert_eq!(m.status, MeetingStatus::Transcribing);
+        assert_eq!(
+            (m.title.as_str(), m.my_notes.as_str()),
+            ("Weekly sync", "notes")
+        );
+        assert_eq!(m.summary.as_deref(), Some("sum"));
+        assert_eq!(m.summary_language.as_deref(), Some("fr"));
+        assert!(matches!(
+            s.get_meeting(MeetingId(99)),
+            Err(StorageError::MeetingNotFound(_))
+        ));
+        assert!(matches!(
+            s.update_my_notes(MeetingId(99), "x"),
+            Err(StorageError::MeetingNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn summary_prompt_reference() {
+        let (_t, s) = store();
+        let p = s
+            .create_prompt(crate::PromptKind::Summary, "p", "b")
+            .unwrap();
+        let id = meeting(&s, "m", 1, None);
+        s.set_summary(id, "x", Some(p), None).unwrap();
+        assert_eq!(s.get_meeting(id).unwrap().summary_prompt_id, Some(p));
+        s.delete_prompt(p).unwrap();
+        assert_eq!(s.get_meeting(id).unwrap().summary_prompt_id, None);
+    }
+
+    #[test]
+    fn list_orders_and_searches() {
+        let (_t, s) = store();
+        let a = meeting(&s, "Budget review", 100, None);
+        let b = meeting(&s, "Standup", 200, None);
+        let c = meeting(&s, "Other", 300, None);
+        s.set_summary(c, "Talked about the ROADMAP", None, None)
+            .unwrap();
+        seg(
+            &s,
+            b,
+            SegmentSource::Them,
+            0,
+            10,
+            "we need a Kubernetes upgrade",
+        );
+        let all = s.list_meetings(None, 10, 0).unwrap();
+        assert_eq!(all.iter().map(|m| m.id).collect::<Vec<_>>(), [c, b, a]);
+        assert_eq!(s.list_meetings(None, 1, 1).unwrap()[0].id, b);
+        assert_eq!(s.list_meetings(Some("BUDGET"), 10, 0).unwrap()[0].id, a);
+        assert_eq!(s.list_meetings(Some("roadmap"), 10, 0).unwrap()[0].id, c);
+        assert_eq!(s.list_meetings(Some("kubernetes"), 10, 0).unwrap()[0].id, b);
+        assert!(s.list_meetings(Some("nothing"), 10, 0).unwrap().is_empty());
+    }
+
+    #[test]
+    fn segments_ordered_and_need_meeting() {
+        let (_t, s) = store();
+        let m = meeting(&s, "m", 0, None);
+        seg(&s, m, SegmentSource::Me, 500, 900, "second");
+        seg(&s, m, SegmentSource::Them, 0, 400, "first");
+        let l = s.list_segments(m).unwrap();
+        assert_eq!(l[0].text, "first");
+        assert_eq!(l[0].source, SegmentSource::Them);
+        assert!(matches!(
+            s.add_segment(NewSegment {
+                meeting_id: MeetingId(99),
+                source: SegmentSource::Me,
+                start_ms: 0,
+                end_ms: 1,
+                text: "x".into()
+            }),
+            Err(StorageError::MeetingNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn batch_delete_cascades() {
+        let (_t, s) = store();
+        let a = meeting(&s, "a", 1, None);
+        let b = meeting(&s, "b", 2, None);
+        let c = meeting(&s, "c", 3, None);
+        for m in [a, b, c] {
+            seg(&s, m, SegmentSource::Me, 0, 1, "t");
+        }
+        assert_eq!(s.delete_meetings(&[a, b, MeetingId(99)]).unwrap(), 2);
+        assert!(s.list_segments(a).unwrap().is_empty());
+        assert!(s.list_segments(b).unwrap().is_empty());
+        assert_eq!(s.list_segments(c).unwrap().len(), 1);
+        let total: i64 = s
+            .conn()
+            .unwrap()
+            .query_row("SELECT count(*) FROM meeting_segments", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(total, 1);
+    }
+
+    #[test]
+    fn merge_orders_shifts_and_keeps_originals() {
+        let (_t, s) = store();
+        // Passed in non-chronological order on purpose.
+        let late = meeting(&s, "late", 10_000, Some(14_000));
+        let early = meeting(&s, "early", 1_000, Some(5_000));
+        seg(&s, early, SegmentSource::Me, 0, 500, "e1");
+        seg(&s, early, SegmentSource::Them, 600, 900, "e2");
+        seg(&s, late, SegmentSource::Them, 100, 700, "l1");
+
+        let merged = s.create_merged_meeting("Both", &[late, early]).unwrap();
+        let m = s.get_meeting(merged).unwrap();
+        assert_eq!(m.status, MeetingStatus::Done);
+        assert_eq!(m.started_at_ms, 1_000);
+        assert_eq!(m.ended_at_ms, Some(14_000));
+        assert_eq!(m.merged_from, [early, late]);
+        assert_eq!(m.title, "Both");
+
+        let segs = s.list_segments(merged).unwrap();
+        let view: Vec<_> = segs
+            .iter()
+            .map(|g| (g.text.as_str(), g.start_ms, g.end_ms))
+            .collect();
+        assert_eq!(
+            view,
+            [("e1", 0, 500), ("e2", 600, 900), ("l1", 9_100, 9_700)]
+        );
+        assert_eq!(segs[2].source, SegmentSource::Them);
+
+        // Originals untouched.
+        assert_eq!(s.list_segments(early).unwrap()[0].start_ms, 0);
+        assert_eq!(s.list_segments(late).unwrap()[0].start_ms, 100);
+        assert_eq!(s.get_meeting(early).unwrap().title, "early");
+        assert_eq!(s.get_meeting(late).unwrap().ended_at_ms, Some(14_000));
+
+        // Deleting originals leaves the merged copy intact.
+        s.delete_meetings(&[early, late]).unwrap();
+        assert_eq!(s.list_segments(merged).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn merge_errors() {
+        let (_t, s) = store();
+        let a = meeting(&s, "a", 1, None);
+        assert!(matches!(
+            s.create_merged_meeting("x", &[a]),
+            Err(StorageError::NotEnoughMeetings)
+        ));
+        assert!(matches!(
+            s.create_merged_meeting("x", &[a, a]),
+            Err(StorageError::NotEnoughMeetings)
+        ));
+        assert!(matches!(
+            s.create_merged_meeting("x", &[a, MeetingId(99)]),
+            Err(StorageError::MeetingNotFound(MeetingId(99)))
+        ));
+        assert_eq!(s.list_meetings(None, 10, 0).unwrap().len(), 1);
+    }
+}
