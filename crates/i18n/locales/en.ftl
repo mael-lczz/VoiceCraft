@@ -374,3 +374,9 @@ settings-retention-3-months = 3 months
 
 permission-system-audio-name = System audio recording
 permission-system-audio-why = Needed to transcribe the other participants. macOS asks for it at your first meeting.
+
+## Accessibility entry left from an older build
+permission-accessibility-stale-help = Already switched on in System Settings? macOS may be keeping an entry from an older copy of CraftVoice. In that list, select CraftVoice, remove it with “−”, then relaunch CraftVoice and allow it again.
+permission-relaunch = Relaunch CraftVoice
+
+panel-transcript-waiting = The transcript appears here as the meeting goes on, a few seconds after each pause.

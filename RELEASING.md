@@ -39,7 +39,9 @@ Updates are delivered with **Sparkle 2**. Every archive is signed with an EdDSA 
 
 Signing the feed: `generate_appcast` cannot read the Keychain item created by `generate_keys` without a system prompt, so `release.sh` exports the private key for a few seconds to a private temporary file (`chmod 600`), passes it with `--ed-key-file`, and deletes it (also on error).
 
-Without an Apple Developer account the app is signed ad hoc, without the hardened runtime (with ad hoc signing, the hardened runtime's library validation refuses to load Sparkle.framework; it is enabled automatically with a Developer ID identity): it runs on this Mac; on another Mac, macOS asks for confirmation at first launch (right-click › Open). Note: with ad hoc signing, macOS may ask again for the Accessibility permission after an update, because the signature changes.
+**Local signing certificate.** `scripts/create-local-signing-identity.sh` creates a self-signed "CraftVoice Local Signing" certificate in the login Keychain (macOS asks once for the password to trust it). `build-app.sh` then signs with it automatically, so the signature stays the same from one build or update to the next and macOS keeps the permissions. Without it, builds fall back to ad hoc signing.
+
+Without an Apple Developer account the app is signed locally (certificate above, or ad hoc), without the hardened runtime (with ad hoc signing, the hardened runtime's library validation refuses to load Sparkle.framework; it is enabled automatically with a Developer ID identity): it runs on this Mac; on another Mac, macOS asks for confirmation at first launch (right-click › Open). Note: with ad hoc signing, macOS may ask again for the Accessibility permission after an update, because the signature changes.
 
 ## Local update test (0.1.0 → 0.1.1)
 

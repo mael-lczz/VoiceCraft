@@ -71,3 +71,22 @@ pub fn ai_failure_text(app: &CraftApp, kind: FailureKind) -> String {
         _ => app.t("ai-error-other"),
     }
 }
+
+/// Shown when Accessibility is denied: with local (ad hoc) signing macOS can keep an entry
+/// from an older build that no longer matches, so the switch looks on but is ignored.
+pub fn accessibility_denied_help(ui: &mut egui::Ui, app: &CraftApp, t: &crate::theme::Tokens) {
+    ui.add_space(crate::theme::space::XS);
+    ui.label(crate::widgets::muted(
+        t,
+        app.t("permission-accessibility-stale-help"),
+    ));
+    if ui
+        .add(crate::widgets::secondary_button(
+            t,
+            &app.t("permission-relaunch"),
+        ))
+        .clicked()
+    {
+        app.send(cv_domain::app::Command::Relaunch);
+    }
+}

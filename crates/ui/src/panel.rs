@@ -13,7 +13,11 @@ use crate::theme::{self, Tokens, size, space};
 use crate::views::meetings::export::{elapsed_secs, format_clock, now_unix_ms};
 use crate::widgets;
 
-const PANEL_SIZE: [f32; 2] = [300.0, 196.0];
+const PANEL_SIZE: [f32; 2] = [320.0, 420.0];
+/// Height of the live transcript area.
+const TRANSCRIPT_HEIGHT: f32 = 200.0;
+/// Most recent segments kept in the panel.
+const TRANSCRIPT_SEGMENTS: usize = 30;
 const SCREEN_MARGIN: f32 = 16.0;
 const TOP_OFFSET: f32 = 48.0;
 
@@ -21,6 +25,10 @@ const TOP_OFFSET: f32 = 48.0;
 pub struct PanelState {
     /// Meeting for which the user closed the panel (a new meeting shows it again).
     closed_for: Option<MeetingId>,
+    /// Live transcript: (speaker is me, text), most recent last.
+    transcript: Vec<(bool, String)>,
+    /// (meeting, data version) the transcript was loaded for.
+    loaded: Option<(MeetingId, u64)>,
 }
 
 impl PanelState {
@@ -63,6 +71,21 @@ impl CraftApp {
             return;
         }
         ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        let version = (live.id, self.state.data_version);
+        if self.panel.loaded != Some(version) {
+            let segments = self
+                .shared
+                .storage
+                .list_segments(live.id)
+                .unwrap_or_default();
+            let skip = segments.len().saturating_sub(TRANSCRIPT_SEGMENTS);
+            self.panel.transcript = segments
+                .into_iter()
+                .skip(skip)
+                .map(|s| (s.source == cv_storage::SegmentSource::Me, s.text))
+                .collect();
+            self.panel.loaded = Some(version);
+        }
         let mut builder = ViewportBuilder::default()
             .with_title(self.t("panel-title"))
             .with_inner_size(PANEL_SIZE)
@@ -150,6 +173,7 @@ fn draw(
             ));
         });
     });
+    transcript(ui, app, t);
     ui.horizontal(|ui| {
         let toggle = if live.mic_muted {
             app.t("meetings-live-unmute")
@@ -184,6 +208,37 @@ fn draw(
     }
 }
 
+/// The last transcribed segments, newest at the bottom (scrolls by itself).
+fn transcript(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
+    widgets::card(ui, t, |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt("panel-transcript")
+            .max_height(TRANSCRIPT_HEIGHT)
+            .min_scrolled_height(TRANSCRIPT_HEIGHT)
+            .stick_to_bottom(true)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if app.panel.transcript.is_empty() {
+                    ui.label(widgets::small_muted(t, app.t("panel-transcript-waiting")));
+                }
+                for (me, text) in &app.panel.transcript {
+                    let who = app.t(if *me {
+                        "meeting-speaker-me"
+                    } else {
+                        "meeting-speaker-them"
+                    });
+                    ui.label(
+                        RichText::new(who)
+                            .size(size::SMALL)
+                            .family(theme::semibold())
+                            .color(t.text_muted),
+                    );
+                    ui.label(RichText::new(text).size(size::SMALL).color(t.text));
+                }
+            });
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,7 +256,7 @@ mod tests {
     #[test]
     fn position_is_top_right() {
         let pos = panel_position(1440.0);
-        assert_eq!(pos.x, 1440.0 - 300.0 - 16.0);
+        assert_eq!(pos.x, 1440.0 - PANEL_SIZE[0] - 16.0);
         assert_eq!(pos.y, TOP_OFFSET);
         assert_eq!(panel_position(100.0).x, 0.0);
     }

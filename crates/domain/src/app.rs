@@ -206,6 +206,8 @@ pub enum Command {
     /// API key for the OpenAI-compatible provider (stored in the Keychain, never in settings).
     SetApiKey(Option<String>),
     CheckForUpdates,
+    /// Quit and reopen the app (macOS re-reads permissions at launch).
+    Relaunch,
     Quit,
 }
 

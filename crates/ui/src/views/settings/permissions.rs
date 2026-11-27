@@ -86,5 +86,8 @@ fn row(
                 app.send(Command::OpenPrivacyPane(pane));
             }
         });
+        if pane == PrivacyPaneId::Accessibility && state == Some(Permission::Denied) {
+            crate::views::accessibility_denied_help(ui, app, t);
+        }
     });
 }

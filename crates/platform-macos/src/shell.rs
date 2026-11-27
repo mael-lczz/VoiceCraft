@@ -453,3 +453,10 @@ pub fn on_main_later(f: impl FnOnce(MainThreadMarker) + Send + 'static) {
         }
     });
 }
+
+/// Path of the running .app bundle (or of the executable folder outside a bundle).
+pub fn bundle_path() -> String {
+    objc2_foundation::NSBundle::mainBundle()
+        .bundlePath()
+        .to_string()
+}

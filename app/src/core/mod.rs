@@ -236,6 +236,20 @@ impl Core {
             Command::Quit => {
                 std::process::exit(0);
             }
+            Command::Relaunch => {
+                // A tiny shell waits for this process to end, then reopens the bundle.
+                let bundle = cv_platform_macos::shell::bundle_path();
+                let pid = std::process::id().to_string();
+                let script =
+                    "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$0\"";
+                if std::process::Command::new("/bin/sh")
+                    .args(["-c", script, &bundle, &pid])
+                    .spawn()
+                    .is_ok()
+                {
+                    std::process::exit(0);
+                }
+            }
             // Meetings, AI tasks and updates are wired in their own services.
             other => self.handle_more(other),
         }

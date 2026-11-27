@@ -374,3 +374,9 @@ settings-retention-3-months = 3 mois
 
 permission-system-audio-name = Enregistrement de l’audio du système
 permission-system-audio-why = Nécessaire pour transcrire les autres participants. macOS le demande à votre première réunion.
+
+## Accessibility entry left from an older build
+permission-accessibility-stale-help = Déjà activé dans les Réglages Système ? macOS garde peut-être une entrée d'une ancienne copie de CraftVoice. Dans cette liste, sélectionnez CraftVoice, retirez-la avec « − », puis relancez CraftVoice et autorisez-la à nouveau.
+permission-relaunch = Relancer CraftVoice
+
+panel-transcript-waiting = La transcription apparaît ici au fil de la réunion, quelques secondes après chaque pause.

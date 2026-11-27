@@ -121,6 +121,9 @@ fn status_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
                 Command::RequestAccessibility,
                 PrivacyPaneId::Accessibility,
             );
+            if accessibility == Permission::Denied {
+                crate::views::accessibility_denied_help(ui, app, t);
+            }
         }
     });
 }

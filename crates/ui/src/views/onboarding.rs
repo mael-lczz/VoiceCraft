@@ -242,6 +242,9 @@ fn permission_row(ui: &mut Ui, app: &CraftApp, t: &Tokens, row: &PermissionRow) 
                     }
                 }
             });
+            if row.pane == PrivacyPaneId::Accessibility && row.permission == Permission::Denied {
+                super::accessibility_denied_help(ui, app, t);
+            }
         }
     });
 }
