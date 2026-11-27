@@ -37,9 +37,13 @@ Updates are delivered with **Sparkle 2**. Every archive is signed with an EdDSA 
 | `CRAFTVOICE_SIGN_IDENTITY` | `-` (ad hoc) | `Developer ID Application: …` once an Apple Developer account exists. |
 | `CRAFTVOICE_NOTARY_PROFILE` | — | `xcrun notarytool store-credentials` profile name; enables notarization. |
 
-Without an Apple Developer account the app is signed ad hoc: it runs on this Mac; on another Mac, macOS asks for confirmation at first launch (right-click › Open). Note: with ad hoc signing, macOS may ask again for the Accessibility permission after an update, because the signature changes.
+Signing the feed: `generate_appcast` cannot read the Keychain item created by `generate_keys` without a system prompt, so `release.sh` exports the private key for a few seconds to a private temporary file (`chmod 600`), passes it with `--ed-key-file`, and deletes it (also on error).
+
+Without an Apple Developer account the app is signed ad hoc, without the hardened runtime (with ad hoc signing, the hardened runtime's library validation refuses to load Sparkle.framework; it is enabled automatically with a Developer ID identity): it runs on this Mac; on another Mac, macOS asks for confirmation at first launch (right-click › Open). Note: with ad hoc signing, macOS may ask again for the Accessibility permission after an update, because the signature changes.
 
 ## Local update test (0.1.0 → 0.1.1)
+
+Verified on 2026-11-27: 0.1.0 found, downloaded and installed 0.1.1 by itself (automatic install on, `CRAFTVOICE_DEV_UPDATE_CHECK=1` to check at launch); data folder and model untouched. The same test with a tampered 0.1.1 archive: downloaded, refused, the app stayed at 0.1.0.
 
 1. Release 0.1.0 with `scripts/release.sh`, copy `dist/CraftVoice.app` to `/Applications` and launch it once.
 2. Bump to 0.1.1, write its notes, run `scripts/release.sh` again (the feed now lists 0.1.0 and 0.1.1).

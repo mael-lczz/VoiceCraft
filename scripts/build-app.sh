@@ -31,14 +31,18 @@ fi
 cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/" 2>/dev/null || true
 
 # Sign inside-out: Sparkle helpers, framework, then the app.
+# The hardened runtime (needed for notarization) is only enabled with a real identity: with ad
+# hoc signing its library validation would refuse to load Sparkle.framework.
 SIGN=(codesign --force --timestamp=none --sign "$IDENTITY")
+RUNTIME=()
+[ "$IDENTITY" != "-" ] && RUNTIME=(--options runtime)
 if [ -d "$APP/Contents/Frameworks/Sparkle.framework" ]; then
   FW="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
   for x in "$FW/XPCServices/Installer.xpc" "$FW/XPCServices/Downloader.xpc" "$FW/Autoupdate" "$FW/Updater.app"; do
-    [ -e "$x" ] && "${SIGN[@]}" --options runtime "$x"
+    [ -e "$x" ] && "${SIGN[@]}" ${RUNTIME[@]+"${RUNTIME[@]}"} "$x"
   done
   "${SIGN[@]}" "$APP/Contents/Frameworks/Sparkle.framework"
 fi
-"${SIGN[@]}" --options runtime --entitlements packaging/CraftVoice.entitlements "$APP"
+"${SIGN[@]}" ${RUNTIME[@]+"${RUNTIME[@]}"} --entitlements packaging/CraftVoice.entitlements "$APP"
 codesign --verify --deep --strict "$APP"
 echo "OK: $APP"

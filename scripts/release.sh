@@ -37,9 +37,17 @@ ditto -c -k --sequesterRsrc --keepParent dist/CraftVoice.app "$FEED/$NAME.zip"
 cp "release-notes/$VERSION.en.html" "$FEED/$NAME.en.html"
 cp "release-notes/$VERSION.fr.html" "$FEED/$NAME.fr.html"
 
-# 4. Appcast, signed with the EdDSA key stored in the login Keychain.
-vendor/sparkle-dist/bin/generate_appcast --account com.craftvoice.app \
-  --download-url-prefix "$PREFIX" -o appcast.xml "$FEED"
+# 4. Appcast, signed with the EdDSA key stored in the login Keychain. The key is exported
+#    for a few seconds to a private temporary file (generate_appcast cannot read the
+#    Keychain item created by generate_keys without a prompt), then deleted.
+KEY_FILE=$(mktemp -t craftvoice-ed)
+trap 'rm -f "$KEY_FILE"' EXIT
+rm -f "$KEY_FILE"
+vendor/sparkle-dist/bin/generate_keys --account com.craftvoice.app -x "$KEY_FILE" >/dev/null
+chmod 600 "$KEY_FILE"
+vendor/sparkle-dist/bin/generate_appcast --ed-key-file "$KEY_FILE" \
+  --download-url-prefix "$PREFIX" -o "$FEED/appcast.xml" "$FEED"
+rm -f "$KEY_FILE"
 
 # 5. Localised release notes (Sparkle picks the link matching the user's language).
 python3 -I scripts/localize_appcast.py "$FEED/appcast.xml" "$PREFIX"
