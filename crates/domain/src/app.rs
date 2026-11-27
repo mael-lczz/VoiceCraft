@@ -1,0 +1,205 @@
+//! Contract between the interface and the background services.
+//!
+//! The UI reads a [`LiveState`] snapshot every frame and sends [`Command`]s. Services update
+//! the snapshot and ask for a repaint. Simple record edits (history, vocabulary, prompts)
+//! go straight to storage from the UI; everything that runs long or touches hardware is a
+//! command.
+
+use std::sync::{Arc, RwLock};
+
+use crate::ids::{MeetingId, PromptId};
+use crate::settings::Settings;
+
+/// Download / readiness of the Parakeet Ultra model.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum ModelState {
+    /// Not checked yet (startup).
+    #[default]
+    Unknown,
+    Missing,
+    Downloading { downloaded: u64, total: u64 },
+    Verifying,
+    /// Files present, loading into the Neural Engine.
+    Loading,
+    Ready,
+    Failed(ModelFailure),
+}
+
+/// Why the model is not usable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelFailure {
+    Offline,
+    DiskFull { needed_mb: u64, available_mb: u64 },
+    Corrupted,
+    LoadFailed,
+    Other,
+}
+
+/// State of the push-to-talk dictation.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum DictationPhase {
+    #[default]
+    Idle,
+    Recording { since_ms: u64 },
+    Transcribing,
+}
+
+/// Result shown briefly in the pill after a dictation.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DictationNotice {
+    Pasted,
+    /// Text is on the clipboard but was not pasted (reason as an i18n key suffix).
+    CopiedOnly(CopyReason),
+    Cancelled,
+    NothingHeard,
+    Failed(FailureKind),
+}
+
+/// Why a dictation was copied instead of pasted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopyReason {
+    Setting,
+    NoAccessibility,
+    AppChanged,
+    NoTarget,
+    PasteboardBusy,
+}
+
+/// Generic failure categories for user messages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailureKind {
+    Microphone,
+    MicrophonePermission,
+    ModelNotReady,
+    Transcription,
+    Storage,
+    AiOffline,
+    AiAuth,
+    AiModelNotFound,
+    AiRateLimited,
+    AiOther,
+}
+
+/// A meeting currently being recorded.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiveMeeting {
+    pub id: MeetingId,
+    pub started_at_ms: u64,
+    pub mic_muted: bool,
+    /// Segments waiting for transcription.
+    pub pending_segments: usize,
+    pub capturing_system_audio: bool,
+}
+
+/// A long AI task (summary, merge) in progress or finished.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AiTask {
+    Summarizing { meeting: MeetingId, partial: String },
+    Merging { partial: String },
+    Done { meeting: MeetingId },
+    Failed { kind: FailureKind },
+}
+
+/// Permission state as shown in onboarding and settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Permission {
+    #[default]
+    Unknown,
+    Granted,
+    Denied,
+    NotAsked,
+}
+
+/// Updater status for Settings › General.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct UpdateStatus {
+    pub available: bool,
+    pub checking: bool,
+    /// Unix ms of the last check, if any.
+    pub last_check_ms: Option<u64>,
+    /// An update is downloaded and waits for the current activity to end.
+    pub waiting_for_idle: bool,
+}
+
+/// Everything the UI needs to draw live state.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LiveState {
+    pub model: ModelState,
+    pub dictation: DictationPhase,
+    pub input_level: f32,
+    pub notice: Option<(DictationNotice, u64)>,
+    pub meeting: Option<LiveMeeting>,
+    pub ai: Option<AiTask>,
+    pub mic_permission: Permission,
+    pub accessibility_permission: Permission,
+    pub hotkey_active: bool,
+    pub update: UpdateStatus,
+    /// Bumped whenever stored data changed in the background (new history entry, segment…),
+    /// so views can reload their lists.
+    pub data_version: u64,
+    /// Ask the UI to show a given screen (e.g. the pill was clicked during a meeting).
+    pub focus_request: Option<(FocusTarget, u64)>,
+}
+
+/// Screens the services can ask the UI to bring forward.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FocusTarget {
+    MeetingWindow(MeetingId),
+    MeetingList,
+    Onboarding,
+}
+
+/// Shared snapshot handle.
+#[derive(Debug, Clone, Default)]
+pub struct SharedState(Arc<RwLock<LiveState>>);
+
+impl SharedState {
+    /// Copy of the current state (cheap enough per frame).
+    pub fn get(&self) -> LiveState {
+        self.0.read().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    /// Updates the state in place.
+    pub fn update(&self, f: impl FnOnce(&mut LiveState)) {
+        if let Ok(mut s) = self.0.write() {
+            f(&mut s);
+        }
+    }
+}
+
+/// Requests from the UI (or the menu bar) to the services.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Command {
+    StartModelDownload,
+    CancelModelDownload,
+    RequestMicrophone,
+    RequestAccessibility,
+    OpenPrivacyPane(PrivacyPaneId),
+    /// Start or stop a dictation from a button (same as the shortcut in toggle mode).
+    ToggleDictation,
+    StartMeeting,
+    /// Only sent by the Stop button of a meeting view.
+    StopMeeting,
+    SetMeetingMicMuted(bool),
+    Summarize { meeting: MeetingId, prompt: Option<PromptId> },
+    Merge { meetings: Vec<MeetingId>, prompt: Option<PromptId>, title: String },
+    CancelAi,
+    TestAiProvider,
+    /// Settings were edited and saved; services re-read what they need.
+    SettingsChanged(Box<Settings>),
+    /// API key for the OpenAI-compatible provider (stored in the Keychain, never in settings).
+    SetApiKey(Option<String>),
+    CheckForUpdates,
+    Quit,
+}
+
+/// System Settings panes the UI can open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrivacyPaneId {
+    Microphone,
+    Accessibility,
+    AudioCapture,
+}
+
+/// Sends commands to the services.
+pub type CommandSender = crossbeam_channel::Sender<Command>;

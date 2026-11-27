@@ -1,0 +1,43 @@
+#!/bin/bash
+# Builds dist/CraftVoice.app (release), signs it locally.
+# Env: CRAFTVOICE_FEED_URL (update feed), CRAFTVOICE_SIGN_IDENTITY (default "-" = ad hoc),
+#      CRAFTVOICE_ED_PUBLIC_KEY (Sparkle public key; read from keys/ed_public.txt if present),
+#      CRAFTVOICE_BUILD (CFBundleVersion, default = version).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source "$HOME/.cargo/env" 2>/dev/null || true
+
+VERSION=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')
+BUILD="${CRAFTVOICE_BUILD:-$VERSION}"
+FEED_URL="${CRAFTVOICE_FEED_URL:-http://127.0.0.1:8765/appcast.xml}"
+IDENTITY="${CRAFTVOICE_SIGN_IDENTITY:--}"
+ED_KEY="${CRAFTVOICE_ED_PUBLIC_KEY:-$( [ -f keys/ed_public.txt ] && cat keys/ed_public.txt || echo "")}"
+APP=dist/CraftVoice.app
+
+echo "Building CraftVoice $VERSION ($BUILD)…"
+CRAFTVOICE_FEED_URL="$FEED_URL" cargo build --release -p craftvoice
+
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+cp target/release/craftvoice "$APP/Contents/MacOS/craftvoice"
+sed -e "s|@VERSION@|$VERSION|g" -e "s|@BUILD@|$BUILD|g" -e "s|@FEED_URL@|$FEED_URL|g" \
+    -e "s|@ED_PUBLIC_KEY@|$ED_KEY|g" packaging/Info.plist.in > "$APP/Contents/Info.plist"
+cp -R packaging/en.lproj packaging/fr.lproj "$APP/Contents/Resources/"
+[ -f packaging/AppIcon.icns ] && cp packaging/AppIcon.icns "$APP/Contents/Resources/"
+if [ -d vendor/Sparkle.framework ]; then
+  cp -R vendor/Sparkle.framework "$APP/Contents/Frameworks/"
+fi
+cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/" 2>/dev/null || true
+
+# Sign inside-out: Sparkle helpers, framework, then the app.
+SIGN=(codesign --force --timestamp=none --sign "$IDENTITY")
+if [ -d "$APP/Contents/Frameworks/Sparkle.framework" ]; then
+  FW="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
+  for x in "$FW/XPCServices/Installer.xpc" "$FW/XPCServices/Downloader.xpc" "$FW/Autoupdate" "$FW/Updater.app"; do
+    [ -e "$x" ] && "${SIGN[@]}" --options runtime "$x"
+  done
+  "${SIGN[@]}" "$APP/Contents/Frameworks/Sparkle.framework"
+fi
+"${SIGN[@]}" --options runtime --entitlements packaging/CraftVoice.entitlements "$APP"
+codesign --verify --deep --strict "$APP"
+echo "OK: $APP"

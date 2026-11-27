@@ -68,9 +68,14 @@ pub fn request_accessibility() -> PermissionState {
     let value = CFBoolean::new(true);
     let dict = CFDictionary::<CFString, CFBoolean>::from_slices(&[&*key], &[value]);
     // SAFETY: dictionary with the documented option key and a CFBoolean value.
-    let trusted =
-        unsafe { objc2_application_services::AXIsProcessTrustedWithOptions(Some(dict.as_opaque())) };
-    if trusted { PermissionState::Granted } else { PermissionState::Denied }
+    let trusted = unsafe {
+        objc2_application_services::AXIsProcessTrustedWithOptions(Some(dict.as_opaque()))
+    };
+    if trusted {
+        PermissionState::Granted
+    } else {
+        PermissionState::Denied
+    }
 }
 
 /// Opens the matching pane of System Settings.

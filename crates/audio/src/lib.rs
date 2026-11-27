@@ -1,6 +1,7 @@
 //! cv-audio — pure audio logic: resampling, level detection, segmentation.
 #![forbid(unsafe_code)]
 
+pub mod capture;
 pub mod level;
 pub mod resample;
 pub mod segment;

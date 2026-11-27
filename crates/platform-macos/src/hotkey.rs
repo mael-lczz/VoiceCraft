@@ -110,7 +110,11 @@ unsafe extern "C-unwind" fn callback(
     };
     let swallow = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (ctx.handler)(key)))
         .unwrap_or(false);
-    if swallow { std::ptr::null_mut() } else { event.as_ptr() }
+    if swallow {
+        std::ptr::null_mut()
+    } else {
+        event.as_ptr()
+    }
 }
 
 fn mask(ty: CGEventType) -> CGEventMask {
@@ -124,8 +128,10 @@ impl HotkeyTap {
         let thread = std::thread::Builder::new()
             .name("cv-hotkey".into())
             .spawn(move || {
-                let ctx: &'static mut TapContext =
-                    Box::leak(Box::new(TapContext { handler, port: None }));
+                let ctx: &'static mut TapContext = Box::leak(Box::new(TapContext {
+                    handler,
+                    port: None,
+                }));
                 let events = mask(CGEventType::KeyDown)
                     | mask(CGEventType::KeyUp)
                     | mask(CGEventType::FlagsChanged);
@@ -160,7 +166,8 @@ impl HotkeyTap {
                 CFRunLoop::run();
             })
             .map_err(|e| HotkeyError::Thread(e.to_string()))?;
-        rx.recv().map_err(|e| HotkeyError::Thread(e.to_string()))??;
+        rx.recv()
+            .map_err(|e| HotkeyError::Thread(e.to_string()))??;
         Ok(Self { _thread: thread })
     }
 }

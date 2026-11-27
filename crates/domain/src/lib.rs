@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod activity;
+pub mod app;
 pub mod ids;
 pub mod settings;
 

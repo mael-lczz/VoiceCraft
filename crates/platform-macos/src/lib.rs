@@ -2,5 +2,7 @@
 
 pub mod coreml;
 pub mod hotkey;
+pub mod keychain;
 pub mod paste;
 pub mod permissions;
+pub mod shell;

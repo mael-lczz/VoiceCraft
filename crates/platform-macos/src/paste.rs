@@ -95,7 +95,9 @@ const ANSI_V: u16 = 9;
 fn v_key_code() -> u16 {
     static CODE: OnceLock<u16> = OnceLock::new();
     *CODE.get_or_init(|| {
-        (0u16..128).find(|&code| char_for_key(code).as_deref() == Some("v")).unwrap_or(ANSI_V)
+        (0u16..128)
+            .find(|&code| char_for_key(code).as_deref() == Some("v"))
+            .unwrap_or(ANSI_V)
     })
 }
 
