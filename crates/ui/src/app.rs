@@ -417,6 +417,9 @@ impl CraftApp {
 impl eframe::App for CraftApp {
     fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.refresh(ctx);
+        // The floating panel is drawn here, not in `ui`: eframe skips `ui` while the main
+        // window is put away (invisible), but keeps calling `logic`.
+        self.show_meeting_panel(ctx);
         if let Some(mut tour) = self.tour.take() {
             tour.frame(self, ctx);
             self.tour = Some(tour);
@@ -464,7 +467,6 @@ impl eframe::App for CraftApp {
                     }
                 });
             });
-        self.show_meeting_panel(&ctx);
         crate::views::search::show(&ctx, self);
     }
 }
