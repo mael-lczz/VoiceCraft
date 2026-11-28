@@ -100,7 +100,7 @@ impl SearchView {
                 .storage
                 .search_all(&self.query, PER_KIND)
                 .unwrap_or_default();
-            self.hits.sort_by(|a, b| b.at_ms.cmp(&a.at_ms));
+            self.hits.sort_by_key(|h| std::cmp::Reverse(h.at_ms));
             self.searched = self.query.clone();
             self.selected = 0;
         }
@@ -189,17 +189,6 @@ fn plain_snippet(text: &str) -> String {
         .join(" ")
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn snippets_lose_markdown_marks() {
-        assert_eq!(
-            super::plain_snippet("…**plan**: ready. ## Decisions - The *legal* review"),
-            "…plan: ready. Decisions The legal review"
-        );
-    }
-}
-
 fn result_row(
     ui: &mut egui::Ui,
     app: &CraftApp,
@@ -236,4 +225,15 @@ fn result_row(
         .response
         .interact(Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn snippets_lose_markdown_marks() {
+        assert_eq!(
+            super::plain_snippet("…**plan**: ready. ## Decisions - The *legal* review"),
+            "…plan: ready. Decisions The legal review"
+        );
+    }
 }
