@@ -10,24 +10,26 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crossbeam_channel::Receiver;
 use cv_audio::capture::Recorder;
 use cv_audio::level::{is_speech_with, threshold_for};
 use cv_audio::resample::Resampler;
 use cv_audio::segment::{LiveSegment, LiveSegmenter};
-use cv_domain::app::{FocusTarget, LiveMeeting};
-use cv_domain::{ActivityKind, MeetingId};
+use cv_domain::app::{FocusTarget, LiveMeeting, Permission};
+use cv_domain::{ActivityKind, MeetingId, SegmentId};
 use cv_platform_macos::system_audio::SystemAudioTap;
 use cv_storage::{MeetingStatus, NewMeeting, NewSegment, SegmentSource};
 use cv_transcription::tokenizer::join_words;
 
 use super::engine::{Priority, TranscribeResult};
-use super::{Services, menu, now_ms};
+use super::{Services, echo, menu, now_ms};
 
 const RATE: usize = 16_000;
 const POLL: Duration = Duration::from_millis(50);
+/// How often a meeting checks whether System Audio Recording was granted meanwhile.
+const CHECK_PERMISSION: Duration = Duration::from_secs(2);
 
 /// Handle to the running meeting (at most one).
 #[derive(Debug)]
@@ -106,24 +108,35 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     let mut mic = Recorder::start(settings.dictation.microphone_uid.as_deref()).ok();
     let mut mic_seg = segmenter(threshold);
 
-    let mut tap = if settings.meetings.capture_system_audio {
-        SystemAudioTap::start().ok()
-    } else {
-        None
+    // Without the System Audio Recording permission a tap only delivers silence: ask for it
+    // the first time, and (re)start the tap once it is granted.
+    let want_system = settings.meetings.capture_system_audio;
+    let system_permission = || sv.state.get().system_audio_permission;
+    if want_system && system_permission() == Permission::NotAsked {
+        super::request_system_audio(sv);
+    }
+    let start_tap = || {
+        let tap = SystemAudioTap::start().ok()?;
+        let resampler = Resampler::new(tap.sample_rate()).ok()?;
+        Some((tap, resampler))
     };
-    let mut tap_resampler = tap
-        .as_ref()
-        .and_then(|t| Resampler::new(t.sample_rate()).ok());
+    let mut tap_authorized = system_permission() == Permission::Granted;
+    let mut tap = want_system.then(start_tap).flatten();
     let mut tap_seg = segmenter(threshold);
     let mut tap_raw = Vec::new();
-    let has_tap = tap.is_some() && tap_resampler.is_some();
-    sv.set_state(|s| {
-        if let Some(m) = s.meeting.as_mut() {
-            m.capturing_system_audio = has_tap;
-        }
-    });
+    let show_tap = |tap_ok: bool, authorized: bool| {
+        sv.set_state(|s| {
+            if let Some(m) = s.meeting.as_mut() {
+                m.capturing_system_audio = tap_ok && authorized;
+            }
+        });
+    };
+    show_tap(tap.is_some(), tap_authorized);
+    let mut last_permission_check = Instant::now();
 
     let mut pending: Vec<Pending> = Vec::new();
+    let mut recent: Vec<Recent> = Vec::new();
+    let mut filter_echo = false;
     let queue = |pending: &mut Vec<Pending>, source: SegmentSource, seg: LiveSegment| {
         if !is_speech_with(&seg.samples, threshold) {
             return;
@@ -158,7 +171,19 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
                 queue(&mut pending, SegmentSource::Me, seg);
             }
         }
-        if let (Some(t), Some(rs)) = (tap.as_mut(), tap_resampler.as_mut()) {
+        if want_system && !tap_authorized && last_permission_check.elapsed() >= CHECK_PERMISSION {
+            last_permission_check = Instant::now();
+            if system_permission() == Permission::Granted {
+                // Granted during the meeting: a fresh tap picks up the new permission.
+                tap_authorized = true;
+                drop(tap.take());
+                tap = start_tap();
+                let elapsed_ms = now_ms().saturating_sub(started);
+                tap_seg.restart_at(elapsed_ms * RATE as u64 / 1000);
+                show_tap(tap.is_some(), true);
+            }
+        }
+        if let Some((t, rs)) = tap.as_mut() {
             tap_raw.clear();
             t.drain_into(&mut tap_raw);
             if let Ok(conv) = rs.push(&tap_raw) {
@@ -174,7 +199,8 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         if stopping {
             break;
         }
-        collect(sv, id, &mut pending, false);
+        filter_echo = tap.is_some() && tap_authorized;
+        collect(sv, id, &mut pending, &mut recent, filter_echo, false);
         thread::sleep(POLL);
     }
 
@@ -195,17 +221,51 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         s.meeting_level = 0.0;
     });
     menu::refresh(sv);
-    collect(sv, id, &mut pending, true);
+    collect(sv, id, &mut pending, &mut recent, filter_echo, true);
     let _ = sv
         .storage
         .set_meeting_end(id, i64::try_from(now_ms()).unwrap_or(0));
     let _ = sv.storage.update_meeting_status(id, MeetingStatus::Done);
-    let _ = started;
     sv.data_changed();
 }
 
-/// Saves finished transcriptions; with `wait`, blocks until all are done.
-fn collect(sv: &Services, id: MeetingId, pending: &mut Vec<Pending>, wait: bool) {
+/// A line saved recently, kept to filter microphone echo.
+struct Recent {
+    id: SegmentId,
+    source: SegmentSource,
+    start_ms: i64,
+    end_ms: i64,
+    text: String,
+}
+
+/// How long saved lines are kept for the echo filter.
+const RECENT_MS: i64 = 60_000;
+
+/// "Them" text said around a time range.
+fn their_text(recent: &[Recent], range: (i64, i64), extra: Option<(&str, (i64, i64))>) -> String {
+    let mut parts: Vec<&str> = recent
+        .iter()
+        .filter(|r| r.source == SegmentSource::Them && echo::near(range, (r.start_ms, r.end_ms)))
+        .map(|r| r.text.as_str())
+        .collect();
+    if let Some((text, other)) = extra
+        && echo::near(range, other)
+    {
+        parts.push(text);
+    }
+    parts.join(" ")
+}
+
+/// Saves finished transcriptions; with `wait`, blocks until all are done. With `filter_echo`
+/// (system audio captured), "Me" lines that repeat what "Them" just said are dropped.
+fn collect(
+    sv: &Services,
+    id: MeetingId,
+    pending: &mut Vec<Pending>,
+    recent: &mut Vec<Recent>,
+    filter_echo: bool,
+    wait: bool,
+) {
     let mut saved = false;
     pending.retain(|p| {
         let result = if wait {
@@ -217,12 +277,55 @@ fn collect(sv: &Services, id: MeetingId, pending: &mut Vec<Pending>, wait: bool)
             None => !wait,
             Some(Ok(words)) => {
                 let text = join_words(&words);
-                if !text.trim().is_empty() {
-                    let _ = sv.storage.add_segment(NewSegment {
-                        meeting_id: id,
+                if text.trim().is_empty() {
+                    return false;
+                }
+                let start_ms = i64::try_from(p.start_ms).unwrap_or(0);
+                let end_ms = i64::try_from(p.end_ms).unwrap_or(0);
+                let range = (start_ms, end_ms);
+                if filter_echo {
+                    match p.source {
+                        SegmentSource::Me => {
+                            if echo::is_echo(&text, &their_text(recent, range, None)) {
+                                return false;
+                            }
+                        }
+                        SegmentSource::Them => {
+                            // A "Me" line saved before this one may be its echo.
+                            let echoes: Vec<SegmentId> = recent
+                                .iter()
+                                .filter(|r| {
+                                    r.source == SegmentSource::Me
+                                        && echo::near(range, (r.start_ms, r.end_ms))
+                                })
+                                .filter(|r| {
+                                    let mine = (r.start_ms, r.end_ms);
+                                    let theirs = their_text(recent, mine, Some((&text, range)));
+                                    echo::is_echo(&r.text, &theirs)
+                                })
+                                .map(|r| r.id)
+                                .collect();
+                            for echo_id in echoes {
+                                if sv.storage.delete_segment(echo_id).unwrap_or(false) {
+                                    saved = true;
+                                }
+                                recent.retain(|r| r.id != echo_id);
+                            }
+                        }
+                    }
+                }
+                if let Ok(seg_id) = sv.storage.add_segment(NewSegment {
+                    meeting_id: id,
+                    source: p.source,
+                    start_ms,
+                    end_ms,
+                    text: text.clone(),
+                }) {
+                    recent.push(Recent {
+                        id: seg_id,
                         source: p.source,
-                        start_ms: i64::try_from(p.start_ms).unwrap_or(0),
-                        end_ms: i64::try_from(p.end_ms).unwrap_or(0),
+                        start_ms,
+                        end_ms,
                         text,
                     });
                     saved = true;
@@ -232,6 +335,9 @@ fn collect(sv: &Services, id: MeetingId, pending: &mut Vec<Pending>, wait: bool)
             Some(Err(_)) => false,
         }
     });
+    if let Some(latest) = recent.iter().map(|r| r.end_ms).max() {
+        recent.retain(|r| r.end_ms > latest - RECENT_MS);
+    }
     let left = pending.len();
     sv.state.update(|s| {
         if let Some(m) = s.meeting.as_mut() {

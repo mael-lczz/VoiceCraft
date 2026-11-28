@@ -157,6 +157,8 @@ pub struct LiveState {
     pub ai: Option<AiTask>,
     pub mic_permission: Permission,
     pub accessibility_permission: Permission,
+    /// System Audio Recording: without it, meetings only hear the microphone.
+    pub system_audio_permission: Permission,
     pub hotkey_active: bool,
     pub update: UpdateStatus,
     /// Bumped whenever stored data changed in the background (new history entry, segment…),
@@ -280,6 +282,8 @@ pub enum Command {
     CancelModelDownload,
     RequestMicrophone,
     RequestAccessibility,
+    /// Show the macOS prompt for System Audio Recording.
+    RequestSystemAudio,
     OpenPrivacyPane(PrivacyPaneId),
     /// Start or stop a dictation from a button (same as the shortcut in toggle mode).
     ToggleDictation,

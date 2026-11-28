@@ -145,6 +145,16 @@ impl LiveSegmenter {
         out
     }
 
+    /// Discards the buffered audio and continues the stream at `sample` (used when a source
+    /// restarts mid-meeting, so its timestamps stay aligned with the meeting clock).
+    pub fn restart_at(&mut self, sample: u64) {
+        self.buf.clear();
+        self.buf_start = sample.max(self.buf_start);
+        self.scan = 0;
+        self.silent_run = 0;
+        self.has_speech = false;
+    }
+
     /// Emits what is left at the end of the stream, if it contains speech.
     pub fn finish(&mut self) -> Option<LiveSegment> {
         let len = self.buf.len();
@@ -308,5 +318,16 @@ mod tests {
         let mut seg = LiveSegmenter::new(48_000, 240_000, 600, 0.002);
         assert!(seg.push(&silence(100_000)).is_empty());
         assert!(seg.finish().is_none());
+    }
+
+    #[test]
+    fn restart_keeps_timestamps_on_the_stream_clock() {
+        let mut seg = LiveSegmenter::new(16_000, 160_000, 300, 0.01);
+        seg.push(&silence(8_000));
+        seg.restart_at(32_000);
+        let mut seed = 3;
+        let mut out = seg.push(&burst(20_000, &mut seed));
+        out.extend(seg.push(&silence(8_000)));
+        assert_eq!(out.first().map(|s| s.start_sample), Some(32_000));
     }
 }

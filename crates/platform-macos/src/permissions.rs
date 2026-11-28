@@ -1,4 +1,4 @@
-//! Microphone and Accessibility permissions.
+//! Microphone, Accessibility and System Audio Recording permissions.
 
 use block2::RcBlock;
 use objc2::runtime::Bool;
@@ -75,6 +75,84 @@ pub fn request_accessibility() -> PermissionState {
         PermissionState::Granted
     } else {
         PermissionState::Denied
+    }
+}
+
+// System Audio Recording ("kTCCServiceAudioCapture") has no public status API: without it a
+// process tap runs but only delivers silence. The TCC framework's preflight/request functions
+// are looked up at run time; if they are missing, the state is reported as not asked.
+
+const AUDIO_CAPTURE: &str = "kTCCServiceAudioCapture";
+const RTLD_NOW: std::ffi::c_int = 2;
+
+unsafe extern "C" {
+    fn dlopen(path: *const std::ffi::c_char, mode: std::ffi::c_int) -> *mut std::ffi::c_void;
+    fn dlsym(
+        handle: *mut std::ffi::c_void,
+        symbol: *const std::ffi::c_char,
+    ) -> *mut std::ffi::c_void;
+}
+
+type PreflightFn = unsafe extern "C" fn(*const CFString, *const std::ffi::c_void) -> i32;
+type RequestFn = unsafe extern "C" fn(
+    *const CFString,
+    *const std::ffi::c_void,
+    *const block2::Block<dyn Fn(u8)>,
+);
+
+/// Address of a TCC function, or 0.
+fn tcc_symbol(name: &std::ffi::CStr) -> usize {
+    static HANDLE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let handle = *HANDLE.get_or_init(|| {
+        // SAFETY: loading a system framework by absolute path.
+        unsafe {
+            dlopen(
+                c"/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC".as_ptr(),
+                RTLD_NOW,
+            ) as usize
+        }
+    });
+    if handle == 0 {
+        return 0;
+    }
+    // SAFETY: valid handle and NUL-terminated name.
+    unsafe { dlsym(handle as *mut _, name.as_ptr()) as usize }
+}
+
+/// System Audio Recording permission (needed to hear the other participants of a meeting).
+pub fn system_audio() -> PermissionState {
+    let f = tcc_symbol(c"TCCAccessPreflight");
+    if f == 0 {
+        return PermissionState::NotAsked;
+    }
+    let service = CFString::from_static_str(AUDIO_CAPTURE);
+    // SAFETY: the symbol has this signature (service name, no options).
+    let status = unsafe {
+        let preflight: PreflightFn = std::mem::transmute(f);
+        preflight(&*service, std::ptr::null())
+    };
+    match status {
+        0 => PermissionState::Granted,
+        1 => PermissionState::Denied,
+        _ => PermissionState::NotAsked,
+    }
+}
+
+/// Shows the system prompt for System Audio Recording; `done(granted)` runs on an arbitrary
+/// thread. Calls `done(false)` at once when the prompt cannot be shown.
+pub fn request_system_audio(done: impl Fn(bool) + Send + Sync + 'static) {
+    let f = tcc_symbol(c"TCCAccessRequest");
+    if f == 0 {
+        done(false);
+        return;
+    }
+    let service = CFString::from_static_str(AUDIO_CAPTURE);
+    let block = RcBlock::new(move |granted: u8| done(granted != 0));
+    // SAFETY: the symbol has this signature (service, no options, completion block); the block
+    // is copied by TCC before this call returns.
+    unsafe {
+        let request: RequestFn = std::mem::transmute(f);
+        request(&*service, std::ptr::null(), &*block);
     }
 }
 

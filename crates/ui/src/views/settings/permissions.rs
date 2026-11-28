@@ -35,14 +35,15 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
         PrivacyPaneId::Accessibility,
     );
     ui.add_space(space::S);
+    let system_audio = app.state.system_audio_permission;
     row(
         ui,
         app,
         t,
         &app.t("permission-system-audio-name"),
         &app.t("permission-system-audio-why"),
-        None,
-        None,
+        Some(system_audio),
+        (system_audio == Permission::NotAsked).then_some(Command::RequestSystemAudio),
         PrivacyPaneId::AudioCapture,
     );
 }

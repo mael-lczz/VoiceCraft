@@ -329,6 +329,12 @@ impl Storage {
         Ok(SegmentId(conn.last_insert_rowid()))
     }
 
+    /// Deletes one segment (e.g. a microphone echo of the other participants).
+    pub fn delete_segment(&self, id: SegmentId) -> Result<bool, StorageError> {
+        let conn = self.conn()?;
+        Ok(conn.execute("DELETE FROM meeting_segments WHERE id = ?1", [id.0])? > 0)
+    }
+
     /// Lists the segments of a meeting ordered by start time.
     pub fn list_segments(&self, meeting_id: MeetingId) -> Result<Vec<Segment>, StorageError> {
         let conn = self.conn()?;

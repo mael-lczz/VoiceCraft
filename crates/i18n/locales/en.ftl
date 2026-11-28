@@ -419,7 +419,9 @@ settings-retention-2-weeks = 2 weeks
 settings-retention-3-months = 3 months
 
 permission-system-audio-name = System audio recording
-permission-system-audio-why = Needed to transcribe the other participants. macOS asks for it at your first meeting.
+permission-system-audio-why = Needed to transcribe the other participants of a call. Without it, only your microphone is recorded (macOS only provides silence).
+panel-system-audio-missing = Only your microphone is recorded: allow system audio to transcribe the other participants.
+panel-system-audio-allow = Allow
 
 ## Accessibility entry left from an older build
 permission-accessibility-stale-help = Already switched on in System Settings? macOS may be keeping an entry from an older copy of VoiceCraft. In that list, select VoiceCraft, remove it with “−”, then relaunch VoiceCraft and allow it again.

@@ -191,6 +191,18 @@ fn permissions_step(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
             pane: PrivacyPaneId::Accessibility,
         },
     );
+    permission_row(
+        ui,
+        app,
+        t,
+        &PermissionRow {
+            name: app.t("permission-system-audio-name"),
+            why: app.t("permission-system-audio-why"),
+            permission: app.state.system_audio_permission,
+            request: Command::RequestSystemAudio,
+            pane: PrivacyPaneId::AudioCapture,
+        },
+    );
     if mic != Permission::Granted || accessibility != Permission::Granted {
         ui.add_space(space::S);
         widgets::card_filled(ui, t, t.sun, |ui| {

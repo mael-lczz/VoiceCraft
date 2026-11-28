@@ -4,7 +4,7 @@
 //! window); the panel disappears when `LiveState.meeting` becomes `None`.
 
 use cv_domain::MeetingId;
-use cv_domain::app::{Command, LiveMeeting};
+use cv_domain::app::{Command, LiveMeeting, Permission, PrivacyPaneId};
 use egui::{Context, Frame, Margin, RichText, Ui, ViewportBuilder, ViewportId};
 use egui::{ViewportCommand, WindowLevel};
 
@@ -56,6 +56,7 @@ enum PanelAction {
     OpenMeeting,
     AllMeetings,
     Closed,
+    AllowSystemAudio,
 }
 
 /// Top-left corner that puts the panel near the top-right of the screen.
@@ -126,6 +127,13 @@ impl CraftApp {
             PanelAction::Stop => self.send(Command::StopMeeting),
             PanelAction::SetMuted(muted) => self.send(Command::SetMeetingMicMuted(muted)),
             PanelAction::Closed => self.panel.close_for(id),
+            PanelAction::AllowSystemAudio => {
+                if self.state.system_audio_permission == Permission::NotAsked {
+                    self.send(Command::RequestSystemAudio);
+                } else {
+                    self.send(Command::OpenPrivacyPane(PrivacyPaneId::AudioCapture));
+                }
+            }
             PanelAction::OpenMeeting => {
                 self.section = Section::Meetings;
                 self.requested_meeting = Some(id);
@@ -173,6 +181,7 @@ fn draw(
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = space::S;
             header(ui, app, t, live);
+            system_audio_warning(ui, app, t, live, actions);
             transcript(ui, app, t);
         });
 }
@@ -195,6 +204,40 @@ fn header(ui: &mut Ui, app: &CraftApp, t: &Tokens, live: &LiveMeeting) {
         );
         ui.add(egui::Label::new(widgets::small_muted(t, text)).wrap());
     }
+}
+
+/// Shown when the other participants cannot be heard (System Audio Recording not allowed).
+fn system_audio_warning(
+    ui: &mut Ui,
+    app: &CraftApp,
+    t: &Tokens,
+    live: &LiveMeeting,
+    actions: &mut Vec<PanelAction>,
+) {
+    if live.capturing_system_audio || !app.settings.meetings.capture_system_audio {
+        return;
+    }
+    Frame::new()
+        .fill(t.sun)
+        .corner_radius(14)
+        .inner_margin(Margin::same(space::S as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(app.t("panel-system-audio-missing"))
+                        .size(size::SMALL)
+                        .color(t.ink),
+                )
+                .wrap(),
+            );
+            if ui
+                .add(widgets::primary_button(t, &app.t("panel-system-audio-allow")).small())
+                .clicked()
+            {
+                actions.push(PanelAction::AllowSystemAudio);
+            }
+        });
 }
 
 /// Two equal pill buttons on one row, then two full-width buttons.
@@ -334,7 +377,8 @@ pub fn show_preview(ui: &mut Ui, app: &mut CraftApp) {
         started_at_ms: now_unix_ms().saturating_sub(11_000),
         mic_muted: false,
         pending_segments: 1,
-        capturing_system_audio: true,
+        // Shows the "only your microphone" warning, to check its layout.
+        capturing_system_audio: std::env::var_os("VOICECRAFT_PREVIEW_NO_SYSTEM_AUDIO").is_none(),
     };
     let t = theme::tokens(ui.ctx());
     let mut actions = Vec::new();

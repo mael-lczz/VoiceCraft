@@ -419,7 +419,9 @@ settings-retention-2-weeks = 2 semaines
 settings-retention-3-months = 3 mois
 
 permission-system-audio-name = Enregistrement de l’audio du système
-permission-system-audio-why = Nécessaire pour transcrire les autres participants. macOS le demande à votre première réunion.
+permission-system-audio-why = Nécessaire pour transcrire les autres participants d’une visio. Sans elle, seul votre micro est enregistré (macOS ne fournit que du silence).
+panel-system-audio-missing = Seul votre micro est enregistré : autorisez l’audio du système pour transcrire les autres participants.
+panel-system-audio-allow = Autoriser
 
 ## Accessibility entry left from an older build
 permission-accessibility-stale-help = Déjà activé dans les Réglages Système ? macOS garde peut-être une entrée d'une ancienne copie de VoiceCraft. Dans cette liste, sélectionnez VoiceCraft, retirez-la avec « − », puis relancez VoiceCraft et autorisez-la à nouveau.

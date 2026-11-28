@@ -2,6 +2,7 @@
 
 pub mod ai;
 pub mod dictation;
+pub mod echo;
 pub mod engine;
 pub mod lang;
 pub mod meeting;
@@ -172,6 +173,7 @@ impl Core {
                 loop {
                     let mic = permission(permissions::microphone());
                     let ax = permission(permissions::accessibility());
+                    let system_audio = permission(permissions::system_audio());
                     if tap.is_none() && ax == Permission::Granted {
                         tap = start_hotkey(
                             hotkey.clone(),
@@ -185,11 +187,13 @@ impl Core {
                     let s = sv.state.get();
                     if s.mic_permission != mic
                         || s.accessibility_permission != ax
+                        || s.system_audio_permission != system_audio
                         || s.hotkey_active != active
                     {
                         sv.set_state(|s| {
                             s.mic_permission = mic;
                             s.accessibility_permission = ax;
+                            s.system_audio_permission = system_audio;
                             s.hotkey_active = active;
                         });
                     }
@@ -220,6 +224,7 @@ impl Core {
                     sv2.set_state(|s| s.mic_permission = p);
                 });
             }
+            Command::RequestSystemAudio => request_system_audio(sv),
             Command::RequestAccessibility => {
                 let p = permission(permissions::request_accessibility());
                 sv.set_state(|s| s.accessibility_permission = p);
@@ -416,4 +421,17 @@ pub fn format_date(ms: i64) -> String {
 /// Creates an unbounded command channel.
 pub fn command_channel() -> (Sender<Command>, Receiver<Command>) {
     unbounded()
+}
+
+/// Shows the System Audio Recording prompt and records the answer.
+pub(crate) fn request_system_audio(sv: &Services) {
+    let sv2 = sv.clone();
+    permissions::request_system_audio(move |granted| {
+        let p = if granted {
+            Permission::Granted
+        } else {
+            Permission::Denied
+        };
+        sv2.set_state(|s| s.system_audio_permission = p);
+    });
 }

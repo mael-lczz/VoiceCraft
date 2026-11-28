@@ -19,7 +19,7 @@ use objc2_core_audio::{
     kAudioAggregateDeviceNameKey, kAudioAggregateDeviceSubDeviceListKey,
     kAudioAggregateDeviceTapAutoStartKey, kAudioAggregateDeviceTapListKey,
     kAudioAggregateDeviceUIDKey, kAudioDevicePropertyDeviceUID,
-    kAudioHardwarePropertyDefaultSystemOutputDevice,
+    kAudioDevicePropertyNominalSampleRate, kAudioHardwarePropertyDefaultSystemOutputDevice,
     kAudioHardwarePropertyTranslatePIDToProcessObject, kAudioObjectPropertyElementMain,
     kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject, kAudioSubDeviceUIDKey,
     kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, kAudioTapPropertyFormat,
@@ -211,9 +211,9 @@ impl SystemAudioTap {
         // SAFETY: kAudioTapPropertyFormat is an AudioStreamBasicDescription.
         let format: AudioStreamBasicDescription =
             unsafe { get_property(tap, kAudioTapPropertyFormat, None, "tap format") }?;
-        let sample_rate = format.mSampleRate.round() as u32;
+        let tap_rate = format.mSampleRate.round() as u32;
         let channels = format.mChannelsPerFrame.max(1);
-        if sample_rate == 0 {
+        if tap_rate == 0 {
             return Err(TapError::Unavailable("tap has no sample rate".into()));
         }
 
@@ -272,6 +272,24 @@ impl SystemAudioTap {
             AudioHardwareCreateAggregateDevice(cf, NonNull::from(&mut aggregate))
         })?;
 
+        // The tap announces its own format (often 48 kHz), but the aggregate device runs at the
+        // output device's rate (44.1 kHz on built-in speakers) and delivers samples at that
+        // rate. Trusting the tap's rate slowed "Them" down by ~9 % and lowered its pitch.
+        // SAFETY: the property is a Float64.
+        let device_rate: f64 = unsafe {
+            get_property(
+                aggregate,
+                kAudioDevicePropertyNominalSampleRate,
+                None,
+                "aggregate rate",
+            )
+        }
+        .unwrap_or(0.0);
+        let sample_rate = if device_rate >= 8_000.0 {
+            device_rate.round() as u32
+        } else {
+            tap_rate
+        };
         let capacity = sample_rate as usize * channels as usize * RING_SECONDS;
         let (tx, rx) = rtrb::RingBuffer::<f32>::new(capacity);
         let shared = std::sync::Arc::new(Shared { tx: Mutex::new(tx) });

@@ -20,4 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Automatic updates with Sparkle (EdDSA signatures, never during a recording).
 - Meeting view in four tabs (transcript, summary, my notes, chat), with questions about a meeting answered by the AI and kept with it; summaries rendered as formatted text.
 - Discreet meeting pill (a small waveform, timer on hover); clicking it brings back the floating meeting panel.
+
+### Fixed
+
+- Meetings now hear the other participants: the System Audio Recording permission is requested and shown (onboarding, Settings › Permissions, a warning in the floating panel); without it macOS only provided silence.
+- System audio is captured at the output device's real sample rate (it was read as 48 kHz on 44.1 kHz speakers, slowing the other participants down).
+- With speakers, lines picked up twice (the other participants heard by the microphone) are filtered out.
 - About page with third-party licences.
