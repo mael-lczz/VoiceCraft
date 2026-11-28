@@ -169,7 +169,12 @@ impl ProviderKind {
     }
 
     /// Providers that need an API key.
-    pub const WITH_KEYS: [Self; 4] = [Self::Anthropic, Self::OpenAi, Self::Mistral, Self::OpenAiCompatible];
+    pub const WITH_KEYS: [Self; 4] = [
+        Self::Anthropic,
+        Self::OpenAi,
+        Self::Mistral,
+        Self::OpenAiCompatible,
+    ];
 }
 
 /// A hosted provider where the user only picks a model and pastes an API key.
@@ -237,10 +242,14 @@ impl Default for AiSettings {
             provider: ProviderKind::default(),
             ollama: OllamaSettings::default(),
             openai: OpenAiSettings::default(),
-            anthropic: CloudSettings { model: DEFAULT_ANTHROPIC_MODEL.to_owned() },
+            anthropic: CloudSettings {
+                model: DEFAULT_ANTHROPIC_MODEL.to_owned(),
+            },
             // OpenAI model names change often: the user picks one from the live list.
             openai_cloud: CloudSettings::default(),
-            mistral: CloudSettings { model: DEFAULT_MISTRAL_MODEL.to_owned() },
+            mistral: CloudSettings {
+                model: DEFAULT_MISTRAL_MODEL.to_owned(),
+            },
         }
     }
 }

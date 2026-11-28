@@ -273,14 +273,16 @@ impl AiService {
         use cv_domain::app::AiModels;
         let sv = sv.clone();
         sv.set_state(|s| s.ai_models = AiModels::Loading(kind));
-        let _ = thread::Builder::new().name("vc-ai-models".into()).spawn(move || {
-            let result = cv_llm::list_models(kind, &sv.settings().ai, api_key(kind));
-            let state = match result {
-                Ok(list) => AiModels::Loaded(kind, list),
-                Err(e) => AiModels::Failed(kind, report(&sv, &e)),
-            };
-            sv.set_state(|s| s.ai_models = state);
-        });
+        let _ = thread::Builder::new()
+            .name("vc-ai-models".into())
+            .spawn(move || {
+                let result = cv_llm::list_models(kind, &sv.settings().ai, api_key(kind));
+                let state = match result {
+                    Ok(list) => AiModels::Loaded(kind, list),
+                    Err(e) => AiModels::Failed(kind, report(&sv, &e)),
+                };
+                sv.set_state(|s| s.ai_models = state);
+            });
     }
 
     /// Sends a tiny request to check the provider settings.

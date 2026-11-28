@@ -347,6 +347,12 @@ impl eframe::App for CraftApp {
             self.send(Command::CancelShortcutCapture);
         }
         let t = theme::tokens(&ctx);
+        if crate::panel::preview_enabled() {
+            egui::CentralPanel::default()
+                .frame(Frame::new().fill(t.canvas))
+                .show(ui, |ui| crate::panel::show_preview(ui, self));
+            return;
+        }
         let onboarding = self.showing_onboarding();
         if !onboarding {
             self.handle_shortcuts(&ctx);

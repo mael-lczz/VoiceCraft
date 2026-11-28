@@ -6,7 +6,8 @@
 use std::sync::{Arc, OnceLock, RwLock};
 
 use cv_domain::Settings;
-use cv_domain::app::{ModelState, Permission, SharedState, ShortcutCapture};
+use cv_domain::app::{AiModels, FailureKind, ModelState, Permission, SharedState, ShortcutCapture};
+use cv_domain::settings::ProviderKind;
 use cv_i18n::{I18n, Lang};
 use cv_llm::{PromptLang, SeedKind};
 use cv_storage::{
@@ -61,10 +62,23 @@ fn main() -> anyhow_free::Result {
     seed_meetings(&storage)?;
 
     let onboarding = std::env::args().any(|a| a == "onboarding");
-    let settings = Settings {
+    let mut settings = Settings {
         onboarding_done: !onboarding,
         ..Settings::default()
     };
+    // VOICECRAFT_PREVIEW_PROVIDER=anthropic|openai|mistral|ollama|compatible|anthropic-error
+    // selects a provider with a fake key and model list (Settings > Meetings).
+    let provider_preview = std::env::var("VOICECRAFT_PREVIEW_PROVIDER").ok();
+    let provider = provider_preview.as_deref().map(|name| match name {
+        "openai" => ProviderKind::OpenAi,
+        "mistral" => ProviderKind::Mistral,
+        "ollama" => ProviderKind::Ollama,
+        "compatible" => ProviderKind::OpenAiCompatible,
+        _ => ProviderKind::Anthropic,
+    });
+    if let Some(kind) = provider {
+        settings.ai.provider = kind;
+    }
     let state = SharedState::default();
     state.update(|s| {
         s.model = ModelState::Downloading {
@@ -74,6 +88,24 @@ fn main() -> anyhow_free::Result {
         s.mic_permission = Permission::Granted;
         s.accessibility_permission = Permission::NotAsked;
         // VOICECRAFT_PREVIEW_CAPTURE=listening shows the shortcut recorder waiting for keys.
+        if let Some(kind) = provider {
+            s.api_keys.set(kind, true);
+            if provider_preview.as_deref() == Some("anthropic-error") {
+                s.ai_models = AiModels::Failed(kind, FailureKind::AiBilling);
+                s.ai_error_detail =
+                    Some("Your credit balance is too low to access the API.".to_owned());
+                s.ai_test = Some(Some(Err(FailureKind::AiBilling)));
+            } else {
+                let models = [
+                    "claude-opus-5-5",
+                    "claude-sonnet-5-5",
+                    "gpt-5",
+                    "mistral-medium-latest",
+                ];
+                s.ai_models =
+                    AiModels::Loaded(kind, models.iter().map(|m| (*m).to_owned()).collect());
+            }
+        }
         if std::env::var("VOICECRAFT_PREVIEW_CAPTURE").as_deref() == Ok("listening") {
             s.shortcut_capture = ShortcutCapture::Listening;
         }

@@ -289,7 +289,10 @@ pub enum Command {
     /// Settings were edited and saved; services re-read what they need.
     SettingsChanged(Box<Settings>),
     /// API key of a provider (stored in the Keychain, never in settings); `None` removes it.
-    SetApiKey { provider: crate::settings::ProviderKind, key: Option<String> },
+    SetApiKey {
+        provider: crate::settings::ProviderKind,
+        key: Option<String>,
+    },
     /// Load the list of models a provider offers (needs its key, or Ollama running).
     ListAiModels(crate::settings::ProviderKind),
     CheckForUpdates,

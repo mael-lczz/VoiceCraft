@@ -5,7 +5,7 @@
 
 use cv_domain::MeetingId;
 use cv_domain::app::{Command, LiveMeeting};
-use egui::{Align, Context, Frame, Layout, Margin, RichText, Ui, ViewportBuilder, ViewportId};
+use egui::{Context, Frame, Margin, RichText, Ui, ViewportBuilder, ViewportId};
 use egui::{ViewportCommand, WindowLevel};
 
 use crate::app::{CraftApp, Section};
@@ -13,9 +13,9 @@ use crate::theme::{self, Tokens, size, space};
 use crate::views::meetings::export::{elapsed_secs, format_clock, now_unix_ms};
 use crate::widgets;
 
-const PANEL_SIZE: [f32; 2] = [320.0, 420.0];
-/// Height of the live transcript area.
-const TRANSCRIPT_HEIGHT: f32 = 200.0;
+const PANEL_SIZE: [f32; 2] = [340.0, 480.0];
+/// Font size of the timer.
+const TIMER_SIZE: f32 = 30.0;
 /// Most recent segments kept in the panel.
 const TRANSCRIPT_SEGMENTS: usize = 30;
 const SCREEN_MARGIN: f32 = 16.0;
@@ -106,13 +106,7 @@ impl CraftApp {
                 if ui.input(|i| i.viewport().close_requested()) {
                     actions.push(PanelAction::Closed);
                 }
-                egui::CentralPanel::default()
-                    .frame(
-                        Frame::new()
-                            .fill(t.canvas)
-                            .inner_margin(Margin::same(space::M as i8)),
-                    )
-                    .show(ui, |ui| draw(ui, view, &t, &live, &mut actions));
+                draw(ui, view, &t, &live, &mut actions);
             },
         );
         for action in actions {
@@ -147,6 +141,7 @@ fn bring_main_window_forward(ctx: &Context) {
     ctx.request_repaint_of(ViewportId::ROOT);
 }
 
+/// Fixed content of the panel: header on top, buttons at the bottom, transcript in between.
 fn draw(
     ui: &mut Ui,
     app: &CraftApp,
@@ -154,46 +149,85 @@ fn draw(
     live: &LiveMeeting,
     actions: &mut Vec<PanelAction>,
 ) {
-    ui.spacing_mut().item_spacing.y = space::S;
+    let margin = Margin::same(space::M as i8);
+    egui::Panel::bottom("panel-controls")
+        .frame(
+            Frame::new()
+                .fill(t.canvas)
+                .inner_margin(Margin { top: 0, ..margin }),
+        )
+        .show_separator_line(false)
+        .show(ui, |ui| controls(ui, app, t, live, actions));
+    egui::CentralPanel::default()
+        .frame(Frame::new().fill(t.canvas).inner_margin(Margin {
+            bottom: space::S as i8,
+            ..margin
+        }))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = space::S;
+            header(ui, app, t, live);
+            transcript(ui, app, t);
+        });
+}
+
+/// Live dot and timer on one line, pending segments as a small tag below.
+fn header(ui: &mut Ui, app: &CraftApp, t: &Tokens, live: &LiveMeeting) {
     ui.horizontal(|ui| {
         let secs = elapsed_secs(live.started_at_ms, now_unix_ms());
         widgets::pulse_dot(ui, t);
         ui.label(
             RichText::new(format_clock(secs))
-                .font(egui::FontId::new(size::DISPLAY + 4.0, theme::serif()))
+                .font(egui::FontId::new(TIMER_SIZE, theme::serif()))
                 .color(t.danger_text),
         );
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(widgets::small_muted(
-                t,
-                app.t_args(
-                    "meetings-live-pending",
-                    &[("count", live.pending_segments.into())],
-                ),
-            ));
-        });
     });
-    transcript(ui, app, t);
-    ui.horizontal(|ui| {
-        let toggle = if live.mic_muted {
-            app.t("meetings-live-unmute")
-        } else {
-            app.t("meetings-live-mute")
-        };
-        if ui
-            .add(widgets::secondary_button(t, &toggle).small())
+    if live.pending_segments > 0 {
+        let text = app.t_args(
+            "meetings-live-pending",
+            &[("count", live.pending_segments.into())],
+        );
+        ui.add(egui::Label::new(widgets::small_muted(t, text)).wrap());
+    }
+}
+
+/// Two equal pill buttons on one row, then two full-width buttons.
+fn controls(
+    ui: &mut Ui,
+    app: &CraftApp,
+    t: &Tokens,
+    live: &LiveMeeting,
+    actions: &mut Vec<PanelAction>,
+) {
+    ui.spacing_mut().item_spacing = egui::vec2(space::S, space::S);
+    let height = theme::SMALL_CONTROL_HEIGHT;
+    let toggle = if live.mic_muted {
+        app.t("meetings-live-unmute")
+    } else {
+        app.t("meetings-live-mute")
+    };
+    ui.columns(2, |columns| {
+        let width = columns[0].available_width();
+        if columns[0]
+            .add_sized(
+                [width, height],
+                widgets::secondary_button(t, &toggle).small(),
+            )
             .clicked()
         {
             actions.push(PanelAction::SetMuted(!live.mic_muted));
         }
-        if ui
-            .add(widgets::danger_button(t, &app.t("meetings-live-stop")).small())
+        let width = columns[1].available_width();
+        if columns[1]
+            .add_sized(
+                [width, height],
+                widgets::danger_button(t, &app.t("panel-stop")).small(),
+            )
             .clicked()
         {
             actions.push(PanelAction::Stop);
         }
     });
-    let full = egui::vec2(ui.available_width(), theme::SMALL_CONTROL_HEIGHT);
+    let full = egui::vec2(ui.available_width(), height);
     if ui
         .add_sized(
             full,
@@ -214,35 +248,90 @@ fn draw(
     }
 }
 
-/// The last transcribed segments, newest at the bottom (scrolls by itself).
+/// The last transcribed segments, newest at the bottom; fills the remaining height and scrolls.
 fn transcript(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
-    widgets::card(ui, t, |ui| {
-        egui::ScrollArea::vertical()
-            .id_salt("panel-transcript")
-            .max_height(TRANSCRIPT_HEIGHT)
-            .min_scrolled_height(TRANSCRIPT_HEIGHT)
-            .stick_to_bottom(true)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                if app.panel.transcript.is_empty() {
-                    ui.label(widgets::small_muted(t, app.t("panel-transcript-waiting")));
-                }
-                for (me, text) in &app.panel.transcript {
-                    let who = app.t(if *me {
-                        "meeting-speaker-me"
-                    } else {
-                        "meeting-speaker-them"
-                    });
-                    ui.label(
-                        RichText::new(who)
-                            .size(size::SMALL)
-                            .family(theme::semibold())
-                            .color(t.muted),
-                    );
-                    ui.label(RichText::new(text).size(size::SMALL).color(t.ink));
-                }
-            });
-    });
+    let padding = space::M;
+    let height = (ui.available_height() - 2.0 * padding - 2.0).max(0.0);
+    widgets::card_frame(t, t.surface)
+        .inner_margin(Margin::same(padding as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            egui::ScrollArea::vertical()
+                .id_salt("panel-transcript")
+                .max_height(height)
+                .min_scrolled_height(height)
+                .stick_to_bottom(true)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    if app.panel.transcript.is_empty() {
+                        ui.add(
+                            egui::Label::new(widgets::small_muted(
+                                t,
+                                app.t("panel-transcript-waiting"),
+                            ))
+                            .wrap(),
+                        );
+                    }
+                    for (me, text) in &app.panel.transcript {
+                        let who = app.t(if *me {
+                            "meeting-speaker-me"
+                        } else {
+                            "meeting-speaker-them"
+                        });
+                        ui.label(
+                            RichText::new(who)
+                                .size(size::SMALL)
+                                .family(theme::semibold())
+                                .color(t.muted),
+                        );
+                        ui.add(
+                            egui::Label::new(RichText::new(text).size(size::SMALL).color(t.ink))
+                                .wrap(),
+                        );
+                    }
+                });
+        });
+}
+
+/// Whether the dev preview shows the panel content in the main window
+/// (`VOICECRAFT_PREVIEW_PANEL=1`, used by the snapshot tour).
+pub fn preview_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("VOICECRAFT_PREVIEW_PANEL").is_some())
+}
+
+/// Dev preview: draws the real panel content with a fake meeting and transcript.
+pub fn show_preview(ui: &mut Ui, app: &mut CraftApp) {
+    if app.panel.transcript.is_empty() {
+        app.panel.transcript = [
+            (true, "Let's start with the release plan."),
+            (
+                false,
+                "The beta is ready, we only wait for the legal review.",
+            ),
+            (true, "Good. Anna, can you send the notes to the team?"),
+            (false, "Yes, I will send them tomorrow morning."),
+            (true, "Perfect, then we are done for today."),
+            (
+                false,
+                "One last thing: the invoice for the venue is still open.",
+            ),
+        ]
+        .into_iter()
+        .map(|(me, text)| (me, text.to_owned()))
+        .collect();
+    }
+    let live = LiveMeeting {
+        id: MeetingId(1),
+        started_at_ms: now_unix_ms().saturating_sub(11_000),
+        mic_muted: false,
+        pending_segments: 1,
+        capturing_system_audio: true,
+    };
+    let t = theme::tokens(ui.ctx());
+    let mut actions = Vec::new();
+    draw(ui, app, &t, &live, &mut actions);
 }
 
 #[cfg(test)]

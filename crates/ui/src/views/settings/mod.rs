@@ -75,17 +75,14 @@ pub struct SettingsView {
     shortcut_saved: bool,
     /// API key being typed (never stored in settings).
     api_key: String,
-    key_notice: Option<KeyNotice>,
+    /// (provider, key present) the model list was last requested for.
+    models_requested: Option<(cv_domain::settings::ProviderKind, bool)>,
+    /// Providers whose model is typed by hand ("Other model…").
+    manual_model: Vec<cv_domain::settings::ProviderKind>,
     confirm_delete_history: bool,
     licences: Option<Vec<NoticeLine>>,
     prompts: PromptsState,
     pending_new_prompt: Option<PromptKind>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum KeyNotice {
-    Saved,
-    Removed,
 }
 
 impl SettingsView {

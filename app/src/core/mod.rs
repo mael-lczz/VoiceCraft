@@ -132,13 +132,15 @@ impl Core {
         model.startup(&services);
         // Which providers already have a key (read once, off the main thread).
         let keys_sv = services.clone();
-        let _ = thread::Builder::new().name("vc-keys".into()).spawn(move || {
-            let mut keys = cv_domain::app::ApiKeysPresent::default();
-            for kind in cv_domain::settings::ProviderKind::WITH_KEYS {
-                keys.set(kind, ai::api_key(kind).is_some());
-            }
-            keys_sv.set_state(|s| s.api_keys = keys);
-        });
+        let _ = thread::Builder::new()
+            .name("vc-keys".into())
+            .spawn(move || {
+                let mut keys = cv_domain::app::ApiKeysPresent::default();
+                for kind in cv_domain::settings::ProviderKind::WITH_KEYS {
+                    keys.set(kind, ai::api_key(kind).is_some());
+                }
+                keys_sv.set_state(|s| s.api_keys = keys);
+            });
         let core = Core {
             services,
             model,
