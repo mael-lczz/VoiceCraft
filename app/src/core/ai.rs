@@ -76,22 +76,36 @@ fn prompt_body(sv: &Services, id: Option<PromptId>, kind: PromptKind) -> String 
     DefaultPrompts::get(prompt_lang(sv), which).to_owned()
 }
 
-/// A meeting's transcript as "Speaker: text" lines.
-fn transcript_text(sv: &Services, id: MeetingId) -> String {
-    sv.storage
-        .list_segments(id)
-        .unwrap_or_default()
+/// A meeting's transcript as "Speaker: text" lines. The other participants carry the name
+/// the user gave them, else "Person n"; "Them" when the voices were not told apart.
+fn transcript_lines(sv: &Services, id: MeetingId) -> Vec<String> {
+    let segments = sv.storage.list_segments(id).unwrap_or_default();
+    let names = sv.storage.speaker_names(id).unwrap_or_default();
+    let people = cv_ui::format::speaker_labels(&segments, &names, |n| {
+        sv.t_args(
+            "meeting-speaker-person",
+            &[("number", cv_i18n::Arg::Num(f64::from(n)))],
+        )
+    });
+    segments
         .into_iter()
         .map(|s| {
-            let who = match s.source {
-                SegmentSource::Me => me_label(sv),
-                SegmentSource::Them => sv.t("meeting-speaker-them"),
-                SegmentSource::File => sv.t("meeting-speaker-file"),
+            let identified = s
+                .speaker
+                .and_then(|n| people.get(usize::try_from(n).ok()?).cloned());
+            let who = match (s.source, identified) {
+                (SegmentSource::Me, _) => me_label(sv),
+                (_, Some(label)) => label,
+                (SegmentSource::Them, None) => sv.t("meeting-speaker-them"),
+                (SegmentSource::File, None) => sv.t("meeting-speaker-file"),
             };
             format!("{who}: {}", s.text.trim())
         })
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect()
+}
+
+fn transcript_text(sv: &Services, id: MeetingId) -> String {
+    transcript_lines(sv, id).join("\n")
 }
 
 /// Label of the user's side in transcripts sent to the AI: their first name, or "Me".
@@ -151,20 +165,7 @@ impl AiService {
             let Ok(m) = sv.storage.get_meeting(meeting) else {
                 return;
             };
-            let segments: Vec<String> = sv
-                .storage
-                .list_segments(meeting)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|s| {
-                    let who = match s.source {
-                        SegmentSource::Me => me_label(sv),
-                        SegmentSource::Them => sv.t("meeting-speaker-them"),
-                        SegmentSource::File => sv.t("meeting-speaker-file"),
-                    };
-                    format!("{who}: {}", s.text)
-                })
-                .collect();
+            let segments: Vec<String> = transcript_lines(sv, meeting);
             let lang = settings.meetings.summary_language.clone();
             let job = SummaryJob {
                 body: &body,
@@ -338,21 +339,7 @@ impl AiService {
                 return;
             }
             sv.data_changed();
-            let transcript = sv
-                .storage
-                .list_segments(meeting)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|s| {
-                    let who = match s.source {
-                        SegmentSource::Me => me_label(sv),
-                        SegmentSource::Them => sv.t("meeting-speaker-them"),
-                        SegmentSource::File => sv.t("meeting-speaker-file"),
-                    };
-                    format!("{who}: {}", s.text.trim())
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
+            let transcript = transcript_text(sv, meeting);
             let source = ChatMeeting {
                 title: m.title.clone(),
                 started_at_text: super::format_date(m.started_at_ms),

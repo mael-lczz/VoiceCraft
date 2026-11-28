@@ -15,6 +15,7 @@ use cv_storage::{MeetingStatus, NewMeeting, NewSegment, SegmentSource};
 use cv_transcription::tokenizer::join_words;
 
 use super::engine::Priority;
+use super::speakers::SpeakerWorker;
 use super::{Services, now_ms};
 
 const RATE: u64 = 16_000;
@@ -120,6 +121,7 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
     parts.extend(segmenter.finish());
     drop(samples);
 
+    let speakers = SpeakerWorker::start(sv);
     let total = parts.len().max(1) as f32;
     let mut saved_any = false;
     for (index, part) in parts.into_iter().enumerate() {
@@ -135,6 +137,9 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
         }
         let start_ms = part.start_sample * 1000 / RATE;
         let end_ms = start_ms + part.samples.len() as u64 * 1000 / RATE;
+        let who = speakers
+            .as_ref()
+            .map(|w| w.identify(part.samples.clone(), end_ms - start_ms));
         let Ok(Ok(words)) = sv
             .engine
             .transcribe(part.samples, Priority::Background)
@@ -152,6 +157,7 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
             start_ms: i64::try_from(start_ms).unwrap_or(0),
             end_ms: i64::try_from(end_ms).unwrap_or(0),
             text,
+            speaker: who.and_then(|rx| rx.recv().ok().flatten()),
         });
         saved_any = true;
         if index % 5 == 0 {

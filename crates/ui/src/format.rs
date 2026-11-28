@@ -3,6 +3,8 @@
 use chrono::{DateTime, Local, TimeZone};
 use cv_domain::settings::Hotkey;
 use cv_i18n::I18n;
+use cv_storage::Segment;
+use std::collections::HashMap;
 
 /// A modifier key pressed alone: its symbol and whether it is the right-hand one.
 fn modifier_key(code: u16) -> Option<(&'static str, bool)> {
@@ -133,6 +135,35 @@ pub fn format_local(ms: i64, pattern: &str) -> String {
     format_ms(ms, &Local, pattern)
 }
 
+/// Label of speaker `n` (0-based): the name the user gave, else `person(n + 1)`
+/// ("Person 3").
+pub fn speaker_label(
+    n: u32,
+    names: &HashMap<u32, String>,
+    person: impl FnOnce(u32) -> String,
+) -> String {
+    match names.get(&n).map(|s| s.trim()) {
+        Some(name) if !name.is_empty() => name.to_owned(),
+        _ => person(n + 1),
+    }
+}
+
+/// Labels of the speakers `0..=max` found in `segments` (index = speaker).
+pub fn speaker_labels(
+    segments: &[Segment],
+    names: &HashMap<u32, String>,
+    person: impl Fn(u32) -> String,
+) -> Vec<String> {
+    let count = segments
+        .iter()
+        .filter_map(|s| s.speaker)
+        .max()
+        .map_or(0, |m| m + 1);
+    (0..count)
+        .map(|n| speaker_label(n, names, &person))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,5 +279,16 @@ mod tests {
             "2023-11-14 22:13"
         );
         assert_eq!(format_ms(i64::MAX, &utc, "%H"), "");
+    }
+
+    #[test]
+    fn speaker_labels_use_names_then_defaults() {
+        let mut names = HashMap::new();
+        names.insert(1, "  Alice ".to_owned());
+        names.insert(2, "   ".to_owned());
+        let person = |n: u32| format!("Person {n}");
+        assert_eq!(speaker_label(0, &names, person), "Person 1");
+        assert_eq!(speaker_label(1, &names, person), "Alice");
+        assert_eq!(speaker_label(2, &names, person), "Person 3");
     }
 }

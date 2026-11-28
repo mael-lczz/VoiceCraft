@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-cv-domain = { version = "0.2.0", path = "../domain" }
+cv-domain = { version = "0.3.0", path = "../domain" }
 
 [lints]
 workspace = true

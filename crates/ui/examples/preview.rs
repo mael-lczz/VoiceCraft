@@ -183,6 +183,7 @@ fn seed_meetings(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
             start_ms,
             end_ms: start_ms + 15_000,
             text: text.to_owned(),
+            speaker: None,
         })?;
     }
     storage.set_meeting_end(first, now - 90_000_000 + 1_800_000)?;

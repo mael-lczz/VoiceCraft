@@ -25,8 +25,8 @@ const TOP_OFFSET: f32 = 48.0;
 pub struct PanelState {
     /// Meeting for which the user closed the panel (a new meeting shows it again).
     closed_for: Option<MeetingId>,
-    /// Live transcript: (speaker is me, text), most recent last.
-    transcript: Vec<(bool, String)>,
+    /// Live transcript: (label of the other participant, `None` for me; text), most recent last.
+    transcript: Vec<(Option<String>, String)>,
     /// (meeting, data version) the transcript was loaded for.
     loaded: Option<(MeetingId, u64)>,
     /// Chat tab shown instead of the live transcript.
@@ -91,11 +91,27 @@ impl CraftApp {
                 .storage
                 .list_segments(live.id)
                 .unwrap_or_default();
+            let names = self
+                .shared
+                .storage
+                .speaker_names(live.id)
+                .unwrap_or_default();
+            let people = crate::format::speaker_labels(&segments, &names, |n| self.person_label(n));
             let skip = segments.len().saturating_sub(TRANSCRIPT_SEGMENTS);
             self.panel.transcript = segments
                 .into_iter()
                 .skip(skip)
-                .map(|s| (s.source == cv_storage::SegmentSource::Me, s.text))
+                .map(|s| {
+                    let who = match s.source {
+                        cv_storage::SegmentSource::Me => None,
+                        _ => Some(
+                            s.speaker
+                                .and_then(|n| people.get(usize::try_from(n).ok()?).cloned())
+                                .unwrap_or_else(|| self.t("meeting-speaker-them")),
+                        ),
+                    };
+                    (who, s.text)
+                })
                 .collect();
             self.panel.chat = self.shared.storage.list_chat(live.id).unwrap_or_default();
             self.panel.loaded = Some(version);
@@ -379,12 +395,8 @@ fn transcript(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
                             .wrap(),
                         );
                     }
-                    for (me, text) in &app.panel.transcript {
-                        let who = if *me {
-                            app.me_label()
-                        } else {
-                            app.t("meeting-speaker-them")
-                        };
+                    for (other, text) in &app.panel.transcript {
+                        let who = other.clone().unwrap_or_else(|| app.me_label());
                         ui.label(
                             RichText::new(who)
                                 .size(size::SMALL)
@@ -425,7 +437,7 @@ pub fn show_preview(ui: &mut Ui, app: &mut CraftApp) {
             ),
         ]
         .into_iter()
-        .map(|(me, text)| (me, text.to_owned()))
+        .map(|(me, text)| ((!me).then(|| app.person_label(1)), text.to_owned()))
         .collect();
     }
     let live = LiveMeeting {

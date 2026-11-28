@@ -33,6 +33,17 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
         },
     );
     super::switch_hint(ui, &app.t("settings-detect-calls-hint"));
+    let label = app.t("settings-identify-speakers");
+    toggle(
+        ui,
+        app,
+        &label,
+        |s| s.meetings.identify_speakers,
+        |s, v| {
+            s.meetings.identify_speakers = v;
+        },
+    );
+    super::switch_hint(ui, &app.t("settings-identify-speakers-hint"));
     summary_language(ui, app, t);
 
     widgets::section_header(ui, t, &app.t("settings-provider"));

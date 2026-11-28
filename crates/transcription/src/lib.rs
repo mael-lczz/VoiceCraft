@@ -4,6 +4,7 @@
 pub mod long;
 pub mod parakeet;
 pub mod registry;
+pub mod speakers;
 pub mod stitch;
 pub mod tdt;
 pub mod tokenizer;

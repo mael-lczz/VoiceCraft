@@ -2,6 +2,7 @@ use std::sync::LazyLock;
 
 const CATALOG: &str = include_str!("../data/parakeet-ultra.sha256");
 const CATALOG_V3: &str = include_str!("../data/parakeet-tdt-v3.sha256");
+const CATALOG_SPEAKER: &str = include_str!("../data/speaker-embedding.sha256");
 
 /// One file of a model: relative path, size in bytes, SHA-256 (lowercase hex).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +35,13 @@ static PARAKEET_V3: LazyLock<ModelSpec> = LazyLock::new(|| ModelSpec {
     files: parse_catalog(CATALOG_V3),
 });
 
+static SPEAKER_EMBEDDING: LazyLock<ModelSpec> = LazyLock::new(|| ModelSpec {
+    id: "speaker-embedding",
+    repo: "FluidInference/speaker-diarization-coreml".to_owned(),
+    revision: "7eab74f3463c736418d0eb10296261ae581146c9".to_owned(),
+    files: parse_catalog(CATALOG_SPEAKER),
+});
+
 /// Parses `"<sha256> <size> <path>"` lines; malformed lines are skipped.
 fn parse_catalog(text: &str) -> Vec<ModelFile> {
     text.lines()
@@ -60,6 +68,12 @@ impl ModelSpec {
     /// NVIDIA's original Parakeet TDT 0.6B v3, Core ML conversion (same contract as Ultra).
     pub fn parakeet_v3() -> &'static ModelSpec {
         &PARAKEET_V3
+    }
+
+    /// Speaker embedding model (pyannote community-1, Core ML) used to tell meeting
+    /// participants apart. Not a speech model.
+    pub fn speaker_embedding() -> &'static ModelSpec {
+        &SPEAKER_EMBEDDING
     }
 
     /// Spec of a catalog model by id.
@@ -118,6 +132,16 @@ mod tests {
             "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/"
         ));
         assert!(url.ends_with(&spec.files[0].path));
+    }
+
+    #[test]
+    fn speaker_catalog_is_complete() {
+        let spec = ModelSpec::speaker_embedding();
+        assert_eq!(spec.files.len(), 10);
+        assert!(
+            spec.url(&spec.files[0])
+                .contains("speaker-diarization-coreml/resolve/7eab74f")
+        );
     }
 
     #[test]

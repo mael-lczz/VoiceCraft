@@ -89,8 +89,25 @@ CREATE TABLE global_chat (
 /// Version 4: audio kept for dictations that could not be transcribed.
 const MIGRATION_4: &str = "ALTER TABLE history ADD COLUMN audio_path TEXT;";
 
+/// Version 5: speaker of each "them" segment and the names given to speakers.
+const MIGRATION_5: &str = "
+ALTER TABLE meeting_segments ADD COLUMN speaker INTEGER;
+CREATE TABLE meeting_speakers (
+    meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+    speaker    INTEGER NOT NULL,
+    name       TEXT NOT NULL,
+    PRIMARY KEY (meeting_id, speaker)
+);
+";
+
 /// Ordered SQL migrations; migration `n` (1-based) brings the schema to version `n`.
-pub const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2, MIGRATION_3, MIGRATION_4];
+pub const MIGRATIONS: &[&str] = &[
+    MIGRATION_1,
+    MIGRATION_2,
+    MIGRATION_3,
+    MIGRATION_4,
+    MIGRATION_5,
+];
 
 /// Handle to the database, shared through `Arc<Storage>`.
 #[derive(Debug)]

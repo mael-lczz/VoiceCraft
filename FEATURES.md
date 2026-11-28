@@ -12,7 +12,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | **Parakeet Ultra** | Moteur par défaut, obligatoire et permanent : impossible à supprimer, désactiver ou remplacer comme moteur principal. Modèle `moondream/parakeet-ultra` (0,6 Md de paramètres, 25 langues européennes, ponctuation), version CoreML `FluidInference/parakeet-ultra-coreml` exécutée sur le Neural Engine depuis Rust. | 0.1 | ✅ |
 | Téléchargement du modèle | Parakeet Ultra se télécharge au premier lancement, avec barre de progression, vérification SHA-256 et reprise après interruption ; message clair si le disque est plein ou si l'appareil est hors ligne. Une mise à jour de l'application ne supprime jamais le modèle. | 0.1 | ✅ |
 | Filtre d'alphabet « Langues de dictée » (Parakeet Ultra) | Empêche les caractères d'un autre alphabet quand les langues choisies partagent le même. *v0.1 : les langues de dictée servent à détecter la langue (nettoyage, typographie) ; le filtre d'alphabet arrive en 0.2.* | 0.1 | 🟨 |
-| Aperçu en direct | Ré-analyse la fin de l'audio environ une fois par seconde et l'affiche dans la pilule. | 0.2+ | ⬜ |
+| Aperçu en direct | Ré-analyse la fin de l'audio toutes les 0,7 s et l'affiche au-dessus de la pilule ; désactivable dans Réglages › Dictée. | 0.3 | ✅ |
 | Booster de phrases (CTC 110M) | Second modèle (~100 Mo) qui corrige l'orthographe des mots du vocabulaire. Anglais seulement. Moteur complémentaire. | 0.2+ | ⬜ |
 | Choix du modèle de transcription (Réglages › Transcription) | Modèles open source uniquement : Parakeet Ultra (par défaut) et Parakeet TDT 0.6B v3 (NVIDIA), téléchargés en arrière-plan, utilisables et supprimables. Parakeet v2 (anglais), 110M et d'autres modèles open source viendront ensuite. Pas d'Apple Speech (100 % Rust). | 0.2 | 🟨 |
 | Transcription par API (Sarvam, Smallest, compatible OpenAI) et abonnement Codex | En complément. L'audio est envoyé au fournisseur choisi. | 0.2+ | ⬜ |
@@ -61,7 +61,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Couper le micro pendant la réunion | Bouton dans la barre d'outils. | 0.1 | ✅ |
 | **Arrêt** | Seul le bouton **Stop** de la vue réunion (fenêtre principale ou panneau flottant) arrête. Fermer une fenêtre n'arrête jamais l'enregistrement ni la transcription. | 0.1 | ✅ |
 | Notes libres « Mes notes » | Modifiables pendant l'enregistrement. | 0.1 | ✅ |
-| Identification des locuteurs (SpeakerKit), « Ma voix », voix mémorisées | Téléchargement optionnel. | 0.2+ | ⬜ |
+| Identification des locuteurs | « Personne 1 », « Personne 2 »… pour les autres participants (empreinte vocale pyannote community-1, Core ML), renommables. | 0.3 | ✅ |
 | Suppression de l'écho du micro | v0.1 : filtre par le texte (une phrase de « Moi » qui répète ce que « Eux » vient de dire est retirée). Annulation d'écho acoustique en 0.2+. | 0.1 | 🟨 |
 | **Résumé** : aperçu, points clés, décisions, actions ; empreinte de la source ; condensation des textes longs | Prompt de résumé personnalisable : il remplace les instructions par défaut, pour tous les fournisseurs. Trois presets modifiables (compte rendu client, point d'équipe, entretien) et « Rétablir le prompt par défaut ». La langue du résumé s'applique toujours. | 0.1 | ✅ |
 | **Fusion de réunions** | Sélection multiple, puis fusion avec un prompt choisi dans une liste (prompt par défaut, prompts enregistrés, « Nouveau prompt », « Rétablir le prompt par défaut »). Crée une nouvelle réunion et conserve les réunions sources. L'édition des prompts se fait uniquement dans Réglages › Prompts. | 0.1 | ✅ |
@@ -84,7 +84,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Désactiver l'historique | Option pour cesser d'enregistrer l'historique. | 0.1 | ✅ |
 | Export JSON | Export de l'historique au format JSON, depuis le menu Fichier. | 0.2 | ✅ |
 | Vocabulaire : expression → remplacement (200 maximum), indices pour le modèle | Associe une expression à son remplacement (200 entrées maximum) et transmet des indices au modèle. *v0.1 : remplacements après transcription ; les indices pour le modèle arrivent en 0.2.* | 0.1 | 🟨 |
-| Apprentissage des corrections | Surveillance des corrections par l'accessibilité, relecture par LLM. | 0.2+ | ⬜ |
+| Apprentissage des corrections | Surveillance des corrections par l'accessibilité, relecture par LLM. *Abandonné (2026-11-28).* | — | ❌ |
 
 ## 6. Fournisseurs d'IA (résumés, Ask, nettoyage)
 
@@ -145,3 +145,6 @@ Fait et vérifié automatiquement : 268 tests unitaires (dont les trois tests ob
 Reste à vérifier sur le Mac de l'utilisatrice ou de l'utilisateur (nécessite d'accorder les autorisations) : dictée réelle avec collage dans une autre app, enregistrement d'une réunion avec l'audio du système, résumé avec un vrai fournisseur d'IA, VoiceOver.
 
 Prévu pour la v0.2 (demandes ajoutées le 2026-11-27) : **prénom de l'utilisateur** — demandé dans l'onboarding et modifiable dans les réglages, utilisé à la place de « Moi » dans les transcriptions de réunion et transmis aux résumés pour que l'IA sache qui parle ; **icônes fonctionnelles dans l'interface** — à décider (voir DECISIONS D40). Également prévu : Qwen intégré, Claude Code et Codex comme fournisseurs ; Ask sur toutes les réunions ; aperçu en direct ; moteurs complémentaires (Whisper, reconnaissance Apple) ; locuteurs ; suppression d'écho ; transcription de fichiers ; serveur MCP ; Send to Claude ; barre d'outils de la pilule ; filtre d'alphabet ; export JSON ; ouverture au démarrage.
+
+## v0.3 (2026-11-28)
+Aperçu en direct (désactivable), identification des locuteurs, onglet Chat dans le panneau flottant, export PDF, sauvegarde et restauration, recherche globale ⌘K, dernières dictées dans la barre de menus. Gardés de côté : dossiers et étiquettes de réunions, annulation d'écho acoustique.

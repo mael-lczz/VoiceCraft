@@ -315,6 +315,8 @@ pub struct MeetingSettings {
     pub chat_suggestions: Option<Vec<String>>,
     /// Offer to record when a call seems to start (microphone used by a call app).
     pub detect_calls: bool,
+    /// Tell the other participants apart ("Person 1", "Person 2"…) in meetings.
+    pub identify_speakers: bool,
 }
 
 /// Most questions offered in the Chat tab.
@@ -329,6 +331,7 @@ impl Default for MeetingSettings {
             merge_prompt_id: None,
             chat_suggestions: None,
             detect_calls: true,
+            identify_speakers: true,
         }
     }
 }

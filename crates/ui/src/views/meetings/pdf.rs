@@ -1,13 +1,13 @@
 //! PDF export of a meeting (pure Rust, `genpdf`): title, summary, my notes and transcript on
 //! A4 pages set in the app's own fonts.
 
-use cv_storage::{Meeting, Segment, SegmentSource};
+use cv_storage::{Meeting, Segment};
 use genpdf::elements::{Break, LinearLayout, PaddedElement, Paragraph};
 use genpdf::fonts::{FontData, FontFamily};
 use genpdf::style::{Color, Style};
 use genpdf::{Alignment, Document, Element, Margins, SimplePageDecorator, Size};
 
-use super::export::{ExportLabels, duration_secs, format_clock};
+use super::export::{ExportLabels, duration_secs, format_clock, speaker};
 use crate::markdown::{self, Block};
 
 const DM_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/DMSans-400.ttf");
@@ -111,11 +111,7 @@ fn section_title(text: &str) -> LinearLayout {
 fn transcript_block(segments: &[Segment], labels: &ExportLabels<'_>) -> LinearLayout {
     let mut layout = LinearLayout::vertical();
     for s in segments {
-        let who = match s.source {
-            SegmentSource::Me => labels.me,
-            SegmentSource::Them => labels.them,
-            SegmentSource::File => labels.file,
-        };
+        let who = speaker(s, labels);
         let clock = format_clock(u64::try_from(s.start_ms).unwrap_or(0) / 1000);
         let mut p = Paragraph::default();
         p.push_styled(format!("[{clock}] "), Style::new().with_color(MUTED));
@@ -211,7 +207,7 @@ fn markdown_block(text: &str) -> LinearLayout {
 mod tests {
     use super::*;
     use cv_domain::{MeetingId, SegmentId};
-    use cv_storage::MeetingStatus;
+    use cv_storage::{MeetingStatus, SegmentSource};
 
     const LABELS: ExportLabels<'static> = ExportLabels {
         summary: "Résumé",
@@ -220,6 +216,7 @@ mod tests {
         me: "Moi",
         them: "Eux",
         file: "Enregistrement",
+        speakers: &[],
     };
 
     fn meeting() -> Meeting {
@@ -254,6 +251,7 @@ mod tests {
                 text: "Voilà ce que nous avons décidé à propos de l’été : « rien ne change », \
                        sauf les échéances qui évolueront très probablement à la fin du mois."
                     .into(),
+                speaker: None,
             })
             .collect()
     }

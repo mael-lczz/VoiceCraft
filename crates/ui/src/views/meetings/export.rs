@@ -73,10 +73,20 @@ pub struct ExportLabels<'a> {
     pub me: &'a str,
     pub them: &'a str,
     pub file: &'a str,
+    /// Label of each identified speaker (index = speaker number, see `speaker_labels`).
+    pub speakers: &'a [String],
 }
 
-fn speaker<'a>(source: SegmentSource, labels: &ExportLabels<'a>) -> &'a str {
-    match source {
+/// Who said a segment: "Me", the identified speaker's label, "Them" or "Recording".
+pub fn speaker<'a>(segment: &Segment, labels: &ExportLabels<'a>) -> &'a str {
+    if segment.source != SegmentSource::Me
+        && let Some(label) = segment
+            .speaker
+            .and_then(|n| labels.speakers.get(usize::try_from(n).ok()?))
+    {
+        return label;
+    }
+    match segment.source {
         SegmentSource::Me => labels.me,
         SegmentSource::Them => labels.them,
         SegmentSource::File => labels.file,
@@ -95,7 +105,7 @@ pub fn transcript_text(segments: &[Segment], labels: &ExportLabels<'_>) -> Strin
             format!(
                 "[{}] {}: {}",
                 segment_clock(s),
-                speaker(s.source, labels),
+                speaker(s, labels),
                 s.text.trim()
             )
         })
@@ -126,7 +136,7 @@ pub fn markdown(
             out.push_str(&format!(
                 "**[{}] {}:** {}\n\n",
                 segment_clock(s),
-                speaker(s.source, labels),
+                speaker(s, labels),
                 s.text.trim()
             ));
         }
@@ -197,6 +207,7 @@ mod tests {
         me: "Me",
         them: "Them",
         file: "Recording",
+        speakers: &[],
     };
 
     fn day(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -226,7 +237,31 @@ mod tests {
             start_ms,
             end_ms: start_ms + 1000,
             text: text.to_owned(),
+            speaker: None,
         }
+    }
+
+    #[test]
+    fn identified_speakers_replace_them_but_not_me() {
+        let names = ["Person 1".to_owned(), "Alice".to_owned()];
+        let labels = ExportLabels {
+            speakers: &names,
+            ..LABELS
+        };
+        let mut segs = vec![
+            segment(SegmentSource::Them, 0, "a"),
+            segment(SegmentSource::Them, 1000, "b"),
+            segment(SegmentSource::Them, 2000, "c"),
+            segment(SegmentSource::Me, 3000, "d"),
+        ];
+        segs[0].speaker = Some(0);
+        segs[1].speaker = Some(1);
+        segs[2].speaker = Some(7);
+        segs[3].speaker = Some(1);
+        assert_eq!(
+            transcript_text(&segs, &labels),
+            "[00:00] Person 1: a\n[00:01] Alice: b\n[00:02] Them: c\n[00:03] Me: d"
+        );
     }
 
     #[test]

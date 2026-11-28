@@ -24,6 +24,7 @@ use cv_storage::{MeetingStatus, NewMeeting, NewSegment, SegmentSource};
 use cv_transcription::tokenizer::join_words;
 
 use super::engine::{Priority, TranscribeResult};
+use super::speakers::SpeakerWorker;
 use super::{Services, echo, menu, now_ms};
 
 const RATE: usize = 16_000;
@@ -54,7 +55,12 @@ struct Pending {
     start_ms: u64,
     end_ms: u64,
     rx: Receiver<TranscribeResult>,
+    /// Who spoke ("Them" segments, when speakers are identified).
+    speaker: Option<Receiver<Option<u32>>>,
 }
+
+/// A saved segment whose speaker is not known yet.
+type LateSpeaker = (SegmentId, Receiver<Option<u32>>);
 
 /// Starts a meeting. Returns `None` if one could not be created.
 pub fn start(sv: &Services) -> Option<MeetingHandle> {
@@ -136,6 +142,8 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
 
     let mut pending: Vec<Pending> = Vec::new();
     let mut recent: Vec<Recent> = Vec::new();
+    let mut late: Vec<LateSpeaker> = Vec::new();
+    let speakers = SpeakerWorker::start(sv);
     let mut filter_echo = false;
     let queue = |pending: &mut Vec<Pending>, source: SegmentSource, seg: LiveSegment| {
         if !is_speech_with(&seg.samples, threshold) {
@@ -143,12 +151,19 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         }
         let start_ms = seg.start_sample * 1000 / RATE as u64;
         let end_ms = start_ms + seg.samples.len() as u64 * 1000 / RATE as u64;
+        let speaker = match (&speakers, source) {
+            (Some(worker), SegmentSource::Them) => {
+                Some(worker.identify(seg.samples.clone(), end_ms - start_ms))
+            }
+            _ => None,
+        };
         let rx = sv.engine.transcribe(seg.samples, Priority::Background);
         pending.push(Pending {
             source,
             start_ms,
             end_ms,
             rx,
+            speaker,
         });
     };
 
@@ -200,7 +215,15 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
             break;
         }
         filter_echo = tap.is_some() && tap_authorized;
-        collect(sv, id, &mut pending, &mut recent, filter_echo, false);
+        collect(
+            sv,
+            id,
+            &mut pending,
+            &mut recent,
+            &mut late,
+            filter_echo,
+            false,
+        );
         thread::sleep(POLL);
     }
 
@@ -221,7 +244,15 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         s.meeting_level = 0.0;
     });
     menu::refresh(sv);
-    collect(sv, id, &mut pending, &mut recent, filter_echo, true);
+    collect(
+        sv,
+        id,
+        &mut pending,
+        &mut recent,
+        &mut late,
+        filter_echo,
+        true,
+    );
     let _ = sv
         .storage
         .set_meeting_end(id, i64::try_from(now_ms()).unwrap_or(0));
@@ -263,11 +294,12 @@ fn collect(
     id: MeetingId,
     pending: &mut Vec<Pending>,
     recent: &mut Vec<Recent>,
+    late: &mut Vec<LateSpeaker>,
     filter_echo: bool,
     wait: bool,
 ) {
-    let mut saved = false;
-    pending.retain(|p| {
+    let mut saved = attach_speakers(sv, late, wait);
+    pending.retain_mut(|p| {
         let result = if wait {
             p.rx.recv().ok()
         } else {
@@ -321,7 +353,11 @@ fn collect(
                     start_ms,
                     end_ms,
                     text: text.clone(),
+                    speaker: None,
                 }) {
+                    if let Some(rx) = p.speaker.take() {
+                        late.push((seg_id, rx));
+                    }
                     recent.push(Recent {
                         id: seg_id,
                         source: p.source,
@@ -348,6 +384,28 @@ fn collect(
     if saved {
         sv.data_changed();
     }
+}
+
+/// Stores the speakers that have been worked out since the segments were saved; with `wait`,
+/// blocks for the rest. Returns whether anything changed.
+fn attach_speakers(sv: &Services, late: &mut Vec<LateSpeaker>, wait: bool) -> bool {
+    let mut changed = false;
+    late.retain(|(seg, rx)| {
+        let answer = if wait {
+            rx.recv().ok()
+        } else {
+            match rx.try_recv() {
+                Ok(a) => Some(a),
+                Err(crossbeam_channel::TryRecvError::Empty) => return true,
+                Err(crossbeam_channel::TryRecvError::Disconnected) => None,
+            }
+        };
+        if let Some(Some(speaker)) = answer {
+            changed |= sv.storage.set_segment_speaker(*seg, Some(speaker)).is_ok();
+        }
+        false
+    });
+    changed
 }
 
 /// Default meeting title: the date and time the recording started.

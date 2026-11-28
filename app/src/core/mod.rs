@@ -12,6 +12,7 @@ pub mod meeting;
 pub mod menu;
 pub mod model;
 pub mod pill;
+pub mod speakers;
 
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;

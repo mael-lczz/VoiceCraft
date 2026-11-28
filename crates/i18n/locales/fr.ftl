@@ -255,6 +255,8 @@ pill-call-detected = Appel détecté
 pill-call-detected-app = Appel { $app } détecté
 pill-call-record = Enregistrer
 settings-detect-calls = Proposer d’enregistrer quand un appel commence
+settings-identify-speakers = Distinguer les autres participants
+settings-identify-speakers-hint = Sépare ce que disent les autres participants en « Personne 1 », « Personne 2 »… que vous pouvez renommer. Tout se passe sur ce Mac ; un petit modèle de voix (15 Mo) est téléchargé au premier démarrage d’une réunion.
 settings-detect-calls-hint = Quand une app d’appel (Zoom, Teams, Meet dans le navigateur…) utilise le micro, la pilule propose d’enregistrer. Rien ne démarre sans votre clic.
 pill-meeting = Réunion · { $time }
 pill-meeting-hint = Ouvre la fenêtre de la réunion. L'enregistrement continue.
@@ -274,6 +276,11 @@ meeting-default-title = Réunion
 meeting-speaker-me = Moi
 meeting-speaker-file = Enregistrement
 meeting-speaker-them = Eux
+meeting-speaker-person = Personne { $number }
+meeting-speakers-title = Intervenants
+meeting-speaker-rename = Renommer
+meeting-speaker-name-hint = Nom
+meeting-speaker-save = Enregistrer
 
 ## Prompt names
 prompt-name-summary-default = Résumé par défaut

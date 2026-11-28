@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-11-28
+
+### Added
+
+- Live preview of the words in the pill while dictating (can be turned off).
+- Speaker identification in meetings: the other participants become "Person 1", "Person 2"…, renamable.
+- Chat tab in the floating meeting panel.
+- PDF export of a meeting (summary, transcript or everything).
+- Backup and restore of all data in one file.
+- Global search (⌘K) across dictations, meetings and chats.
+- Recent dictations in the menu bar, copied in one click.
+- App folders shortcuts in Settings; install and uninstall speech models.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

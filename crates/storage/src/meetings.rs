@@ -2,6 +2,8 @@
 
 use crate::{Storage, StorageError, like_pattern};
 use cv_domain::{MeetingId, PromptId, SegmentId};
+use std::collections::HashMap;
+
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 /// Lifecycle of a meeting.
@@ -121,6 +123,8 @@ pub struct Segment {
     pub end_ms: i64,
     /// Text.
     pub text: String,
+    /// Speaker index (0-based) among the other participants, when identified.
+    pub speaker: Option<u32>,
 }
 
 /// Data for a new segment.
@@ -136,6 +140,8 @@ pub struct NewSegment {
     pub end_ms: i64,
     /// Text.
     pub text: String,
+    /// Speaker index (0-based) among the other participants, when identified.
+    pub speaker: Option<u32>,
 }
 
 const COLS: &str = "id, title, started_at, ended_at, status, my_notes, summary, \
@@ -312,14 +318,15 @@ impl Storage {
     pub fn add_segment(&self, s: NewSegment) -> Result<SegmentId, StorageError> {
         let conn = self.conn()?;
         conn.execute(
-            "INSERT INTO meeting_segments (meeting_id, source, start_ms, end_ms, text)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO meeting_segments (meeting_id, source, start_ms, end_ms, text, speaker)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 s.meeting_id.0,
                 s.source.as_str(),
                 s.start_ms,
                 s.end_ms,
-                s.text
+                s.text,
+                s.speaker
             ],
         )
         .map_err(|e| match e {
@@ -333,6 +340,68 @@ impl Storage {
         Ok(SegmentId(conn.last_insert_rowid()))
     }
 
+    /// Sets (or clears) the speaker of a segment.
+    pub fn set_segment_speaker(
+        &self,
+        id: SegmentId,
+        speaker: Option<u32>,
+    ) -> Result<(), StorageError> {
+        let conn = self.conn()?;
+        conn.execute(
+            "UPDATE meeting_segments SET speaker = ?1 WHERE id = ?2",
+            params![speaker, id.0],
+        )?;
+        Ok(())
+    }
+
+    /// Names the user gave to speakers of a meeting (speaker index → name).
+    pub fn speaker_names(&self, meeting: MeetingId) -> Result<HashMap<u32, String>, StorageError> {
+        let conn = self.conn()?;
+        let mut stmt =
+            conn.prepare("SELECT speaker, name FROM meeting_speakers WHERE meeting_id = ?1")?;
+        let rows = stmt.query_map([meeting.0], |r| {
+            Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?))
+        })?;
+        let mut out = HashMap::new();
+        for row in rows {
+            let (k, v) = row?;
+            out.insert(k, v);
+        }
+        Ok(out)
+    }
+
+    /// Renames a speaker; an empty name restores the default label.
+    pub fn set_speaker_name(
+        &self,
+        meeting: MeetingId,
+        speaker: u32,
+        name: &str,
+    ) -> Result<(), StorageError> {
+        let conn = self.conn()?;
+        let name = name.trim();
+        if name.is_empty() {
+            conn.execute(
+                "DELETE FROM meeting_speakers WHERE meeting_id = ?1 AND speaker = ?2",
+                params![meeting.0, speaker],
+            )?;
+            return Ok(());
+        }
+        conn.execute(
+            "INSERT INTO meeting_speakers (meeting_id, speaker, name) VALUES (?1, ?2, ?3)
+             ON CONFLICT(meeting_id, speaker) DO UPDATE SET name = excluded.name",
+            params![meeting.0, speaker, name],
+        )
+        .map_err(|e| match e {
+            rusqlite::Error::SqliteFailure(f, _)
+                if f.code == rusqlite::ErrorCode::ConstraintViolation =>
+            {
+                StorageError::MeetingNotFound(meeting)
+            }
+            other => other.into(),
+        })?;
+        Ok(())
+    }
+
     /// Deletes one segment (e.g. a microphone echo of the other participants).
     pub fn delete_segment(&self, id: SegmentId) -> Result<bool, StorageError> {
         let conn = self.conn()?;
@@ -343,7 +412,7 @@ impl Storage {
     pub fn list_segments(&self, meeting_id: MeetingId) -> Result<Vec<Segment>, StorageError> {
         let conn = self.conn()?;
         let mut stmt = conn.prepare(
-            "SELECT id, meeting_id, source, start_ms, end_ms, text FROM meeting_segments
+            "SELECT id, meeting_id, source, start_ms, end_ms, text, speaker FROM meeting_segments
              WHERE meeting_id = ?1 ORDER BY start_ms, id",
         )?;
         let rows = stmt.query_map([meeting_id.0], |r| {
@@ -356,6 +425,7 @@ impl Storage {
                     start_ms: r.get(3)?,
                     end_ms: r.get(4)?,
                     text: r.get(5)?,
+                    speaker: r.get(6)?,
                 },
                 source,
             ))
@@ -460,8 +530,48 @@ mod tests {
             start_ms: a,
             end_ms: b,
             text: text.into(),
+            speaker: None,
         })
         .unwrap();
+    }
+
+    #[test]
+    fn speakers_and_names_roundtrip() {
+        let (_t, s) = store();
+        let m = meeting(&s, "Weekly", 1000, None);
+        let id = s
+            .add_segment(NewSegment {
+                meeting_id: m,
+                source: SegmentSource::Them,
+                start_ms: 0,
+                end_ms: 2000,
+                text: "hello".into(),
+                speaker: Some(1),
+            })
+            .unwrap();
+        seg(&s, m, SegmentSource::Me, 3000, 4000, "mine");
+        let l = s.list_segments(m).unwrap();
+        assert_eq!((l[0].speaker, l[1].speaker), (Some(1), None));
+        s.set_segment_speaker(id, Some(0)).unwrap();
+        assert_eq!(s.list_segments(m).unwrap()[0].speaker, Some(0));
+
+        assert!(s.speaker_names(m).unwrap().is_empty());
+        s.set_speaker_name(m, 1, "  Alice ").unwrap();
+        s.set_speaker_name(m, 1, "Alice B").unwrap();
+        s.set_speaker_name(m, 0, "Bob").unwrap();
+        let names = s.speaker_names(m).unwrap();
+        assert_eq!(names.get(&1).map(String::as_str), Some("Alice B"));
+        assert_eq!(names.len(), 2);
+        s.set_speaker_name(m, 0, " ").unwrap();
+        assert_eq!(s.speaker_names(m).unwrap().len(), 1);
+        assert!(s.set_speaker_name(MeetingId(999), 0, "x").is_err());
+        s.delete_meetings(&[m]).unwrap();
+        let n: i64 = s
+            .conn()
+            .unwrap()
+            .query_row("SELECT count(*) FROM meeting_speakers", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 0);
     }
 
     #[test]
@@ -549,7 +659,8 @@ mod tests {
                 source: SegmentSource::Me,
                 start_ms: 0,
                 end_ms: 1,
-                text: "x".into()
+                text: "x".into(),
+                speaker: None
             }),
             Err(StorageError::MeetingNotFound(_))
         ));

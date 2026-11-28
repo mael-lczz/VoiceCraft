@@ -212,6 +212,7 @@ mod tests {
             start_ms: 0,
             end_ms: 1000,
             text: "On valide le budget marketing".into(),
+            speaker: None,
         })?;
         s.add_chat_message(m, false, "Le budget est de 40 000 euros.")?;
         s.add_global_chat_message(true, "Quel budget ?")?;

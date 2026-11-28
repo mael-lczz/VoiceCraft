@@ -1,6 +1,8 @@
 //! Meeting detail: title, the live recording controls, then four tabs — transcript, summary,
 //! my notes and chat (questions about the meeting, answered by the AI provider).
 
+use std::collections::HashMap;
+
 use cv_domain::app::{AiTask, Command};
 use cv_domain::{MeetingId, PromptId};
 use cv_storage::{ChatMessage, Meeting, MeetingStatus, Prompt, PromptKind, Segment, SegmentSource};
@@ -63,6 +65,10 @@ pub struct DetailState {
     id: Option<MeetingId>,
     meeting: Option<Meeting>,
     segments: Vec<Segment>,
+    /// Names the user gave to speakers (speaker number → name).
+    speaker_names: HashMap<u32, String>,
+    /// Speaker being renamed and the text typed so far.
+    renaming: Option<(u32, String)>,
     missing: bool,
     title: String,
     saved_title: String,
@@ -115,6 +121,9 @@ impl DetailState {
         match storage.list_segments(id) {
             Ok(segments) => self.segments = segments,
             Err(_) => app.notice = Some(app.t("common-error-generic")),
+        }
+        if let Ok(names) = storage.speaker_names(id) {
+            self.speaker_names = names;
         }
         match storage.list_chat(id) {
             Ok(chat) => self.chat = chat,
@@ -479,6 +488,7 @@ fn summary_section(
                     me: "",
                     them: "",
                     file: "",
+                    speakers: &[],
                 };
                 let text = export::summary_markdown(&shown, &date, &labels);
                 let name = export::file_name(&shown.title, &summary_label);
@@ -535,14 +545,81 @@ fn summary_section(
     }
 }
 
+/// "Speakers" row above the transcript: one pill per identified speaker; clicking one lets
+/// the user rename it.
+fn speakers_row(
+    ui: &mut Ui,
+    app: &mut CraftApp,
+    t: &Tokens,
+    st: &mut DetailState,
+    labels: &[String],
+) {
+    if labels.is_empty() {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label(widgets::small_muted(t, app.t("meeting-speakers-title")));
+        for (n, label) in (0u32..).zip(labels) {
+            if ui.add(widgets::secondary_button(t, label)).clicked() {
+                let current = st.speaker_names.get(&n).cloned().unwrap_or_default();
+                st.renaming = Some((n, current));
+            }
+        }
+    });
+    let Some((n, text)) = st.renaming.as_mut() else {
+        ui.add_space(space::S);
+        return;
+    };
+    let n = *n;
+    let (mut save, mut cancel) = (false, false);
+    ui.horizontal(|ui| {
+        let edit = ui.add(
+            TextEdit::singleline(text)
+                .id(Id::unique(("speaker-name", n)))
+                .hint_text(app.t("meeting-speaker-name-hint"))
+                .desired_width(220.0),
+        );
+        if !edit.has_focus() && !edit.lost_focus() {
+            edit.request_focus();
+        }
+        let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        cancel = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        save = ui
+            .add(widgets::primary_button(t, &app.t("meeting-speaker-save")))
+            .clicked()
+            || enter;
+    });
+    if save {
+        let name = text.trim().to_owned();
+        if let Some(id) = st.id
+            && app.shared.storage.set_speaker_name(id, n, &name).is_ok()
+        {
+            if name.is_empty() {
+                st.speaker_names.remove(&n);
+            } else {
+                st.speaker_names.insert(n, name);
+            }
+            app.state.data_version += 1;
+        } else {
+            app.notice = Some(app.t("common-error-generic"));
+        }
+        st.renaming = None;
+    } else if cancel {
+        st.renaming = None;
+    }
+    ui.add_space(space::S);
+}
+
 fn transcript_section(
     ui: &mut Ui,
     app: &mut CraftApp,
     t: &Tokens,
-    st: &DetailState,
+    st: &mut DetailState,
     meeting: &Meeting,
 ) {
     let me = app.me_label();
+    let speakers =
+        crate::format::speaker_labels(&st.segments, &st.speaker_names, |n| app.person_label(n));
     let them = app.t("meeting-speaker-them");
     let file = app.t("meeting-speaker-file");
     let labels = ExportLabels {
@@ -552,6 +629,7 @@ fn transcript_section(
         me: &me,
         them: &them,
         file: &file,
+        speakers: &speakers,
     };
     ui.horizontal(|ui| {
         let md_label = if app.is_copied(ui.ctx(), COPY_MARKDOWN) {
@@ -616,12 +694,13 @@ fn transcript_section(
         return;
     }
     ui.add_space(space::XS);
+    speakers_row(ui, app, t, st, &speakers);
     for segment in &st.segments {
-        let (name, color) = match segment.source {
-            SegmentSource::Me => (&me, t.violet),
-            SegmentSource::Them => (&them, t.muted),
-            SegmentSource::File => (&file, t.muted),
+        let color = match segment.source {
+            SegmentSource::Me => t.violet,
+            SegmentSource::Them | SegmentSource::File => t.muted,
         };
+        let name = export::speaker(segment, &labels);
         let clock = format_clock(u64::try_from(segment.start_ms).unwrap_or(0) / 1000);
         let body = |color| TextFormat {
             font_id: FontId::new(size::BODY, egui::FontFamily::Proportional),
@@ -679,6 +758,12 @@ fn save_pdf(
         app.t("meeting-speaker-them"),
         app.t("meeting-speaker-file"),
     );
+    let names = app
+        .shared
+        .storage
+        .speaker_names(meeting.id)
+        .unwrap_or_default();
+    let speakers = crate::format::speaker_labels(segments, &names, |n| app.person_label(n));
     let labels = ExportLabels {
         summary: &summary,
         my_notes: &my_notes,
@@ -686,6 +771,7 @@ fn save_pdf(
         me: &me,
         them: &them,
         file: &file,
+        speakers: &speakers,
     };
     let suffix = if part == PdfPart::Transcript {
         &transcript

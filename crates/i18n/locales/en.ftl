@@ -255,6 +255,8 @@ pill-call-detected = Call detected
 pill-call-detected-app = { $app } call detected
 pill-call-record = Record
 settings-detect-calls = Offer to record when a call starts
+settings-identify-speakers = Tell the other participants apart
+settings-identify-speakers-hint = Splits what the other participants say into "Person 1", "Person 2"… that you can rename. Runs on this Mac; a small voice model (15 MB) is downloaded the first time a meeting starts.
 settings-detect-calls-hint = When a call app (Zoom, Teams, Meet in the browser…) uses the microphone, the pill offers to record. Nothing starts without your click.
 pill-meeting = Meeting · { $time }
 pill-meeting-hint = Opens the meeting window. Recording continues.
@@ -274,6 +276,11 @@ meeting-default-title = Meeting
 meeting-speaker-me = Me
 meeting-speaker-file = Recording
 meeting-speaker-them = Them
+meeting-speaker-person = Person { $number }
+meeting-speakers-title = Speakers
+meeting-speaker-rename = Rename
+meeting-speaker-name-hint = Name
+meeting-speaker-save = Save
 
 ## Prompt names
 prompt-name-summary-default = Default summary

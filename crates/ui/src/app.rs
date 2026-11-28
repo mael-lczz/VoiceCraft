@@ -158,6 +158,14 @@ impl CraftApp {
         self.i18n.t_args(key, args)
     }
 
+    /// Default label of the other participant number `number` (1-based): "Person 2".
+    pub fn person_label(&self, number: u32) -> String {
+        self.t_args(
+            "meeting-speaker-person",
+            &[("number", Arg::Num(f64::from(number)))],
+        )
+    }
+
     /// Sends a command to the services. A closed channel only happens during shutdown.
     pub fn send(&self, command: Command) {
         let _ = self.shared.commands.send(command);
