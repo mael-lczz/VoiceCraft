@@ -2,7 +2,9 @@ use std::sync::atomic::AtomicBool;
 
 use cv_domain::settings::{AiSettings, ProviderKind};
 
+use crate::anthropic::Anthropic;
 use crate::error::LlmError;
+use crate::models::{MISTRAL_BASE, OPENAI_BASE};
 use crate::ollama::Ollama;
 use crate::openai::OpenAiCompatible;
 
@@ -43,6 +45,17 @@ pub fn provider_from_settings(ai: &AiSettings, api_key: Option<String>) -> Box<d
         ProviderKind::OpenAiCompatible => Box::new(OpenAiCompatible::new(
             &ai.openai.base_url,
             &ai.openai.model,
+            api_key,
+        )),
+        ProviderKind::Anthropic => Box::new(Anthropic::new(&ai.anthropic.model, api_key)),
+        // Newer OpenAI models only accept their default temperature.
+        ProviderKind::OpenAi => Box::new(
+            OpenAiCompatible::new(OPENAI_BASE, &ai.openai_cloud.model, api_key)
+                .without_temperature(),
+        ),
+        ProviderKind::Mistral => Box::new(OpenAiCompatible::new(
+            MISTRAL_BASE,
+            &ai.mistral.model,
             api_key,
         )),
     }

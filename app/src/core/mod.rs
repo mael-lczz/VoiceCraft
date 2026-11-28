@@ -130,6 +130,15 @@ impl Core {
         let dictation = dictation::spawn(services.clone(), hotkey.clone())?;
         let model = ModelController::new(cv_models::ModelStore::new(services.paths.models()));
         model.startup(&services);
+        // Which providers already have a key (read once, off the main thread).
+        let keys_sv = services.clone();
+        let _ = thread::Builder::new().name("vc-keys".into()).spawn(move || {
+            let mut keys = cv_domain::app::ApiKeysPresent::default();
+            for kind in cv_domain::settings::ProviderKind::WITH_KEYS {
+                keys.set(kind, ai::api_key(kind).is_some());
+            }
+            keys_sv.set_state(|s| s.api_keys = keys);
+        });
         let core = Core {
             services,
             model,
@@ -272,10 +281,18 @@ impl Core {
                 crate::updates::apply_preferences(&sv.settings());
                 menu::refresh(sv);
             }
-            Command::SetApiKey(key) => {
-                let account = sv.settings().ai.openai.keychain_account;
-                let _ = cv_platform_macos::keychain::set(&account, key.as_deref());
+            Command::SetApiKey { provider, key } => {
+                let key = key.map(|k| k.trim().to_owned()).filter(|k| !k.is_empty());
+                if let Some(account) = provider.keychain_account() {
+                    let saved = cv_platform_macos::keychain::set(account, key.as_deref()).is_ok();
+                    let present = saved && key.is_some();
+                    sv.set_state(|s| s.api_keys.set(provider, present));
+                    if present {
+                        self.ai.list_models(sv, provider);
+                    }
+                }
             }
+            Command::ListAiModels(provider) => self.ai.list_models(sv, provider),
             Command::Quit => {
                 std::process::exit(0);
             }

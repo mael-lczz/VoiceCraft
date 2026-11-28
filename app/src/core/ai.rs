@@ -15,14 +15,29 @@ use cv_storage::{PromptKind, SegmentSource};
 
 use super::Services;
 
-fn failure(e: &LlmError) -> FailureKind {
+pub(crate) fn failure(e: &LlmError) -> FailureKind {
     match e {
         LlmError::Offline => FailureKind::AiOffline,
-        LlmError::Auth => FailureKind::AiAuth,
-        LlmError::NotFound => FailureKind::AiModelNotFound,
-        LlmError::RateLimited => FailureKind::AiRateLimited,
+        LlmError::Auth(_) => FailureKind::AiAuth,
+        LlmError::Billing(_) => FailureKind::AiBilling,
+        LlmError::NotFound(_) => FailureKind::AiModelNotFound,
+        LlmError::RateLimited(_) => FailureKind::AiRateLimited,
+        LlmError::Refused => FailureKind::AiRefused,
         _ => FailureKind::AiOther,
     }
+}
+
+/// Records the provider's explanation of an error for the UI, and returns its category.
+pub(crate) fn report(sv: &Services, e: &LlmError) -> FailureKind {
+    let detail = e.detail();
+    sv.state.update(|s| s.ai_error_detail = detail);
+    failure(e)
+}
+
+/// API key of a provider, from the Keychain.
+pub(crate) fn api_key(kind: cv_domain::settings::ProviderKind) -> Option<String> {
+    kind.keychain_account()
+        .and_then(|account| cv_platform_macos::keychain::get(account).ok().flatten())
 }
 
 fn prompt_lang(sv: &Services) -> PromptLang {
@@ -35,9 +50,7 @@ fn prompt_lang(sv: &Services) -> PromptLang {
 
 fn provider(sv: &Services) -> Box<dyn Provider> {
     let ai = sv.settings().ai;
-    let key = cv_platform_macos::keychain::get(&ai.openai.keychain_account)
-        .ok()
-        .flatten();
+    let key = api_key(ai.provider);
     provider_from_settings(&ai, key)
 }
 
@@ -159,7 +172,10 @@ impl AiService {
                     sv.data_changed();
                 }
                 Err(LlmError::Cancelled) => sv.set_state(|s| s.ai = None),
-                Err(e) => sv.set_state(|s| s.ai = Some(AiTask::Failed { kind: failure(&e) })),
+                Err(e) => {
+                    let kind = report(sv, &e);
+                    sv.set_state(|s| s.ai = Some(AiTask::Failed { kind }));
+                }
             }
         });
     }
@@ -244,16 +260,37 @@ impl AiService {
                     sv.data_changed();
                 }
                 Err(LlmError::Cancelled) => sv.set_state(|s| s.ai = None),
-                Err(e) => sv.set_state(|s| s.ai = Some(AiTask::Failed { kind: failure(&e) })),
+                Err(e) => {
+                    let kind = report(sv, &e);
+                    sv.set_state(|s| s.ai = Some(AiTask::Failed { kind }));
+                }
             }
+        });
+    }
+
+    /// Loads the model list of a provider in the background.
+    pub fn list_models(&self, sv: &Services, kind: cv_domain::settings::ProviderKind) {
+        use cv_domain::app::AiModels;
+        let sv = sv.clone();
+        sv.set_state(|s| s.ai_models = AiModels::Loading(kind));
+        let _ = thread::Builder::new().name("vc-ai-models".into()).spawn(move || {
+            let result = cv_llm::list_models(kind, &sv.settings().ai, api_key(kind));
+            let state = match result {
+                Ok(list) => AiModels::Loaded(kind, list),
+                Err(e) => AiModels::Failed(kind, report(&sv, &e)),
+            };
+            sv.set_state(|s| s.ai_models = state);
         });
     }
 
     /// Sends a tiny request to check the provider settings.
     pub fn test(&self, sv: &Services) {
         self.spawn(sv, move |sv, cancel| {
-            sv.set_state(|s| s.ai_test = Some(None));
-            let result = test_provider(provider(sv).as_ref(), cancel).map_err(|e| failure(&e));
+            sv.set_state(|s| {
+                s.ai_test = Some(None);
+                s.ai_error_detail = None;
+            });
+            let result = test_provider(provider(sv).as_ref(), cancel).map_err(|e| report(sv, &e));
             sv.set_state(|s| s.ai_test = Some(Some(result)));
         });
     }

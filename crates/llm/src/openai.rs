@@ -15,6 +15,8 @@ pub struct OpenAiCompatible {
     base_url: String,
     model: String,
     api_key: Option<String>,
+    /// Some services reject a custom temperature on their newer models.
+    send_temperature: bool,
 }
 
 /// One parsed line of an SSE stream.
@@ -83,19 +85,41 @@ impl OpenAiCompatible {
             base_url: normalize_base(base_url),
             model: model.to_owned(),
             api_key: api_key.filter(|k| !k.trim().is_empty()),
+            send_temperature: true,
         }
     }
 
+    /// Leaves the temperature to the service's default.
+    pub fn without_temperature(mut self) -> Self {
+        self.send_temperature = false;
+        self
+    }
+
+    /// Lists the model ids the service offers (`GET {base}/models`).
+    pub fn list_models(&self) -> Result<String, LlmError> {
+        let mut request = agent().get(format!("{}/models", self.base_url));
+        if let Some(key) = &self.api_key {
+            request = request.header("Authorization", format!("Bearer {key}"));
+        }
+        let resp = request.call().map_err(map_transport)?;
+        check(resp)?
+            .read_to_string()
+            .map_err(|e| LlmError::BadResponse(e.to_string()))
+    }
+
     fn payload(&self, req: &ChatRequest) -> serde_json::Value {
-        json!({
+        let mut body = json!({
             "model": self.model,
             "stream": true,
-            "temperature": req.temperature,
             "messages": [
                 { "role": "system", "content": req.system },
                 { "role": "user", "content": req.user },
             ],
-        })
+        });
+        if self.send_temperature {
+            body["temperature"] = json!(req.temperature);
+        }
+        body
     }
 }
 

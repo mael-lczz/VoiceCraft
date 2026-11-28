@@ -5,19 +5,23 @@
 //! the same prompts and composition functions.
 #![forbid(unsafe_code)]
 
+mod anthropic;
 mod compose;
 mod error;
 mod http;
+mod models;
 mod ollama;
 mod openai;
 mod prompts;
 mod provider;
 
+pub use anthropic::{ANTHROPIC_BASE, Anthropic, AnthropicEvent, parse_anthropic_line};
 pub use compose::{
     DEFAULT_BUDGET_CHARS, MergeSource, SummaryJob, ask_request, language_rule, merge_request,
     summarize_long, summary_request,
 };
-pub use error::LlmError;
+pub use error::{LlmError, provider_message};
+pub use models::{MISTRAL_BASE, OPENAI_BASE, list_models, mistral_chat_models, openai_chat_models};
 pub use ollama::{Ollama, OllamaEvent, parse_ollama_line};
 pub use openai::{OpenAiCompatible, SseEvent, parse_sse_line};
 pub use prompts::{DefaultPrompts, PromptLang, PromptTemplate, Seed, SeedKind, seeds};

@@ -146,7 +146,37 @@ impl Default for MeetingSettings {
 pub enum ProviderKind {
     #[default]
     Ollama,
+    /// Any other service speaking the OpenAI chat-completions protocol (URL + model + key).
     OpenAiCompatible,
+    /// Claude (Anthropic API).
+    Anthropic,
+    /// ChatGPT models (OpenAI API).
+    OpenAi,
+    /// Mistral AI.
+    Mistral,
+}
+
+impl ProviderKind {
+    /// Keychain account holding this provider's API key (`None` for local Ollama).
+    pub fn keychain_account(self) -> Option<&'static str> {
+        match self {
+            Self::Ollama => None,
+            Self::OpenAiCompatible => Some("openai-compatible"),
+            Self::Anthropic => Some("anthropic"),
+            Self::OpenAi => Some("openai"),
+            Self::Mistral => Some("mistral"),
+        }
+    }
+
+    /// Providers that need an API key.
+    pub const WITH_KEYS: [Self; 4] = [Self::Anthropic, Self::OpenAi, Self::Mistral, Self::OpenAiCompatible];
+}
+
+/// A hosted provider where the user only picks a model and pastes an API key.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CloudSettings {
+    pub model: String,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -184,12 +214,35 @@ impl Default for OpenAiSettings {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AiSettings {
     pub provider: ProviderKind,
     pub ollama: OllamaSettings,
+    /// "Other OpenAI-compatible service".
     pub openai: OpenAiSettings,
+    pub anthropic: CloudSettings,
+    pub openai_cloud: CloudSettings,
+    pub mistral: CloudSettings,
+}
+
+/// Default Claude model offered for summaries.
+pub const DEFAULT_ANTHROPIC_MODEL: &str = "claude-opus-5-5";
+/// Default Mistral model offered for summaries.
+pub const DEFAULT_MISTRAL_MODEL: &str = "mistral-medium-latest";
+
+impl Default for AiSettings {
+    fn default() -> Self {
+        Self {
+            provider: ProviderKind::default(),
+            ollama: OllamaSettings::default(),
+            openai: OpenAiSettings::default(),
+            anthropic: CloudSettings { model: DEFAULT_ANTHROPIC_MODEL.to_owned() },
+            // OpenAI model names change often: the user picks one from the live list.
+            openai_cloud: CloudSettings::default(),
+            mistral: CloudSettings { model: DEFAULT_MISTRAL_MODEL.to_owned() },
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]

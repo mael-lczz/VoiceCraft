@@ -83,6 +83,10 @@ pub enum FailureKind {
     AiModelNotFound,
     AiRateLimited,
     AiOther,
+    /// The provider account has no credit or billing is not set up.
+    AiBilling,
+    /// The model declined the request.
+    AiRefused,
 }
 
 /// A meeting currently being recorded.
@@ -146,8 +150,57 @@ pub struct LiveState {
     pub focus_request: Option<(FocusTarget, u64)>,
     /// Recording a new dictation shortcut (Settings › Dictation).
     pub shortcut_capture: ShortcutCapture,
+    /// Models offered by an AI provider (Settings › Meetings), loaded on request.
+    pub ai_models: AiModels,
+    /// Which providers have an API key stored in the Keychain.
+    pub api_keys: ApiKeysPresent,
+    /// Short technical detail of the last AI error (the provider's own message), if any.
+    pub ai_error_detail: Option<String>,
     /// Result of "Test the provider": `Some(None)` while running.
     pub ai_test: Option<Option<Result<(), FailureKind>>>,
+}
+
+/// Model list of one provider.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum AiModels {
+    #[default]
+    Idle,
+    Loading(crate::settings::ProviderKind),
+    Loaded(crate::settings::ProviderKind, Vec<String>),
+    Failed(crate::settings::ProviderKind, FailureKind),
+}
+
+/// Whether an API key is stored for each provider that needs one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ApiKeysPresent {
+    pub anthropic: bool,
+    pub openai: bool,
+    pub mistral: bool,
+    pub openai_compatible: bool,
+}
+
+impl ApiKeysPresent {
+    pub fn get(&self, p: crate::settings::ProviderKind) -> bool {
+        use crate::settings::ProviderKind as P;
+        match p {
+            P::Anthropic => self.anthropic,
+            P::OpenAi => self.openai,
+            P::Mistral => self.mistral,
+            P::OpenAiCompatible => self.openai_compatible,
+            P::Ollama => true,
+        }
+    }
+
+    pub fn set(&mut self, p: crate::settings::ProviderKind, present: bool) {
+        use crate::settings::ProviderKind as P;
+        match p {
+            P::Anthropic => self.anthropic = present,
+            P::OpenAi => self.openai = present,
+            P::Mistral => self.mistral = present,
+            P::OpenAiCompatible => self.openai_compatible = present,
+            P::Ollama => {}
+        }
+    }
 }
 
 /// Progress of "record a new shortcut".
@@ -235,8 +288,10 @@ pub enum Command {
     TestAiProvider,
     /// Settings were edited and saved; services re-read what they need.
     SettingsChanged(Box<Settings>),
-    /// API key for the OpenAI-compatible provider (stored in the Keychain, never in settings).
-    SetApiKey(Option<String>),
+    /// API key of a provider (stored in the Keychain, never in settings); `None` removes it.
+    SetApiKey { provider: crate::settings::ProviderKind, key: Option<String> },
+    /// Load the list of models a provider offers (needs its key, or Ollama running).
+    ListAiModels(crate::settings::ProviderKind),
     CheckForUpdates,
     /// Quit and reopen the app (macOS re-reads permissions at launch).
     Relaunch,

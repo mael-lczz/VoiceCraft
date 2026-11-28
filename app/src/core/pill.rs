@@ -30,7 +30,9 @@ fn failure_key(kind: FailureKind) -> &'static str {
         | FailureKind::AiAuth
         | FailureKind::AiModelNotFound
         | FailureKind::AiRateLimited
-        | FailureKind::AiOther => "pill-error-generic",
+        | FailureKind::AiOther
+        | FailureKind::AiBilling
+        | FailureKind::AiRefused => "pill-error-generic",
     }
 }
 
