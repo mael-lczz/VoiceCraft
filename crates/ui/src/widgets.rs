@@ -185,6 +185,7 @@ pub struct PillButton {
     tokens: Tokens,
     small: bool,
     large: bool,
+    icon: Option<crate::icons::Icon>,
 }
 
 impl PillButton {
@@ -195,7 +196,14 @@ impl PillButton {
             tokens: *t,
             small: matches!(kind, ButtonKind::Tab { .. }),
             large: false,
+            icon: None,
         }
+    }
+
+    /// Draws a small icon before the label.
+    pub fn icon(mut self, icon: crate::icons::Icon) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     /// 36 px instead of 40 px high.
@@ -265,7 +273,13 @@ impl Widget for PillButton {
         let galley = ui
             .painter()
             .layout_no_wrap(self.label.clone(), font, text_color);
-        let mut width = galley.size().x + 2.0 * (space::XL - 2.0);
+        let icon_size = if self.small { 16.0 } else { 18.0 };
+        let icon_room = if self.icon.is_some() {
+            icon_size + space::S
+        } else {
+            0.0
+        };
+        let mut width = galley.size().x + icon_room + 2.0 * (space::XL - 2.0);
         if ui.layout().horizontal_justify() {
             width = width.max(ui.available_width());
         }
@@ -300,7 +314,17 @@ impl Widget for PillButton {
                     StrokeKind::Outside,
                 );
             }
-            painter.galley(rect.center() - galley.size() / 2.0, galley, text_color);
+            let content = galley.size().x + icon_room;
+            let left = rect.center().x - content / 2.0;
+            if let Some(icon) = self.icon {
+                let icon_rect = egui::Rect::from_center_size(
+                    egui::pos2(left + icon_size / 2.0, rect.center().y),
+                    vec2(icon_size, icon_size),
+                );
+                crate::icons::paint(painter, icon_rect, icon, text_color);
+            }
+            let pos = egui::pos2(left + icon_room, rect.center().y - galley.size().y / 2.0);
+            painter.galley(pos, galley, text_color);
         }
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     }
@@ -521,7 +545,13 @@ pub fn pulse_dot(ui: &mut Ui, t: &Tokens) -> Response {
 // ---------------------------------------------------------------------------------------------
 
 /// Sidebar entry: a full-width pill, ink when selected.
-pub fn nav_item(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> Response {
+pub fn nav_item(
+    ui: &mut Ui,
+    t: &Tokens,
+    label: &str,
+    icon: Option<crate::icons::Icon>,
+    selected: bool,
+) -> Response {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), CONTROL_HEIGHT), Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::Tab, true, selected, label));
@@ -552,11 +582,25 @@ pub fn nav_item(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> Respons
         };
         // Long labels are cut with an ellipsis; the full text stays in the hover text and
         // the accessibility label.
+        let icon_size = 18.0;
+        let icon_room = if icon.is_some() {
+            icon_size + space::M
+        } else {
+            0.0
+        };
+        if let Some(icon) = icon {
+            let icon_rect = egui::Rect::from_center_size(
+                rect.left_center() + vec2(space::L + icon_size / 2.0, 0.0),
+                vec2(icon_size, icon_size),
+            );
+            crate::icons::paint(painter, icon_rect, icon, color);
+        }
         let mut job =
             LayoutJob::simple_singleline(label.to_owned(), FontId::new(size::BODY, family), color);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 2.0 * space::L);
+        job.wrap =
+            egui::text::TextWrapping::truncate_at_width(rect.width() - 2.0 * space::L - icon_room);
         let galley = painter.layout_job(job);
-        let pos = rect.left_center() + vec2(space::L, -galley.size().y / 2.0);
+        let pos = rect.left_center() + vec2(space::L + icon_room, -galley.size().y / 2.0);
         let truncated = galley.elided;
         painter.galley(pos, galley, color);
         if truncated {

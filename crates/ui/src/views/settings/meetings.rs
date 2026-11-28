@@ -245,7 +245,9 @@ fn model_row(
             refresh = ui
                 .add_enabled(
                     can_list && !loading,
-                    widgets::ghost_button(t, &app.t("settings-models-refresh")).small(),
+                    widgets::ghost_button(t, &app.t("settings-models-refresh"))
+                        .icon(crate::icons::Icon::Refresh)
+                        .small(),
                 )
                 .clicked();
             if loading {

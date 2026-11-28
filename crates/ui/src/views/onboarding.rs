@@ -336,7 +336,10 @@ fn model_step(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
             ModelState::Failed(failure) => {
                 ui.label(widgets::error_text(t, model_failure_text(app, failure)));
                 if ui
-                    .add(widgets::primary_button(t, &app.t("common-retry")))
+                    .add(
+                        widgets::primary_button(t, &app.t("common-retry"))
+                            .icon(crate::icons::Icon::Refresh),
+                    )
                     .clicked()
                 {
                     app.send(Command::StartModelDownload);
@@ -345,7 +348,10 @@ fn model_step(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
             ModelState::Missing => {
                 ui.label(model_status_text(app, &model));
                 if ui
-                    .add(widgets::primary_button(t, &app.t("model-download")))
+                    .add(
+                        widgets::primary_button(t, &app.t("model-download"))
+                            .icon(crate::icons::Icon::Download),
+                    )
                     .clicked()
                 {
                     app.send(Command::StartModelDownload);

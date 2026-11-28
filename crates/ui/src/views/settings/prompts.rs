@@ -254,7 +254,11 @@ fn suggestions_editor(ui: &mut Ui, app: &mut CraftApp, st: &mut PromptsState, t:
     ui.horizontal_wrapped(|ui| {
         if draft.len() < cv_domain::settings::MAX_CHAT_SUGGESTIONS
             && ui
-                .add(widgets::secondary_button(t, &app.t("settings-chat-suggestion-add")).small())
+                .add(
+                    widgets::secondary_button(t, &app.t("settings-chat-suggestion-add"))
+                        .icon(crate::icons::Icon::Plus)
+                        .small(),
+                )
                 .clicked()
         {
             draft.push(String::new());
@@ -289,13 +293,13 @@ fn list(ui: &mut Ui, app: &CraftApp, st: &PromptsState, t: &Tokens, action: &mut
         if is_in_use(&app.settings, st.kind, &st.prompts, prompt) && st.kind != PromptKind::Ask {
             label = app.t_args("prompts-in-use-label", &[("name", label.into())]);
         }
-        if widgets::nav_item(ui, t, &label, st.selected == Some(prompt.id)).clicked() {
+        if widgets::nav_item(ui, t, &label, None, st.selected == Some(prompt.id)).clicked() {
             *action = Some(Action::Select(prompt.id));
         }
     }
     ui.add_space(space::S);
     if ui
-        .add(widgets::secondary_button(t, &app.t("prompts-new")))
+        .add(widgets::secondary_button(t, &app.t("prompts-new")).icon(crate::icons::Icon::Plus))
         .clicked()
     {
         *action = Some(Action::New);
@@ -372,7 +376,10 @@ fn editor(
         }
         if is_custom(&prompt)
             && ui
-                .add(widgets::danger_button(t, &app.t("common-delete")))
+                .add(
+                    widgets::danger_button(t, &app.t("common-delete"))
+                        .icon(crate::icons::Icon::Trash),
+                )
                 .clicked()
         {
             *action = Some(Action::AskDelete(prompt.id));

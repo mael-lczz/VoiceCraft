@@ -46,6 +46,18 @@ impl Section {
     ];
 
     const SHORTCUT_KEYS: [Key; 5] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5];
+
+    /// Icon shown before the name in the sidebar.
+    pub fn icon(self) -> crate::icons::Icon {
+        use crate::icons::Icon;
+        match self {
+            Section::Home => Icon::Home,
+            Section::Meetings => Icon::Meetings,
+            Section::History => Icon::History,
+            Section::Vocabulary => Icon::Vocabulary,
+            Section::Settings => Icon::Settings,
+        }
+    }
 }
 
 /// `UiLanguage::System` resolves to the system language.
@@ -273,7 +285,15 @@ impl CraftApp {
                 ui.spacing_mut().item_spacing.y = space::XS;
                 for section in Section::ALL {
                     let label = self.section_label(section);
-                    if widgets::nav_item(ui, &t, &label, self.section == section).clicked() {
+                    if widgets::nav_item(
+                        ui,
+                        &t,
+                        &label,
+                        Some(section.icon()),
+                        self.section == section,
+                    )
+                    .clicked()
+                    {
                         self.section = section;
                     }
                 }

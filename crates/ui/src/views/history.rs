@@ -197,7 +197,9 @@ impl HistoryView {
                 if ui
                     .add_enabled(
                         can_delete,
-                        widgets::danger_button(t, &app.t("history-delete-all")).small(),
+                        widgets::danger_button(t, &app.t("history-delete-all"))
+                            .icon(crate::icons::Icon::Trash)
+                            .small(),
                     )
                     .clicked()
                 {
@@ -267,7 +269,7 @@ impl HistoryView {
                     "history-delete-selected",
                     &[("count", num(selected as u64))],
                 );
-                if ui.add(widgets::danger_button(t, &label).small()).clicked() {
+                if ui.add(widgets::danger_button(t, &label).small().icon(crate::icons::Icon::Trash)).clicked() {
                     self.confirm = Some(Confirm::Selected);
                 }
             },
@@ -365,7 +367,11 @@ fn draw_row(
                         app.t("common-copy")
                     };
                     if ui
-                        .add(widgets::secondary_button(t, &copy_label).small())
+                        .add(
+                            widgets::secondary_button(t, &copy_label)
+                                .small()
+                                .icon(crate::icons::Icon::Copy),
+                        )
                         .clicked()
                     {
                         app.copy_text(ui.ctx(), entry.id.0, &entry.text);

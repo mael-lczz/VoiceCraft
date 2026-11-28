@@ -36,7 +36,9 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
 
     ui.add_space(space::L);
     if ui
-        .add(widgets::danger_button(t, &app.t("history-delete-all")))
+        .add(
+            widgets::danger_button(t, &app.t("history-delete-all")).icon(crate::icons::Icon::Trash),
+        )
         .clicked()
     {
         view.confirm_delete_history = true;

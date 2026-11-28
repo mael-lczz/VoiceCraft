@@ -171,7 +171,10 @@ fn draw(ui: &Ui, app: &CraftApp, dialog: &mut MergeDialog, t: &Tokens) -> Option
                         dialog.prompt = chosen;
                     }
                     if ui
-                        .add(widgets::secondary_button(t, &app.t("prompts-new")))
+                        .add(
+                            widgets::secondary_button(t, &app.t("prompts-new"))
+                                .icon(crate::icons::Icon::Plus),
+                        )
                         .clicked()
                     {
                         action = Some(Action::NewPrompt);
@@ -226,7 +229,8 @@ fn draw(ui: &Ui, app: &CraftApp, dialog: &mut MergeDialog, t: &Tokens) -> Option
                     if ui
                         .add_enabled(
                             valid,
-                            widgets::primary_button(t, &app.t("meetings-merge-confirm")),
+                            widgets::primary_button(t, &app.t("meetings-merge-confirm"))
+                                .icon(crate::icons::Icon::Merge),
                         )
                         .clicked()
                     {

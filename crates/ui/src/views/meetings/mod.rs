@@ -187,7 +187,10 @@ impl MeetingsView {
                     );
                     widgets::pulse_dot(ui, t);
                 } else if ui
-                    .add(widgets::primary_button(t, &app.t("meetings-start")))
+                    .add(
+                        widgets::primary_button(t, &app.t("meetings-start"))
+                            .icon(crate::icons::Icon::Record),
+                    )
                     .clicked()
                 {
                     app.send(Command::StartMeeting);

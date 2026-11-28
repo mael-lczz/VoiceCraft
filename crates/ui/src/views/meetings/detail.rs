@@ -180,7 +180,10 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, st: &mut DetailState, id: MeetingId
     ui.horizontal(|ui| {
         ui.set_min_height(CONTROL_HEIGHT);
         if ui
-            .add(widgets::secondary_button(&t, &app.t("meetings-back")))
+            .add(
+                widgets::secondary_button(&t, &app.t("meetings-back"))
+                    .icon(crate::icons::Icon::Back),
+            )
             .clicked()
         {
             back = true;
@@ -392,7 +395,10 @@ fn chat_section(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, st: &mut DetailStat
         let can_send = !busy && !st.question.trim().is_empty();
         if answering.is_some() {
             if ui
-                .add(widgets::secondary_button(t, &app.t("meetings-chat-stop")))
+                .add(
+                    widgets::secondary_button(t, &app.t("meetings-chat-stop"))
+                        .icon(crate::icons::Icon::Stop),
+                )
                 .clicked()
             {
                 app.send(Command::CancelAi);
@@ -400,7 +406,8 @@ fn chat_section(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, st: &mut DetailStat
         } else if ui
             .add_enabled(
                 can_send,
-                widgets::primary_button(t, &app.t("meetings-chat-send")),
+                widgets::primary_button(t, &app.t("meetings-chat-send"))
+                    .icon(crate::icons::Icon::Send),
             )
             .clicked()
             || (enter && can_send)
@@ -412,7 +419,8 @@ fn chat_section(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, st: &mut DetailStat
             && ui
                 .add_enabled(
                     !busy,
-                    widgets::ghost_button(t, &app.t("meetings-chat-clear")),
+                    widgets::ghost_button(t, &app.t("meetings-chat-clear"))
+                        .icon(crate::icons::Icon::Trash),
                 )
                 .clicked()
         {
@@ -472,7 +480,13 @@ fn answer_bubble(ui: &mut Ui, t: &Tokens, text: &str, copy_label: Option<&str>) 
             markdown::show(ui, t, text);
             if let Some(label) = copy_label {
                 ui.add_space(space::XS);
-                copy = ui.add(widgets::ghost_button(t, label).small()).clicked();
+                copy = ui
+                    .add(
+                        widgets::ghost_button(t, label)
+                            .small()
+                            .icon(crate::icons::Icon::Copy),
+                    )
+                    .clicked();
             }
         });
     });
@@ -517,11 +531,22 @@ fn live_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &cv_domain::app:
             } else {
                 app.t("meetings-live-mute")
             };
-            if ui.add(widgets::secondary_button(t, &toggle)).clicked() {
+            let mic_icon = if live.mic_muted {
+                crate::icons::Icon::Mic
+            } else {
+                crate::icons::Icon::MicOff
+            };
+            if ui
+                .add(widgets::secondary_button(t, &toggle).icon(mic_icon))
+                .clicked()
+            {
                 app.send(Command::SetMeetingMicMuted(!live.mic_muted));
             }
             if ui
-                .add(widgets::danger_button(t, &app.t("meetings-live-stop")))
+                .add(
+                    widgets::danger_button(t, &app.t("meetings-live-stop"))
+                        .icon(crate::icons::Icon::Stop),
+                )
                 .clicked()
             {
                 app.send(Command::StopMeeting);
@@ -571,7 +596,10 @@ fn summary_section(
             app.t("meetings-summary-generate")
         };
         if ui
-            .add_enabled(ready && !busy, widgets::primary_button(t, &label))
+            .add_enabled(
+                ready && !busy,
+                widgets::primary_button(t, &label).icon(crate::icons::Icon::Sparkles),
+            )
             .clicked()
         {
             st.summary_requested = true;
@@ -597,7 +625,10 @@ fn summary_section(
             } else {
                 app.t("meetings-summary-copy")
             };
-            if ui.add(widgets::secondary_button(t, &label)).clicked() {
+            if ui
+                .add(widgets::secondary_button(t, &label).icon(crate::icons::Icon::Copy))
+                .clicked()
+            {
                 app.copy_text(ui.ctx(), COPY_SUMMARY, summary);
             }
         }
@@ -655,7 +686,10 @@ fn transcript_section(
         } else {
             app.t("meetings-copy-markdown")
         };
-        if ui.add(widgets::secondary_button(t, &md_label)).clicked() {
+        if ui
+            .add(widgets::secondary_button(t, &md_label).icon(crate::icons::Icon::Copy))
+            .clicked()
+        {
             let date = format_local(meeting.started_at_ms, &app.t("datetime-format"));
             let mut shown = meeting.clone();
             shown.title = display_title(app, meeting);
@@ -671,7 +705,7 @@ fn transcript_section(
         if ui
             .add_enabled(
                 !st.segments.is_empty(),
-                widgets::secondary_button(t, &tr_label),
+                widgets::secondary_button(t, &tr_label).icon(crate::icons::Icon::Copy),
             )
             .clicked()
         {

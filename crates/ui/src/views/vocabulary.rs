@@ -134,7 +134,9 @@ impl VocabView {
         let mut action = None;
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let add = ui.add(widgets::primary_button(t, &app.t("vocab-add")));
+                let add = ui.add(
+                    widgets::primary_button(t, &app.t("vocab-add")).icon(crate::icons::Icon::Plus),
+                );
                 let field_width =
                     ((ui.available_width() - ARROW_WIDTH - 3.0 * space::S) / 2.0).max(0.0);
                 let replacement = ui.add(
@@ -248,7 +250,11 @@ fn row(
                             action = edit_controls(ui, app, t, editing);
                         } else {
                             if ui
-                                .add(widgets::danger_button(t, &app.t("common-delete")).small())
+                                .add(
+                                    widgets::danger_button(t, &app.t("common-delete"))
+                                        .icon(crate::icons::Icon::Trash)
+                                        .small(),
+                                )
                                 .clicked()
                             {
                                 action = Some(Action::Delete(entry.id, entry.phrase.clone()));

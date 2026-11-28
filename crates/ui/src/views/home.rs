@@ -335,7 +335,11 @@ fn recent_row(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, entry: &HistoryEntry)
                         app.t("common-copy")
                     };
                     if ui
-                        .add(widgets::secondary_button(t, &label).small())
+                        .add(
+                            widgets::secondary_button(t, &label)
+                                .small()
+                                .icon(crate::icons::Icon::Copy),
+                        )
                         .clicked()
                     {
                         app.copy_text(ui.ctx(), entry.id.0, &entry.text);

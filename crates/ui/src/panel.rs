@@ -260,7 +260,13 @@ fn controls(
         if columns[0]
             .add_sized(
                 [width, height],
-                widgets::secondary_button(t, &toggle).small(),
+                widgets::secondary_button(t, &toggle)
+                    .small()
+                    .icon(if live.mic_muted {
+                        crate::icons::Icon::Mic
+                    } else {
+                        crate::icons::Icon::MicOff
+                    }),
             )
             .clicked()
         {
@@ -270,7 +276,9 @@ fn controls(
         if columns[1]
             .add_sized(
                 [width, height],
-                widgets::danger_button(t, &app.t("panel-stop")).small(),
+                widgets::danger_button(t, &app.t("panel-stop"))
+                    .icon(crate::icons::Icon::Stop)
+                    .small(),
             )
             .clicked()
         {
@@ -281,7 +289,9 @@ fn controls(
     if ui
         .add_sized(
             full,
-            widgets::primary_button(t, &app.t("panel-open")).small(),
+            widgets::primary_button(t, &app.t("panel-open"))
+                .icon(crate::icons::Icon::Window)
+                .small(),
         )
         .clicked()
     {
@@ -290,7 +300,9 @@ fn controls(
     if ui
         .add_sized(
             full,
-            widgets::secondary_button(t, &app.t("panel-all-meetings")).small(),
+            widgets::secondary_button(t, &app.t("panel-all-meetings"))
+                .icon(crate::icons::Icon::Meetings)
+                .small(),
         )
         .clicked()
     {
