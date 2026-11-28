@@ -40,7 +40,7 @@ impl Default for UreqSource {
 impl UreqSource {
     pub fn new() -> Self {
         let agent: ureq::Agent = ureq::Agent::config_builder()
-            .user_agent(concat!("CraftVoice/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("VoiceCraft/", env!("CARGO_PKG_VERSION")))
             .timeout_connect(Some(Duration::from_secs(15)))
             .http_status_as_error(false)
             .max_redirects(10)

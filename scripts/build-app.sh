@@ -1,35 +1,35 @@
 #!/bin/bash
-# Builds dist/CraftVoice.app (release), signs it locally.
-# Env: CRAFTVOICE_FEED_URL (update feed), CRAFTVOICE_SIGN_IDENTITY (default "-" = ad hoc),
-#      CRAFTVOICE_ED_PUBLIC_KEY (Sparkle public key; read from keys/ed_public.txt if present),
-#      CRAFTVOICE_BUILD (CFBundleVersion, default = version).
+# Builds dist/VoiceCraft.app (release), signs it locally.
+# Env: VOICECRAFT_FEED_URL (update feed), VOICECRAFT_SIGN_IDENTITY (default "-" = ad hoc),
+#      VOICECRAFT_ED_PUBLIC_KEY (Sparkle public key; read from keys/ed_public.txt if present),
+#      VOICECRAFT_BUILD (CFBundleVersion, default = version).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source "$HOME/.cargo/env" 2>/dev/null || true
 
 VERSION=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')
-BUILD="${CRAFTVOICE_BUILD:-$VERSION}"
-FEED_URL="${CRAFTVOICE_FEED_URL:-http://127.0.0.1:8765/appcast.xml}"
+BUILD="${VOICECRAFT_BUILD:-$VERSION}"
+FEED_URL="${VOICECRAFT_FEED_URL:-http://127.0.0.1:8765/appcast.xml}"
 # Signing identity: explicit choice, else the local certificate created by
 # scripts/create-local-signing-identity.sh (stable signature: macOS keeps permissions across
 # builds and updates), else ad hoc.
-LOCAL_ID="CraftVoice Local Signing"
-if [ -n "${CRAFTVOICE_SIGN_IDENTITY:-}" ]; then
-  IDENTITY="$CRAFTVOICE_SIGN_IDENTITY"
+LOCAL_ID="VoiceCraft Local Signing"
+if [ -n "${VOICECRAFT_SIGN_IDENTITY:-}" ]; then
+  IDENTITY="$VOICECRAFT_SIGN_IDENTITY"
 elif security find-identity -v -p codesigning 2>/dev/null | grep -q "$LOCAL_ID"; then
   IDENTITY="$LOCAL_ID"
 else
   IDENTITY="-"
 fi
-ED_KEY="${CRAFTVOICE_ED_PUBLIC_KEY:-$(cat packaging/sparkle_public_key.txt)}"
-APP=dist/CraftVoice.app
+ED_KEY="${VOICECRAFT_ED_PUBLIC_KEY:-$(cat packaging/sparkle_public_key.txt)}"
+APP=dist/VoiceCraft.app
 
-echo "Building CraftVoice $VERSION ($BUILD)…"
-CRAFTVOICE_FEED_URL="$FEED_URL" cargo build --release -p craftvoice
+echo "Building VoiceCraft $VERSION ($BUILD)…"
+VOICECRAFT_FEED_URL="$FEED_URL" cargo build --release -p voicecraft
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
-cp target/release/craftvoice "$APP/Contents/MacOS/craftvoice"
+cp target/release/voicecraft "$APP/Contents/MacOS/voicecraft"
 sed -e "s|@VERSION@|$VERSION|g" -e "s|@BUILD@|$BUILD|g" -e "s|@FEED_URL@|$FEED_URL|g" \
     -e "s|@ED_PUBLIC_KEY@|$ED_KEY|g" packaging/Info.plist.in > "$APP/Contents/Info.plist"
 cp -R packaging/en.lproj packaging/fr.lproj "$APP/Contents/Resources/"
@@ -54,6 +54,6 @@ if [ -d "$APP/Contents/Frameworks/Sparkle.framework" ]; then
   done
   "${SIGN[@]}" "$APP/Contents/Frameworks/Sparkle.framework"
 fi
-"${SIGN[@]}" ${RUNTIME[@]+"${RUNTIME[@]}"} --entitlements packaging/CraftVoice.entitlements "$APP"
+"${SIGN[@]}" ${RUNTIME[@]+"${RUNTIME[@]}"} --entitlements packaging/VoiceCraft.entitlements "$APP"
 codesign --verify --deep --strict "$APP"
 echo "OK: $APP (signed with: $IDENTITY)"

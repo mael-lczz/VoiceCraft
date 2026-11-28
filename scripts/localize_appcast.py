@@ -11,7 +11,7 @@ def add_links(match):
     version = re.search(r"<sparkle:shortVersionString>([^<]+)<", item)
     if not version or "releaseNotesLink" in item:
         return item
-    name = f"CraftVoice-{version.group(1)}"
+    name = f"VoiceCraft-{version.group(1)}"
     links = "".join(
         f'\n            <sparkle:releaseNotesLink xml:lang="{lang}">{prefix}{name}.{lang}.html</sparkle:releaseNotesLink>'
         for lang in ("en", "fr")

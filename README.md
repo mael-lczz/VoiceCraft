@@ -1,4 +1,4 @@
-# CraftVoice
+# VoiceCraft
 
 Local dictation and meeting notes for macOS on Apple Silicon. Speech recognition runs on the Mac's Neural Engine with Parakeet Ultra. No telemetry.
 
@@ -10,7 +10,7 @@ Local dictation and meeting notes for macOS on Apple Silicon. Speech recognition
 
 ## Install
 
-Build the app (see [Build](#build)), then move `dist/CraftVoice.app` to `/Applications` and open it.
+Build the app (see [Build](#build)), then move `dist/VoiceCraft.app` to `/Applications` and open it.
 
 The app is signed locally (ad hoc). On another Mac, right-click the app and choose Open the first time.
 
@@ -19,7 +19,7 @@ The app is signed locally (ad hoc). On another Mac, right-click the app and choo
 Onboarding:
 
 1. Asks for the required permissions.
-2. Downloads Parakeet Ultra (with progress, resume, and SHA-256 check) into `~/Library/Application Support/CraftVoice/models/`.
+2. Downloads Parakeet Ultra (with progress, resume, and SHA-256 check) into `~/Library/Application Support/VoiceCraft/models/`.
 3. Lets you try a dictation.
 
 ## macOS permissions
@@ -27,7 +27,7 @@ Onboarding:
 | Permission | Used for | How to grant |
 | --- | --- | --- |
 | Microphone | Record your voice | Prompted by the app. |
-| Accessibility | Read the dictation shortcut and paste into the active app | System Settings › Privacy & Security › Accessibility, enable CraftVoice. |
+| Accessibility | Read the dictation shortcut and paste into the active app | System Settings › Privacy & Security › Accessibility, enable VoiceCraft. |
 | System audio recording | Meetings: the other participants | Prompted at the first meeting. Or System Settings › Privacy & Security › Screen & System Audio Recording › System Audio Recording Only. |
 
 With local ad hoc signing, macOS may ask again for Accessibility after you rebuild or update the app.
@@ -50,7 +50,7 @@ Build the app:
 scripts/build-app.sh
 ```
 
-On first run this downloads the pinned Sparkle framework via `scripts/fetch-sparkle.sh`, builds the release binary, and assembles and signs `dist/CraftVoice.app`.
+On first run this downloads the pinned Sparkle framework via `scripts/fetch-sparkle.sh`, builds the release binary, and assembles and signs `dist/VoiceCraft.app`.
 
 Development:
 
@@ -63,12 +63,12 @@ cargo fmt --all
 Command-line transcription (16 kHz mono WAV):
 
 ```sh
-dist/CraftVoice.app/Contents/MacOS/craftvoice --transcribe-file file.wav
+dist/VoiceCraft.app/Contents/MacOS/voicecraft --transcribe-file file.wav
 ```
 
 ## Data
 
-Everything is stored in `~/Library/Application Support/CraftVoice/`:
+Everything is stored in `~/Library/Application Support/VoiceCraft/`:
 
 - SQLite database with a versioned schema
 - `settings.json`

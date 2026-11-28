@@ -125,7 +125,7 @@ fn migrate(conn: &mut Connection, migrations: &[&str], backups: &Path) -> Result
         return Ok(());
     }
     if current > 0 {
-        let dest = backups.join(format!("craftvoice-v{current}-{}.sqlite", now_ms()));
+        let dest = backups.join(format!("voicecraft-v{current}-{}.sqlite", now_ms()));
         let dest = dest
             .to_str()
             .ok_or_else(|| StorageError::InvalidData("non UTF-8 backup path".into()))?;
@@ -211,7 +211,7 @@ mod tests {
 
         let files = backups(&paths);
         assert_eq!(files.len(), 1);
-        assert!(files[0].starts_with("craftvoice-v1-") && files[0].ends_with(".sqlite"));
+        assert!(files[0].starts_with("voicecraft-v1-") && files[0].ends_with(".sqlite"));
         let old = Connection::open(paths.backups().join(&files[0])).unwrap();
         assert_eq!(user_version(&old).unwrap(), 1);
         let n: i64 = old

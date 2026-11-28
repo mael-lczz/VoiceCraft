@@ -1,4 +1,4 @@
-app-name = CraftVoice
+app-name = VoiceCraft
 app-tagline = Local dictation and meeting notes.
 
 nav-home = Home
@@ -107,7 +107,7 @@ vocab-error-duplicate = This phrase already exists.
 vocab-confirm-delete-title = Delete “{ $phrase }”?
 vocab-confirm-delete-body = This entry will be removed from the vocabulary.
 
-onboarding-title = Set up CraftVoice
+onboarding-title = Set up VoiceCraft
 onboarding-step-of = Step { $current } of { $total }
 onboarding-step-permissions = Permissions
 onboarding-step-model = Speech model
@@ -118,7 +118,7 @@ onboarding-finish = Finish
 onboarding-mic-why = Needed to record your voice.
 onboarding-accessibility-why = Needed to paste the text into the app you are using.
 onboarding-permissions-warning = Some permissions are missing. You can continue, but dictation will not fully work until they are allowed.
-onboarding-model-intro = CraftVoice uses Parakeet Ultra, which runs locally on this Mac. Your voice never leaves it.
+onboarding-model-intro = VoiceCraft uses Parakeet Ultra, which runs locally on this Mac. Your voice never leaves it.
 onboarding-model-size = Download size: about 632 MB.
 onboarding-try-intro = Click in the box below, press the shortcut and speak. Your words appear in the box.
 onboarding-try-hint = Your dictation appears here.
@@ -141,12 +141,12 @@ pill-meeting = Meeting · { $time }
 pill-meeting-hint = Opens the meeting window. Recording continues.
 
 ## Menu bar
-menu-open = Open CraftVoice
+menu-open = Open VoiceCraft
 menu-start-dictation = Start dictation
 menu-stop-dictation = Stop dictation
 menu-start-meeting = Start a meeting
 menu-open-meeting = Open the current meeting
-menu-quit = Quit CraftVoice
+menu-quit = Quit VoiceCraft
 
 ## Meetings (services)
 meeting-default-title = Meeting
@@ -266,8 +266,8 @@ meetings-live-stop = Stop the meeting
 meetings-live-note = Closing windows does not stop the recording. Use “Stop the meeting” to end it.
 
 ## Floating meeting panel
-panel-title = CraftVoice meeting
-panel-open = Open in CraftVoice
+panel-title = VoiceCraft meeting
+panel-open = Open in VoiceCraft
 panel-all-meetings = All meetings
 
 ## Prompts
@@ -337,7 +337,7 @@ settings-dictation-languages = Dictation languages
 settings-dictation-languages-help = At least one language is required.
 settings-engine = Speech engine
 settings-engine-parakeet = Parakeet Ultra — primary engine
-settings-engine-permanent = Parakeet Ultra is the permanent speech engine of CraftVoice. It cannot be removed, disabled or replaced.
+settings-engine-permanent = Parakeet Ultra is the permanent speech engine of VoiceCraft. It cannot be removed, disabled or replaced.
 settings-engine-whisper = Whisper Large v3 Turbo
 settings-engine-apple-speech = Apple Speech
 settings-engine-later = { $name }: available in a later version
@@ -378,7 +378,7 @@ permission-system-audio-name = System audio recording
 permission-system-audio-why = Needed to transcribe the other participants. macOS asks for it at your first meeting.
 
 ## Accessibility entry left from an older build
-permission-accessibility-stale-help = Already switched on in System Settings? macOS may be keeping an entry from an older copy of CraftVoice. In that list, select CraftVoice, remove it with “−”, then relaunch CraftVoice and allow it again.
-permission-relaunch = Relaunch CraftVoice
+permission-accessibility-stale-help = Already switched on in System Settings? macOS may be keeping an entry from an older copy of VoiceCraft. In that list, select VoiceCraft, remove it with “−”, then relaunch VoiceCraft and allow it again.
+permission-relaunch = Relaunch VoiceCraft
 
 panel-transcript-waiting = The transcript appears here as the meeting goes on, a few seconds after each pause.

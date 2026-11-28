@@ -1,13 +1,13 @@
-# ARCHITECTURE — CraftVoice 0.1
+# ARCHITECTURE — VoiceCraft 0.1
 
-CraftVoice is a local dictation and meeting-notes app for macOS on Apple Silicon (macOS 14+). Everything is Rust. Choices referenced as Dn are in DECISIONS.md.
+VoiceCraft is a local dictation and meeting-notes app for macOS on Apple Silicon (macOS 14+). Everything is Rust. Choices referenced as Dn are in DECISIONS.md.
 
 ## 1. Workspace
 
 ```
-craftvoice/
+voicecraft/
 ├── Cargo.toml                 workspace, shared lints (clippy::unwrap_used = deny, etc.)
-├── app/                       crate `craftvoice` — the binary: wiring, startup, CLI
+├── app/                       crate `voicecraft` — the binary: wiring, startup, CLI
 ├── crates/
 │   ├── domain/                cv-domain        shared types, ids, commands/events, Activity
 │   ├── i18n/                  cv-i18n          Fluent bundles en/fr (locales/*.ftl)
@@ -64,7 +64,7 @@ Storage: one `rusqlite::Connection` in WAL mode behind a `Mutex`, shared through
    - advance `t` by the predicted duration; a blank always advances by at least 1; a cap of symbols per frame prevents loops.
 5. Tokens → text with the SentencePiece vocabulary (`▁` = word boundary), plus word timestamps.
 
-CoreML is reached through `objc2-core-ml` in `platform-macos` (`MLModel`, `MLMultiArray`, compute units = CPU + Neural Engine). The exact tensor names and shapes are read from each model's `metadata.json` when implementing and recorded in docs/parakeet-model.md. Target: > 100× real time. A `craftvoice --transcribe-file <wav>` command measures speed.
+CoreML is reached through `objc2-core-ml` in `platform-macos` (`MLModel`, `MLMultiArray`, compute units = CPU + Neural Engine). The exact tensor names and shapes are read from each model's `metadata.json` when implementing and recorded in docs/parakeet-model.md. Target: > 100× real time. A `voicecraft --transcribe-file <wav>` command measures speed.
 
 ### Long audio (meetings, long dictations)
 The encoder takes a fixed 15 s window, so segments are **at most 15 s** (stricter than the brief's 30 s limit). The segmenter prefers a cut at the quietest point (energy-based silence detection) in the last 3 s of the window, with **1 s overlap**. Stitching aligns the last words of a window with the first words of the next (longest common run of normalized words, tolerant to a cut-off ending), keeps the first window's version of the shared words (the next window tends to capitalise them as a sentence start) with the next window's trailing punctuation, then continues with the next window. Without an alignment it splits at the middle of the overlap. Measured on 65 s of French speech: no duplicated or missing words at the seams, 182× real time.
@@ -108,10 +108,10 @@ The encoder takes a fixed 15 s window, so segments are **at most 15 s** (stricte
 
 ## 9. Data model
 
-Folder: `~/Library/Application Support/CraftVoice/`
+Folder: `~/Library/Application Support/VoiceCraft/`
 
 ```
-craftvoice.sqlite      settings.json      models/parakeet-ultra/<rev>/…
+voicecraft.sqlite      settings.json      models/parakeet-ultra/<rev>/…
 backups/               meeting-audio/<meeting-id>/  (temporary, D20)
 ```
 
@@ -143,7 +143,7 @@ No telemetry, no analytics, no crash reporting. A workspace test fails if any ot
 - Main window: short sidebar (Home, Meetings, History, Vocabulary, Settings). All views keep a fixed frame and reserve space for their content, so switching tabs never flickers or jumps.
 - Settings sub-tabs: General (incl. updates and About), Dictation, Meetings, Prompts (incl. Ask templates), History, Permissions.
 - Pill: native non-activating `NSPanel` (D2) drawn with Core Animation layers from `platform-macos`; strings come from `cv-i18n`.
-- Floating meeting panel: compact always-on-top egui viewport (D3) with "Open in CraftVoice" and "All meetings".
+- Floating meeting panel: compact always-on-top egui viewport (D3) with "Open in VoiceCraft" and "All meetings".
 - Full keyboard navigation (egui focus + explicit shortcuts), every control has an accessible label from the i18n files.
 - No gradients, no decorative icons or animations, no marketing screens.
 
@@ -153,4 +153,4 @@ None in v0.1. Planned for v0.2: crate `swift-bridge-ai` for Apple Intelligence (
 
 ## 13. Packaging
 
-`scripts/build-app.sh` builds the release binary, assembles `CraftVoice.app` (Info.plist with bundle id `com.craftvoice.app`, `LSUIElement`, microphone/audio-capture usage strings in en/fr, Sparkle.framework), and signs ad hoc (D13). `scripts/release.sh` adds the archive and `generate_appcast`. Details in RELEASING.md.
+`scripts/build-app.sh` builds the release binary, assembles `VoiceCraft.app` (Info.plist with bundle id `com.voicecraft.app`, `LSUIElement`, microphone/audio-capture usage strings in en/fr, Sparkle.framework), and signs ad hoc (D13). `scripts/release.sh` adds the archive and `generate_appcast`. Details in RELEASING.md.

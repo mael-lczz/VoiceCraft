@@ -1,4 +1,4 @@
-//! cv-ui: the CraftVoice main window (eframe + egui, wgpu renderer, AccessKit).
+//! cv-ui: the VoiceCraft main window (eframe + egui, wgpu renderer, AccessKit).
 #![forbid(unsafe_code)]
 
 mod app;

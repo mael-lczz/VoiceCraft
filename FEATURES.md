@@ -1,6 +1,6 @@
-# FEATURES — CraftVoice
+# FEATURES — VoiceCraft
 
-Spécification fonctionnelle de CraftVoice, classée par version cible.
+Spécification fonctionnelle de VoiceCraft, classée par version cible.
 
 Version : **0.1** = livré dans la v0.1 · **0.2+** = prévu plus tard · **—** = hors périmètre.
 Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
@@ -67,7 +67,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | **Fusion de réunions** | Sélection multiple, puis fusion avec un prompt choisi dans une liste (prompt par défaut, prompts enregistrés, « Nouveau prompt », « Rétablir le prompt par défaut »). Crée une nouvelle réunion et conserve les réunions sources. L'édition des prompts se fait uniquement dans Réglages › Prompts. | 0.1 | ✅ |
 | Sélection multiple, suppression en lot | Sélection de plusieurs réunions et suppression en lot, avec confirmation. | 0.1 | ✅ |
 | Ask (réponses citées) par réunion et sur toutes les réunions ; « Qu'est-ce que j'ai raté ? » | Questions posées sur une réunion ou sur l'ensemble des réunions, avec réponses citées. Templates d'Ask gérés dans Réglages › Prompts. | 0.2+ | ⬜ |
-| Panneau flottant (fenêtre de réunion ancrée à droite) | Deux boutons bien visibles : « Ouvrir dans CraftVoice » et « Toutes les réunions » (ferme le panneau et ouvre la liste). Tout arrêt ferme le panneau. | 0.1 | ✅ |
+| Panneau flottant (fenêtre de réunion ancrée à droite) | Deux boutons bien visibles : « Ouvrir dans VoiceCraft » et « Toutes les réunions » (ferme le panneau et ouvre la liste). Tout arrêt ferme le panneau. | 0.1 | ✅ |
 | Liste groupée par jour, recherche | Liste des réunions groupée par jour, avec recherche. | 0.1 | ✅ |
 | Copier en Markdown / copier la transcription | Copie dans le presse-papiers, au format Markdown ou en transcription seule. | 0.1 | ✅ |
 | Transcrire des fichiers et des liens (yt-dlp) | Transcription de fichiers audio ou vidéo et de liens. | 0.2+ | ⬜ |
@@ -115,7 +115,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Serveur MCP (« Connected apps ») | Serveur stdio JSON-RPC (`--mcp`) exposant `list_meetings`, `get_meeting`, `search_meetings` ; désactivé par défaut. | 0.2+ | ⬜ |
 | CLI de développement | Sous-ensemble : `--transcribe-file` pour transcrire un fichier. | 0.1 | ✅ |
 | Localisation | Fluent, clés stables ; anglais et français complets dès le départ. | 0.1 | ✅ |
-| Stockage | Données dans `~/Library/Application Support/CraftVoice/` : SQLite versionné et `settings.json` versionné. Clés API dans le trousseau (Keychain). | 0.1 | ✅ |
+| Stockage | Données dans `~/Library/Application Support/VoiceCraft/` : SQLite versionné et `settings.json` versionné. Clés API dans le trousseau (Keychain). | 0.1 | ✅ |
 | À propos | Nom, version, une phrase de description, lien vers le site public ou le dépôt (masqué tant qu'il n'existe pas), section « Licences tierces » issue de THIRD_PARTY_NOTICES.md. Rien d'autre. | 0.1 | ✅ |
 
 ## 8. Mises à jour
@@ -134,7 +134,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Fonctionnalité | Comportement attendu | Statut |
 |---|---|---|
 | Intégration calendrier | Aucune intégration avec un calendrier (EventKit, vues, création de notes depuis un événement). | — |
-| Télémétrie et analytics | CraftVoice n'envoie aucune télémétrie ni analytics. Le réseau n'est utilisé que pour le téléchargement des modèles, les fournisseurs d'IA configurés par l'utilisateur et les mises à jour. | — |
+| Télémétrie et analytics | VoiceCraft n'envoie aucune télémétrie ni analytics. Le réseau n'est utilisé que pour le téléchargement des modèles, les fournisseurs d'IA configurés par l'utilisateur et les mises à jour. | — |
 
 ## 10. Bilan v0.1 (2026-11-27)
 

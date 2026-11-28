@@ -1,6 +1,6 @@
-//! CraftVoice — local dictation and meeting notes for macOS.
+//! VoiceCraft — local dictation and meeting notes for macOS.
 //!
-//! `craftvoice` starts the app. `craftvoice --transcribe-file <16k-mono.wav>` prints a
+//! `voicecraft` starts the app. `voicecraft --transcribe-file <16k-mono.wav>` prints a
 //! transcription (development and support tool).
 #![forbid(unsafe_code)]
 
@@ -33,7 +33,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("craftvoice: {e:#}");
+            eprintln!("voicecraft: {e:#}");
             ExitCode::FAILURE
         }
     }
@@ -64,6 +64,9 @@ fn seed_prompts(storage: &Storage, i18n: &I18n, lang: Lang) {
 
 fn run_app() -> anyhow::Result<()> {
     let paths = AppPaths::default_root().context("home folder")?;
+    paths
+        .migrate_legacy_root()
+        .context("moving data from the former app name")?;
     paths.ensure_dirs().context("data folder")?;
     let storage = Arc::new(Storage::open(&paths).context("database")?);
     let settings: Settings = load_settings(&paths).unwrap_or_default();
@@ -115,7 +118,7 @@ fn run_app() -> anyhow::Result<()> {
 
 #[allow(clippy::print_stdout)] // command-line tool: the transcription is the output
 fn transcribe_file(path: Option<&String>) -> anyhow::Result<()> {
-    let path = path.context("usage: craftvoice --transcribe-file <16 kHz mono wav>")?;
+    let path = path.context("usage: voicecraft --transcribe-file <16 kHz mono wav>")?;
     let mut reader = hound::WavReader::open(path).context("cannot open the WAV file")?;
     let spec = reader.spec();
     anyhow::ensure!(

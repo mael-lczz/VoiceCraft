@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleIdentifier</key><string>com.craftvoice.app</string>
-	<key>CFBundleName</key><string>CraftVoice</string>
-	<key>CFBundleDisplayName</key><string>CraftVoice</string>
-	<key>CFBundleExecutable</key><string>craftvoice</string>
+	<key>CFBundleIdentifier</key><string>com.voicecraft.app</string>
+	<key>CFBundleName</key><string>VoiceCraft</string>
+	<key>CFBundleDisplayName</key><string>VoiceCraft</string>
+	<key>CFBundleExecutable</key><string>voicecraft</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>@VERSION@</string>
 	<key>CFBundleVersion</key><string>@BUILD@</string>
@@ -17,8 +17,8 @@
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-	<key>NSMicrophoneUsageDescription</key><string>CraftVoice listens to your voice to turn it into text, on this Mac only.</string>
-	<key>NSAudioCaptureUsageDescription</key><string>CraftVoice records the other participants of your meetings to transcribe them, on this Mac only.</string>
+	<key>NSMicrophoneUsageDescription</key><string>VoiceCraft listens to your voice to turn it into text, on this Mac only.</string>
+	<key>NSAudioCaptureUsageDescription</key><string>VoiceCraft records the other participants of your meetings to transcribe them, on this Mac only.</string>
 	<key>SUFeedURL</key><string>@FEED_URL@</string>
 	<key>SUPublicEDKey</key><string>@ED_PUBLIC_KEY@</string>
 	<key>SUEnableAutomaticChecks</key><true/>

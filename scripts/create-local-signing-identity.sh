@@ -1,10 +1,10 @@
 #!/bin/bash
-# Creates a self-signed code-signing certificate "CraftVoice Local Signing" in the login
+# Creates a self-signed code-signing certificate "VoiceCraft Local Signing" in the login
 # Keychain, so every local build and update keeps the same signature and macOS keeps the
 # permissions (Accessibility, Microphone) across updates. No Apple account needed.
 # macOS asks once for the user's password to trust the certificate for code signing.
 set -euo pipefail
-NAME="CraftVoice Local Signing"
+NAME="VoiceCraft Local Signing"
 if security find-identity -v -p codesigning | grep -q "$NAME"; then
   echo "Identity \"$NAME\" already exists."; exit 0
 fi

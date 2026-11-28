@@ -1,10 +1,10 @@
 # Third-party notices
 
-CraftVoice includes or downloads the following third-party components. Each keeps its own licence.
+VoiceCraft includes or downloads the following third-party components. Each keeps its own licence.
 
 ## Speech model: Parakeet Ultra
 
-CraftVoice downloads the model at first launch; it is not part of the app.
+VoiceCraft downloads the model at first launch; it is not part of the app.
 
 | Component | Author | Licence | Link | Changes |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ CraftVoice downloads the model at first launch; it is not part of the app.
 | Parakeet Ultra (post-trained version) | Moondream | CC-BY-4.0 | https://huggingface.co/moondream/parakeet-ultra | Post-training of the NVIDIA model, same architecture and tokenizer |
 | Parakeet Ultra Core ML | FluidInference | CC-BY-4.0 | https://huggingface.co/FluidInference/parakeet-ultra-coreml | Conversion to Core ML; encoder quantized to int8 (linear, per channel) |
 
-Revision used: `95eaa59a39d4394f047a4dc5cce480388a60d1b6`. CraftVoice does not modify the model files; it runs them on the Neural Engine with its own decoding code.
+Revision used: `95eaa59a39d4394f047a4dc5cce480388a60d1b6`. VoiceCraft does not modify the model files; it runs them on the Neural Engine with its own decoding code.
 Licence text: https://creativecommons.org/licenses/by/4.0/
 
 ## Software
@@ -39,7 +39,7 @@ Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter). Licens
 
 ## Rust libraries
 
-All libraries compiled into CraftVoice use permissive licences (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode, CDLA-Permissive-2.0, Ubuntu Font Licence for egui's fallback fonts). Where a library offers a choice that includes the GPL, CraftVoice uses it under the permissive option. Their copyright notices are reproduced from each crate's licence file.
+All libraries compiled into VoiceCraft use permissive licences (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode, CDLA-Permissive-2.0, Ubuntu Font Licence for egui's fallback fonts). Where a library offers a choice that includes the GPL, VoiceCraft uses it under the permissive option. Their copyright notices are reproduced from each crate's licence file.
 
 | Crate | Version | Licence | Repository |
 |---|---|---|---|

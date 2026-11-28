@@ -1,5 +1,5 @@
 //! System audio capture for meetings ("Them"): a Core Audio process tap (macOS 14.2+) on
-//! every process except CraftVoice, read through a private aggregate device.
+//! every process except VoiceCraft, read through a private aggregate device.
 
 use std::ffi::{CStr, c_void};
 use std::ptr::NonNull;
@@ -189,7 +189,7 @@ impl SystemAudioTap {
             desc.setUUID(&tap_uuid);
             desc.setPrivate(true);
             desc.setMuteBehavior(CATapMuteBehavior::Unmuted);
-            desc.setName(&NSString::from_str("CraftVoice meeting"));
+            desc.setName(&NSString::from_str("VoiceCraft meeting"));
         }
         let mut tap: AudioObjectID = 0;
         // SAFETY: valid description and output pointer.
@@ -254,7 +254,7 @@ impl SystemAudioTap {
                 &*key(kAudioAggregateDeviceTapListKey),
             ],
             &[
-                obj(NSString::from_str("CraftVoice meeting capture")),
+                obj(NSString::from_str("VoiceCraft meeting capture")),
                 obj(aggregate_uid),
                 obj(NSString::from_str(&output_uid)),
                 obj(NSNumber::new_bool(true)),

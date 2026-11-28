@@ -1,4 +1,4 @@
-//! cv-updater — update policy. An update never installs while CraftVoice records, dictates
+//! cv-updater — update policy. An update never installs while VoiceCraft records, dictates
 //! or transcribes: it waits for the activity to end (or for the next launch).
 //! The Sparkle bridge itself lives in `cv-platform-macos::sparkle`.
 #![forbid(unsafe_code)]

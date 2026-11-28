@@ -1,2 +1,2 @@
-"NSMicrophoneUsageDescription" = "CraftVoice écoute votre voix pour la transformer en texte, uniquement sur ce Mac.";
-"NSAudioCaptureUsageDescription" = "CraftVoice enregistre les autres participants de vos réunions pour les transcrire, uniquement sur ce Mac.";
+"NSMicrophoneUsageDescription" = "VoiceCraft écoute votre voix pour la transformer en texte, uniquement sur ce Mac.";
+"NSAudioCaptureUsageDescription" = "VoiceCraft enregistre les autres participants de vos réunions pour les transcrire, uniquement sur ce Mac.";

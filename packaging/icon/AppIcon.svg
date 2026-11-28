@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- CraftVoice app icon: a singing nightingale on a branch, drawn as an ink engraving on a flat violet tile. -->
+  <!-- VoiceCraft app icon: a singing nightingale on a branch, drawn as an ink engraving on a flat violet tile. -->
   <defs>
     <clipPath id="tile">
       <rect x="100" y="100" width="824" height="824" rx="185"/>

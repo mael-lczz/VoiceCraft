@@ -1,6 +1,6 @@
-//! Development tour: when `CRAFTVOICE_SNAPSHOT_DIR` is set, the window walks through every
+//! Development tour: when `VOICECRAFT_SNAPSHOT_DIR` is set, the window walks through every
 //! screen, saves a PNG of each into that folder, then quits. Used to check layouts without
-//! screen-recording permission. `CRAFTVOICE_SNAPSHOT_SIZE=760x520` sets the window size.
+//! screen-recording permission. `VOICECRAFT_SNAPSHOT_SIZE=760x520` sets the window size.
 //! Inactive otherwise.
 
 use std::path::PathBuf;
@@ -80,9 +80,9 @@ pub struct Tour {
 }
 
 impl Tour {
-    /// Starts a tour if `CRAFTVOICE_SNAPSHOT_DIR` is set.
+    /// Starts a tour if `VOICECRAFT_SNAPSHOT_DIR` is set.
     pub fn from_env() -> Option<Self> {
-        let dir = PathBuf::from(std::env::var_os("CRAFTVOICE_SNAPSHOT_DIR")?);
+        let dir = PathBuf::from(std::env::var_os("VOICECRAFT_SNAPSHOT_DIR")?);
         std::fs::create_dir_all(&dir).ok()?;
         Some(Self {
             dir,
@@ -138,7 +138,7 @@ impl Tour {
         }
         if self.frames == 0 {
             if self.step == 0
-                && let Some((w, h)) = std::env::var("CRAFTVOICE_SNAPSHOT_SIZE")
+                && let Some((w, h)) = std::env::var("VOICECRAFT_SNAPSHOT_SIZE")
                     .ok()
                     .and_then(|v| {
                         v.split_once('x')

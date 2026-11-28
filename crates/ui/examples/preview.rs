@@ -48,7 +48,7 @@ fn main() -> anyhow_free::Result {
             pasted: true,
         })?;
     }
-    storage.add_vocab("craft voice", "CraftVoice")?;
+    storage.add_vocab("voice craft", "VoiceCraft")?;
     storage.add_vocab("parakeet", "Parakeet")?;
 
     seed_prompts(&storage)?;
@@ -164,9 +164,9 @@ mod anyhow_free {
     pub type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 }
 
-/// `CRAFTVOICE_PREVIEW_LANG=fr` shows the French interface.
+/// `VOICECRAFT_PREVIEW_LANG=fr` shows the French interface.
 fn preview_lang() -> Lang {
-    match std::env::var("CRAFTVOICE_PREVIEW_LANG").as_deref() {
+    match std::env::var("VOICECRAFT_PREVIEW_LANG").as_deref() {
         Ok("fr") => Lang::Fr,
         _ => Lang::En,
     }

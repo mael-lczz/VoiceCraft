@@ -5,20 +5,47 @@ use cv_domain::MeetingId;
 use std::path::{Path, PathBuf};
 
 /// Paths inside the data folder.
+/// Folder and database names used before the rename to VoiceCraft.
+const LEGACY_DIR: &str = "CraftVoice";
+const LEGACY_DB_STEM: &str = "craftvoice";
+const CURRENT_DB_STEM: &str = "voicecraft";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppPaths {
     root: PathBuf,
 }
 
 impl AppPaths {
-    /// `$HOME/Library/Application Support/CraftVoice`.
+    /// `$HOME/Library/Application Support/VoiceCraft`.
+    /// Moves data left by the app's former name (CraftVoice, before 2026-11-28) into the
+    /// current folder, once: the folder is renamed and the database file takes the new name.
+    /// Does nothing when the current folder already exists.
+    pub fn migrate_legacy_root(&self) -> Result<bool, StorageError> {
+        let Some(parent) = self.root.parent() else {
+            return Ok(false);
+        };
+        let legacy = parent.join(LEGACY_DIR);
+        if self.root.exists() || !legacy.is_dir() {
+            return Ok(false);
+        }
+        std::fs::rename(&legacy, &self.root)?;
+        for suffix in ["", "-wal", "-shm"] {
+            let old = self.root.join(format!("{LEGACY_DB_STEM}.sqlite{suffix}"));
+            if old.exists() {
+                let new = self.root.join(format!("{CURRENT_DB_STEM}.sqlite{suffix}"));
+                std::fs::rename(old, new)?;
+            }
+        }
+        Ok(true)
+    }
+
     pub fn default_root() -> Result<Self, StorageError> {
         let home = std::env::var_os("HOME").ok_or(StorageError::HomeMissing)?;
         if home.is_empty() {
             return Err(StorageError::HomeMissing);
         }
         Ok(Self::new(
-            PathBuf::from(home).join("Library/Application Support/CraftVoice"),
+            PathBuf::from(home).join("Library/Application Support/VoiceCraft"),
         ))
     }
 
@@ -34,7 +61,7 @@ impl AppPaths {
 
     /// SQLite database file.
     pub fn db(&self) -> PathBuf {
-        self.root.join("craftvoice.sqlite")
+        self.root.join("voicecraft.sqlite")
     }
 
     /// Settings file.
@@ -73,10 +100,10 @@ mod tests {
     #[test]
     fn layout_and_ensure_dirs() {
         let tmp = tempfile::tempdir().unwrap();
-        let p = AppPaths::new(tmp.path().join("CraftVoice"));
+        let p = AppPaths::new(tmp.path().join("VoiceCraft"));
         p.ensure_dirs().unwrap();
         assert!(p.models().is_dir() && p.backups().is_dir());
-        assert!(p.db().ends_with("craftvoice.sqlite"));
+        assert!(p.db().ends_with("voicecraft.sqlite"));
         assert!(p.settings().ends_with("settings.json"));
         assert!(p.meeting_audio(MeetingId(5)).ends_with("meeting-audio/5"));
     }
@@ -84,7 +111,23 @@ mod tests {
     #[test]
     fn default_root_uses_home() {
         if let Ok(p) = AppPaths::default_root() {
-            assert!(p.root().ends_with("Library/Application Support/CraftVoice"));
+            assert!(p.root().ends_with("Library/Application Support/VoiceCraft"));
         }
+    }
+
+    #[test]
+    fn legacy_folder_is_moved_once() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let legacy = tmp.path().join(LEGACY_DIR);
+        std::fs::create_dir_all(legacy.join("models")).expect("mkdir");
+        std::fs::write(legacy.join("craftvoice.sqlite"), b"db").expect("write");
+        std::fs::write(legacy.join("models/marker"), b"m").expect("write");
+        let paths = AppPaths::new(tmp.path().join("VoiceCraft"));
+        assert!(paths.migrate_legacy_root().expect("migrate"));
+        assert_eq!(std::fs::read(paths.db()).expect("db"), b"db");
+        assert!(paths.root().join("models/marker").exists());
+        assert!(!legacy.exists());
+        // Second call: nothing to do.
+        assert!(!paths.migrate_legacy_root().expect("again"));
     }
 }

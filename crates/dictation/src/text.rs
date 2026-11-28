@@ -726,7 +726,7 @@ mod tests {
 
     #[test]
     fn vocabulary_basic_case_insensitive() {
-        let v = vocab(&[("Cravoïs", "CraftVoice")]);
+        let v = vocab(&[("Cravoïs", "VoiceCraft")]);
         let o = PostOptions {
             language: Some("fr".to_owned()),
             vocabulary: &v,
@@ -734,7 +734,7 @@ mod tests {
         };
         assert_eq!(
             postprocess("Utilise cravoïs et CRAVOÏS.", &o),
-            "Utilise CraftVoice et CraftVoice."
+            "Utilise VoiceCraft et VoiceCraft."
         );
     }
 
@@ -780,7 +780,7 @@ mod tests {
 
     #[test]
     fn vocabulary_with_elision_and_unicode() {
-        let v = vocab(&[("Cravoïs", "CraftVoice"), ("élan", "Élan")]);
+        let v = vocab(&[("Cravoïs", "VoiceCraft"), ("élan", "Élan")]);
         let o = PostOptions {
             language: Some("fr".to_owned()),
             vocabulary: &v,
@@ -788,7 +788,7 @@ mod tests {
         };
         assert_eq!(
             postprocess("l'cravoïs et d’Cravoïs", &o),
-            "l'CraftVoice et d’CraftVoice"
+            "l'VoiceCraft et d’VoiceCraft"
         );
         assert_eq!(postprocess("Élan élanc", &o), "Élan élanc");
         assert_eq!(postprocess("don't stop", &o), "don't stop");
@@ -807,12 +807,12 @@ mod tests {
 
     #[test]
     fn vocabulary_runs_after_cleanup_and_commands() {
-        let v = vocab(&[("kraft voice", "CraftVoice")]);
+        let v = vocab(&[("kraft voice", "VoiceCraft")]);
         let mut o = en();
         o.vocabulary = &v;
         assert_eq!(
             postprocess("um kraft kraft voice comma nice", &o),
-            "CraftVoice, nice"
+            "VoiceCraft, nice"
         );
     }
 

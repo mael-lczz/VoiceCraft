@@ -223,7 +223,7 @@ mod tests {
     #[ignore = "needs the real model on disk"]
     fn verify_real_model() {
         let home = std::env::var("HOME").unwrap();
-        let root = PathBuf::from(home).join("Library/Application Support/CraftVoice/models");
+        let root = PathBuf::from(home).join("Library/Application Support/VoiceCraft/models");
         let store = ModelStore::new(root);
         let spec = ModelSpec::parakeet_ultra();
         store.verify(spec, &mut |_| {}).unwrap();

@@ -7,10 +7,10 @@ Summary written from the public model cards; nothing copied. Re-check here inste
 |---|---|---|
 | `nvidia/parakeet-tdt-0.6b-v3` | Original model (NVIDIA) | CC-BY-4.0 |
 | `moondream/parakeet-ultra` | Post-trained version (Moondream), same architecture and tokenizer, 0.6 B params | CC-BY-4.0 |
-| `FluidInference/parakeet-ultra-coreml` | Core ML conversion used by CraftVoice | CC-BY-4.0 (card says: same licence as upstream) |
+| `FluidInference/parakeet-ultra-coreml` | Core ML conversion used by VoiceCraft | CC-BY-4.0 (card says: same licence as upstream) |
 
 Attribution required for all three (author, licence, link, changes: Core ML conversion, int8 encoder quantization).
-Note: the card of the sibling repo `FluidInference/parakeet-tdt-0.6b-v3-coreml` mentions Apache-2.0 in its body but CC-BY-4.0 in its metadata. CraftVoice does not use that repo.
+Note: the card of the sibling repo `FluidInference/parakeet-tdt-0.6b-v3-coreml` mentions Apache-2.0 in its body but CC-BY-4.0 in its metadata. VoiceCraft does not use that repo.
 
 ## Pinned revision
 `FluidInference/parakeet-ultra-coreml` @ `95eaa59a39d4394f047a4dc5cce480388a60d1b6` (main, ~632 MB total).
