@@ -141,6 +141,7 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
 
     loop {
         let stopping = stop.load(Ordering::SeqCst);
+        let mut level = 0.0_f32;
         if let Some(rec) = mic.as_mut()
             && let Ok(new) = rec.poll()
         {
@@ -152,6 +153,7 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
             } else {
                 new.to_vec()
             };
+            level = level.max(cv_audio::level::rms(&samples));
             for seg in mic_seg.push(&samples) {
                 queue(&mut pending, SegmentSource::Me, seg);
             }
@@ -160,11 +162,15 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
             tap_raw.clear();
             t.drain_into(&mut tap_raw);
             if let Ok(conv) = rs.push(&tap_raw) {
+                level = level.max(cv_audio::level::rms(&conv));
                 for seg in tap_seg.push(&conv) {
                     queue(&mut pending, SegmentSource::Them, seg);
                 }
             }
         }
+        // Same 0–1 mapping as the dictation meter, for the pill's waveform.
+        let meter = (level * 8.0).sqrt().min(1.0);
+        sv.state.update(|s| s.meeting_level = meter);
         if stopping {
             break;
         }
@@ -184,7 +190,10 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     let _ = sv
         .storage
         .update_meeting_status(id, MeetingStatus::Transcribing);
-    sv.set_state(|s| s.meeting = None);
+    sv.set_state(|s| {
+        s.meeting = None;
+        s.meeting_level = 0.0;
+    });
     menu::refresh(sv);
     collect(sv, id, &mut pending, true);
     let _ = sv

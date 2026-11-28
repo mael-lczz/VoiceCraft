@@ -6,6 +6,7 @@ mod panel;
 pub use eframe::egui;
 
 pub mod format;
+pub mod markdown;
 pub mod selection;
 mod snapshot;
 pub mod theme;

@@ -8,7 +8,6 @@ use cv_domain::app::{
 };
 use cv_i18n::Arg;
 use cv_platform_macos::pill::{self, PillClick, PillState};
-use cv_platform_macos::shell;
 
 use super::{Services, now_ms};
 
@@ -102,6 +101,7 @@ pub fn content(sv: &Services, s: &LiveState, now: u64) -> PillState {
                 &[("time", Arg::from(elapsed(m.started_at_ms, now)))],
             ),
             hint: sv.t("pill-meeting-hint"),
+            level: s.meeting_level,
         };
     }
     if sv.settings().dictation.show_resting_pill {
@@ -134,8 +134,8 @@ pub fn spawn(sv: Services) -> anyhow::Result<()> {
 }
 
 /// Clicks: ✕ cancels and ✓ finishes a dictation; the capsule starts a dictation when resting.
-/// During a meeting (and no dictation) any click opens the meeting window — it never stops
-/// the recording.
+/// During a meeting (and no dictation) any click shows the floating meeting panel — it never
+/// stops the recording.
 fn on_click(sv: &Services, click: PillClick) {
     let state = sv.state.get();
     let dictating = !matches!(state.dictation, DictationPhase::Idle);
@@ -149,10 +149,11 @@ fn on_click(sv: &Services, click: PillClick) {
         _ if dictating => {}
         _ => {
             if let Some(m) = state.meeting {
+                // Show the floating panel again (the user may have closed it); the main window
+                // stays where it is, so nothing private pops up during a screen share.
                 sv.set_state(|s| {
-                    s.focus_request = Some((FocusTarget::MeetingWindow(m.id), now_ms()))
+                    s.focus_request = Some((FocusTarget::MeetingPanel(m.id), now_ms()))
                 });
-                shell::activate_app();
             } else {
                 let _ = sv.commands.send(Command::ToggleDictation);
             }

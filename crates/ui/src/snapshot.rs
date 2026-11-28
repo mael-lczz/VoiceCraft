@@ -9,6 +9,7 @@ use std::sync::Arc;
 use egui::{ColorImage, Context, ThemePreference};
 
 use crate::app::{CraftApp, Section};
+use crate::views::meetings::MeetingTab;
 use crate::views::settings::SettingsTab;
 
 #[derive(Debug, Clone, Copy)]
@@ -17,6 +18,7 @@ enum Screen {
     Section(Section),
     MeetingDetail,
     MeetingTranscript,
+    MeetingTab(MeetingTab),
     HistorySelected,
     MeetingsSelected,
     MergeDialog,
@@ -79,6 +81,26 @@ const STEPS: &[(&str, Screen, bool)] = &[
         Screen::MeetingTranscript,
         true,
     ),
+    (
+        "24-meeting-summary",
+        Screen::MeetingTab(MeetingTab::Summary),
+        false,
+    ),
+    (
+        "25-meeting-notes",
+        Screen::MeetingTab(MeetingTab::Notes),
+        false,
+    ),
+    (
+        "26-meeting-chat",
+        Screen::MeetingTab(MeetingTab::Chat),
+        false,
+    ),
+    (
+        "27-meeting-chat-dark",
+        Screen::MeetingTab(MeetingTab::Chat),
+        true,
+    ),
 ];
 
 /// Frames to wait after switching screens before capturing (layout settles, lists load).
@@ -130,6 +152,12 @@ impl Tour {
                 app.onboarding_forced = false;
                 app.section = Section::Meetings;
                 app.requested_meeting = app.meetings.last_meeting_id();
+            }
+            Screen::MeetingTab(tab) => {
+                app.onboarding_forced = false;
+                app.section = Section::Meetings;
+                app.requested_meeting = app.meetings.last_meeting_id();
+                app.meetings.tour_tab(tab);
             }
             Screen::HistorySelected => {
                 app.onboarding_forced = false;

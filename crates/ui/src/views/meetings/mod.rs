@@ -12,6 +12,7 @@ use egui::{Align, Id, Layout, RichText, ScrollArea, Sense};
 use egui::{TextEdit, Ui};
 
 use self::detail::DetailState;
+pub use self::detail::MeetingTab;
 use self::export::{DayLabel, day_label, duration_secs, elapsed_secs, format_clock, group_by_day};
 use self::merge::MergeDialog;
 use crate::app::CraftApp;
@@ -491,6 +492,11 @@ impl MeetingsView {
         if merge {
             self.merge = Some(MergeDialog::new(app, ids));
         }
+    }
+
+    /// Shows a given tab of the open meeting (development snapshot tour).
+    pub fn tour_tab(&mut self, tab: MeetingTab) {
+        self.detail.tour_tab(tab);
     }
 
     /// First loaded meeting (used by the development snapshot tour).

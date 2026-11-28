@@ -187,9 +187,15 @@ fn seed_meetings(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
     storage.update_my_notes(first, "Follow up with legal on Friday.")?;
     storage.set_summary(
         first,
-        "## Decisions\n- The beta ships once the legal review is done.\n\n## Actions\n- Anna sends the notes tomorrow morning.",
+        "## Overview\nA short sync on the **release plan**: the beta is ready and only waits for the *legal review*.\n\n## Decisions\n- The beta ships once the legal review is done.\n\n## Actions\n1. Anna sends the notes tomorrow morning.\n2. Follow up with legal on Friday.\n   - Ask about the `privacy` section.",
         None,
         Some("en"),
+    )?;
+    storage.add_chat_message(first, true, "Who sends the notes, and when?")?;
+    storage.add_chat_message(
+        first,
+        false,
+        "**Anna** sends the notes to the team **tomorrow morning**.\n\n- She agreed right after you asked her.\n- The legal follow-up is planned for Friday.",
     )?;
 
     let second = storage.create_meeting(NewMeeting {

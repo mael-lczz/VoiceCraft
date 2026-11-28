@@ -248,6 +248,22 @@ meetings-transcript = Transcript
 meetings-transcript-empty = No transcript yet.
 meetings-copy-markdown = Copy as Markdown
 meetings-copy-transcript = Copy transcript
+meetings-chat = Chat
+meetings-chat-hint = Ask a question about this meeting…
+meetings-chat-send = Send
+meetings-chat-stop = Stop
+meetings-chat-clear = Clear conversation
+meetings-chat-clear-title = Clear the conversation?
+meetings-chat-clear-body = The questions and answers of this meeting will be deleted permanently. The transcript, summary and your notes are kept.
+meetings-chat-copy = Copy
+meetings-chat-thinking = Thinking…
+meetings-chat-empty-title = Ask your questions
+meetings-chat-empty-body = The AI answers only from the transcript, the summary and your notes. The conversation is kept with the meeting.
+meetings-chat-suggest-decisions = What decisions were made?
+meetings-chat-suggest-actions = Who has to do what, and by when?
+meetings-chat-suggest-missed = What might I have missed?
+meetings-summary-copy = Copy summary
+meetings-notes-autosave = Your notes are saved automatically and sent to the AI along with the transcript.
 
 ## Live meeting
 meetings-live-title = Recording

@@ -1,4 +1,4 @@
-//! Summaries and merges through the configured AI provider.
+//! Summaries, merges and meeting chat answers through the configured AI provider.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,8 +8,9 @@ use std::time::Instant;
 use cv_domain::app::{AiTask, FailureKind};
 use cv_domain::{MeetingId, PromptId, SummaryLanguage};
 use cv_llm::{
-    DEFAULT_BUDGET_CHARS, DefaultPrompts, LlmError, MergeSource, PromptLang, PromptTemplate,
-    Provider, SummaryJob, merge_request, provider_from_settings, summarize_long, test_provider,
+    ChatMeeting, DEFAULT_BUDGET_CHARS, DefaultPrompts, LlmError, MergeSource, PromptLang,
+    PromptTemplate, Provider, SummaryJob, meeting_chat_request, merge_request,
+    provider_from_settings, summarize_long, test_provider,
 };
 use cv_storage::{PromptKind, SegmentSource};
 
@@ -257,6 +258,100 @@ impl AiService {
                         language_code(&lang).as_deref(),
                     );
                     sv.set_state(|s| s.ai = Some(AiTask::Done { meeting: merged }));
+                    sv.data_changed();
+                }
+                Err(LlmError::Cancelled) => sv.set_state(|s| s.ai = None),
+                Err(e) => {
+                    let kind = report(sv, &e);
+                    sv.set_state(|s| s.ai = Some(AiTask::Failed { kind }));
+                }
+            }
+        });
+    }
+
+    /// Answers a question about one meeting; the question and the answer are saved in its chat.
+    pub fn ask(&self, sv: &Services, meeting: MeetingId, question: String) {
+        let question = question.trim().to_owned();
+        if question.is_empty() {
+            return;
+        }
+        self.spawn(sv, move |sv, cancel| {
+            let Ok(m) = sv.storage.get_meeting(meeting) else {
+                return;
+            };
+            let history: Vec<(bool, String)> = sv
+                .storage
+                .list_chat(meeting)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|c| (c.from_user, c.text))
+                .collect();
+            if sv
+                .storage
+                .add_chat_message(meeting, true, &question)
+                .is_err()
+            {
+                sv.set_state(|s| {
+                    s.ai = Some(AiTask::Failed {
+                        kind: FailureKind::Storage,
+                    })
+                });
+                return;
+            }
+            sv.data_changed();
+            let transcript = sv
+                .storage
+                .list_segments(meeting)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|s| {
+                    let who = match s.source {
+                        SegmentSource::Me => sv.t("meeting-speaker-me"),
+                        SegmentSource::Them => sv.t("meeting-speaker-them"),
+                    };
+                    format!("{who}: {}", s.text.trim())
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            let source = ChatMeeting {
+                title: m.title.clone(),
+                started_at_text: super::format_date(m.started_at_ms),
+                summary: m.summary.clone(),
+                notes: m.my_notes.clone(),
+                transcript,
+            };
+            let body = prompt_body(sv, None, PromptKind::Ask);
+            let req = meeting_chat_request(&body, &source, &history, &question);
+            sv.set_state(|s| {
+                s.ai = Some(AiTask::Answering {
+                    meeting,
+                    partial: String::new(),
+                })
+            });
+            let provider = provider(sv);
+            let mut partial = String::new();
+            let mut last = Instant::now();
+            let result = provider.complete(
+                &req,
+                &mut |chunk| {
+                    partial.push_str(chunk);
+                    if last.elapsed().as_millis() > 120 {
+                        last = Instant::now();
+                        let p = partial.clone();
+                        sv.set_state(|s| {
+                            s.ai = Some(AiTask::Answering {
+                                meeting,
+                                partial: p,
+                            })
+                        });
+                    }
+                },
+                cancel,
+            );
+            match result {
+                Ok(text) => {
+                    let _ = sv.storage.add_chat_message(meeting, false, text.trim());
+                    sv.set_state(|s| s.ai = Some(AiTask::Done { meeting }));
                     sv.data_changed();
                 }
                 Err(LlmError::Cancelled) => sv.set_state(|s| s.ai = None),

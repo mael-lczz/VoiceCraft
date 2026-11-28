@@ -1,6 +1,7 @@
 //! cv-storage: data folder layout, SQLite storage with migrations, and the settings file.
 #![forbid(unsafe_code)]
 
+mod chat;
 mod db;
 mod error;
 mod history;
@@ -10,6 +11,7 @@ mod prompts;
 mod settings_file;
 mod vocabulary;
 
+pub use chat::ChatMessage;
 pub use db::{MIGRATIONS, Storage};
 pub use error::StorageError;
 pub use history::{HistoryEntry, NewHistoryEntry};

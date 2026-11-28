@@ -1,15 +1,17 @@
-//! Meeting detail: title, notes, summary, transcript and the live recording controls.
+//! Meeting detail: title, the live recording controls, then four tabs — transcript, summary,
+//! my notes and chat (questions about the meeting, answered by the AI provider).
 
 use cv_domain::app::{AiTask, Command};
 use cv_domain::{MeetingId, PromptId};
-use cv_storage::{Meeting, MeetingStatus, Prompt, PromptKind, Segment, SegmentSource};
+use cv_storage::{ChatMessage, Meeting, MeetingStatus, Prompt, PromptKind, Segment, SegmentSource};
 use egui::text::{LayoutJob, TextFormat};
-use egui::{FontId, Id, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Align, FontId, Id, Key, Layout, Margin, RichText, ScrollArea, TextEdit, Ui, vec2};
 
 use super::export::{self, ExportLabels, elapsed_secs, format_clock};
 use super::{display_title, meta_line};
 use crate::app::CraftApp;
 use crate::format::{format_local, num};
+use crate::markdown;
 use crate::theme::{self, CONTROL_HEIGHT, Tokens, size, space};
 use crate::views::ai_failure_text;
 use crate::views::settings::prompt_option_label;
@@ -18,6 +20,44 @@ use crate::widgets;
 /// Ids for the "Copied" feedback of the two copy buttons (history rows use positive ids).
 const COPY_MARKDOWN: i64 = -1;
 const COPY_TRANSCRIPT: i64 = -2;
+const COPY_SUMMARY: i64 = -3;
+/// Chat answers use `-(CHAT_COPY_BASE + message id)`.
+const CHAT_COPY_BASE: i64 = 100;
+
+/// The tabs of a meeting, in display order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeetingTab {
+    Transcript,
+    Summary,
+    Notes,
+    Chat,
+}
+
+impl MeetingTab {
+    pub const ALL: [Self; 4] = [Self::Transcript, Self::Summary, Self::Notes, Self::Chat];
+
+    fn label_key(self) -> &'static str {
+        match self {
+            Self::Transcript => "meetings-transcript",
+            Self::Summary => "meetings-summary",
+            Self::Notes => "meetings-my-notes",
+            Self::Chat => "meetings-chat",
+        }
+    }
+
+    /// Tab shown when a meeting opens: the summary when there is one, else the transcript.
+    fn initial(meeting: &Meeting, live: bool) -> Self {
+        let has_summary = meeting
+            .summary
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty());
+        if has_summary && !live {
+            Self::Summary
+        } else {
+            Self::Transcript
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct DetailState {
@@ -34,6 +74,13 @@ pub struct DetailState {
     loaded_key: Option<(u64, bool)>,
     /// A summary was asked from this view, so a failure belongs to it.
     summary_requested: bool,
+    /// A chat question was asked from this view, so a failure belongs to it.
+    chat_requested: bool,
+    tab: Option<MeetingTab>,
+    chat: Vec<ChatMessage>,
+    question: String,
+    confirm_clear_chat: bool,
+    focus_question: bool,
 }
 
 impl DetailState {
@@ -74,6 +121,10 @@ impl DetailState {
             Ok(segments) => self.segments = segments,
             Err(_) => app.notice = Some(app.t("common-error-generic")),
         }
+        match storage.list_chat(id) {
+            Ok(chat) => self.chat = chat,
+            Err(_) => app.notice = Some(app.t("common-error-generic")),
+        }
         if self.prompts.is_empty() {
             match app.shared.storage.list_prompts(PromptKind::Summary) {
                 Ok(list) => {
@@ -86,6 +137,11 @@ impl DetailState {
                 Err(_) => app.notice = Some(app.t("common-error-generic")),
             }
         }
+    }
+
+    /// Shows a given tab (development snapshot tour).
+    pub fn tour_tab(&mut self, tab: MeetingTab) {
+        self.tab = Some(tab);
     }
 
     /// Saves the title and the notes once the user left the field.
@@ -149,29 +205,263 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, st: &mut DetailState, id: MeetingId
     let live = app.state.meeting.clone().filter(|m| m.id == id);
     ui.label(widgets::muted(&t, meta_line(app, &meeting, live.is_some())));
 
-    ScrollArea::vertical()
-        .id_salt(("meeting-detail", id.0))
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            if let Some(live) = &live {
-                live_card(ui, app, &t, live);
-            }
-            widgets::section_header(ui, &t, &app.t("meetings-my-notes"));
-            let notes = ui.add(
-                TextEdit::multiline(&mut st.notes)
-                    .id(Id::unique(("meeting-notes", id.0)))
-                    .hint_text(app.t("meetings-notes-hint"))
-                    .desired_width(f32::INFINITY)
-                    .desired_rows(5),
-            );
-            notes_focus = notes.has_focus();
-
-            summary_section(ui, app, &t, st, &meeting, live.is_some());
-            transcript_section(ui, app, &t, st, &meeting);
-            ui.add_space(space::L);
-        });
+    if let Some(live) = &live {
+        live_card(ui, app, &t, live);
+    }
+    let tab = *st
+        .tab
+        .get_or_insert_with(|| MeetingTab::initial(&meeting, live.is_some()));
+    ui.add_space(space::S);
+    let labels: Vec<String> = MeetingTab::ALL
+        .iter()
+        .map(|x| app.t(x.label_key()))
+        .collect();
+    let current = MeetingTab::ALL.iter().position(|x| *x == tab).unwrap_or(0);
+    if let Some(index) = widgets::segmented(ui, &t, &labels, current)
+        && let Some(next) = MeetingTab::ALL.get(index)
+    {
+        st.tab = Some(*next);
+        if *next == MeetingTab::Chat {
+            st.focus_question = true;
+        }
+    }
+    ui.add_space(space::M);
+    match tab {
+        MeetingTab::Transcript => {
+            ScrollArea::vertical()
+                .id_salt(("meeting-transcript", id.0))
+                .auto_shrink([false, false])
+                .stick_to_bottom(live.is_some())
+                .show(ui, |ui| {
+                    transcript_section(ui, app, &t, st, &meeting);
+                    ui.add_space(space::L);
+                });
+        }
+        MeetingTab::Summary => {
+            ScrollArea::vertical()
+                .id_salt(("meeting-summary", id.0))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    summary_section(ui, app, &t, st, &meeting, live.is_some());
+                    ui.add_space(space::L);
+                });
+        }
+        MeetingTab::Notes => {
+            ui.label(widgets::small_muted(&t, app.t("meetings-notes-autosave")));
+            ui.add_space(space::S);
+            ScrollArea::vertical()
+                .id_salt(("meeting-notes-scroll", id.0))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let rows = ((ui.available_height() - space::L) / 22.0).max(6.0) as usize;
+                    let notes = ui.add(
+                        TextEdit::multiline(&mut st.notes)
+                            .id(Id::unique(("meeting-notes", id.0)))
+                            .hint_text(app.t("meetings-notes-hint"))
+                            .desired_width(f32::INFINITY)
+                            .desired_rows(rows),
+                    );
+                    notes_focus = notes.has_focus();
+                });
+        }
+        MeetingTab::Chat => chat_section(ui, app, &t, st, id),
+    }
     st.save_edits(app, title_focus, notes_focus);
     back
+}
+
+/// True while any AI task runs (one at a time).
+fn ai_busy(app: &CraftApp) -> bool {
+    matches!(
+        &app.state.ai,
+        Some(AiTask::Summarizing { .. } | AiTask::Merging { .. } | AiTask::Answering { .. })
+    )
+}
+
+fn chat_section(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, st: &mut DetailState, id: MeetingId) {
+    let busy = ai_busy(app);
+    let answering = match &app.state.ai {
+        Some(AiTask::Answering { meeting, partial }) if *meeting == id => Some(partial.clone()),
+        _ => None,
+    };
+    let failure = match &app.state.ai {
+        Some(AiTask::Failed { kind }) if st.chat_requested => Some(*kind),
+        _ => None,
+    };
+    let input_height = CONTROL_HEIGHT + space::XL;
+    let list_height = (ui.available_height() - input_height).max(120.0);
+    let mut send: Option<String> = None;
+
+    ScrollArea::vertical()
+        .id_salt(("meeting-chat", id.0))
+        .auto_shrink([false, false])
+        .max_height(list_height)
+        .stick_to_bottom(true)
+        .show(ui, |ui| {
+            if st.chat.is_empty() && answering.is_none() {
+                widgets::empty_state(
+                    ui,
+                    t,
+                    &app.t("meetings-chat-empty-title"),
+                    Some(&app.t("meetings-chat-empty-body")),
+                );
+                ui.add_space(space::L);
+                ui.vertical_centered(|ui| {
+                    for key in [
+                        "meetings-chat-suggest-decisions",
+                        "meetings-chat-suggest-actions",
+                        "meetings-chat-suggest-missed",
+                    ] {
+                        let text = app.t(key);
+                        if ui
+                            .add_enabled(!busy, widgets::secondary_button(t, &text).small())
+                            .clicked()
+                        {
+                            send = Some(text);
+                        }
+                        ui.add_space(space::XS);
+                    }
+                });
+                return;
+            }
+            for message in &st.chat {
+                if message.from_user {
+                    user_bubble(ui, t, &message.text);
+                } else {
+                    let copy_id = -(CHAT_COPY_BASE + message.id);
+                    let label = if app.is_copied(ui.ctx(), copy_id) {
+                        app.t("common-copied")
+                    } else {
+                        app.t("meetings-chat-copy")
+                    };
+                    let copy = answer_bubble(ui, t, &message.text, Some(&label));
+                    if copy {
+                        app.copy_text(ui.ctx(), copy_id, &message.text);
+                    }
+                }
+                ui.add_space(space::S);
+            }
+            if let Some(partial) = &answering {
+                if partial.is_empty() {
+                    ui.horizontal(|ui| {
+                        widgets::pulse_dot(ui, t);
+                        ui.label(widgets::muted(t, app.t("meetings-chat-thinking")));
+                    });
+                } else {
+                    answer_bubble(ui, t, partial, None);
+                }
+            }
+            if let Some(kind) = failure {
+                ui.label(widgets::error_text(t, ai_failure_text(app, kind)));
+            }
+            ui.add_space(space::S);
+        });
+
+    ui.add_space(space::S);
+    ui.horizontal(|ui| {
+        ui.set_min_height(CONTROL_HEIGHT);
+        // Room for the Send button, and for "Clear" once there is a conversation.
+        let right = if st.chat.is_empty() { 120.0 } else { 330.0 };
+        let input = ui.add(
+            TextEdit::singleline(&mut st.question)
+                .id(Id::unique(("meeting-question", id.0)))
+                .hint_text(app.t("meetings-chat-hint"))
+                .desired_width((ui.available_width() - right).max(160.0))
+                .min_size(vec2(0.0, CONTROL_HEIGHT))
+                .margin(Margin::symmetric(space::M as i8, space::M as i8)),
+        );
+        if std::mem::take(&mut st.focus_question) {
+            input.request_focus();
+        }
+        let enter = input.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+        let can_send = !busy && !st.question.trim().is_empty();
+        if answering.is_some() {
+            if ui
+                .add(widgets::secondary_button(t, &app.t("meetings-chat-stop")))
+                .clicked()
+            {
+                app.send(Command::CancelAi);
+            }
+        } else if ui
+            .add_enabled(
+                can_send,
+                widgets::primary_button(t, &app.t("meetings-chat-send")),
+            )
+            .clicked()
+            || (enter && can_send)
+        {
+            send = Some(std::mem::take(&mut st.question));
+            st.focus_question = true;
+        }
+        if !st.chat.is_empty()
+            && ui
+                .add_enabled(
+                    !busy,
+                    widgets::ghost_button(t, &app.t("meetings-chat-clear")),
+                )
+                .clicked()
+        {
+            st.confirm_clear_chat = true;
+        }
+    });
+
+    if let Some(question) = send.filter(|q| !q.trim().is_empty()) {
+        st.chat_requested = true;
+        st.summary_requested = false;
+        app.send(Command::AskMeeting {
+            meeting: id,
+            question,
+        });
+    }
+
+    if st.confirm_clear_chat {
+        let text = widgets::ConfirmText {
+            title: &app.t("meetings-chat-clear-title"),
+            body: &app.t("meetings-chat-clear-body"),
+            confirm: &app.t("meetings-chat-clear"),
+            cancel: &app.t("common-cancel"),
+        };
+        if let Some(confirmed) =
+            widgets::confirm_modal(ui.ctx(), t, Id::unique(("meeting-chat-clear", id.0)), &text)
+        {
+            st.confirm_clear_chat = false;
+            if confirmed {
+                app.send(Command::ClearMeetingChat(id));
+            }
+        }
+    }
+}
+
+/// The user's question: a lilac bubble on the right.
+fn user_bubble(ui: &mut Ui, t: &Tokens, text: &str) {
+    let max = ui.available_width() * 0.75;
+    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+        egui::Frame::new()
+            .fill(t.lilac)
+            .corner_radius(18)
+            .inner_margin(Margin::symmetric(space::L as i8, space::M as i8))
+            .show(ui, |ui| {
+                ui.set_max_width(max);
+                ui.label(RichText::new(text.trim()).size(size::BODY).color(t.ink));
+            });
+    });
+}
+
+/// An AI answer: a card with the rendered Markdown. Returns true when "Copy" was clicked.
+fn answer_bubble(ui: &mut Ui, t: &Tokens, text: &str, copy_label: Option<&str>) -> bool {
+    let mut copy = false;
+    let max = ui.available_width() * 0.9;
+    widgets::card_frame(t, t.surface).show(ui, |ui| {
+        ui.set_max_width(max);
+        ui.vertical(|ui| {
+            markdown::show(ui, t, text);
+            if let Some(label) = copy_label {
+                ui.add_space(space::XS);
+                copy = ui.add(widgets::ghost_button(t, label).small()).clicked();
+            }
+        });
+    });
+    copy
 }
 
 fn live_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &cv_domain::app::LiveMeeting) {
@@ -236,13 +526,9 @@ fn summary_section(
     is_live: bool,
 ) {
     let id = meeting.id;
-    widgets::section_header(ui, t, &app.t("meetings-summary"));
     let summarizing_here = matches!(&app.state.ai,
         Some(AiTask::Summarizing { meeting: m, .. }) if *m == id);
-    let busy = matches!(
-        &app.state.ai,
-        Some(AiTask::Summarizing { .. } | AiTask::Merging { .. })
-    );
+    let busy = ai_busy(app);
     let ready = !is_live && meeting.status == MeetingStatus::Done;
     ui.horizontal(|ui| {
         let options: Vec<(Option<PromptId>, String)> = st
@@ -269,6 +555,7 @@ fn summary_section(
             .clicked()
         {
             st.summary_requested = true;
+            st.chat_requested = false;
             app.send(Command::Summarize {
                 meeting: id,
                 prompt: st.prompt,
@@ -296,7 +583,8 @@ fn summary_section(
             if partial.is_empty() {
                 ui.label(widgets::muted(t, app.t("meetings-summary-running")));
             } else {
-                ui.label(partial);
+                let partial = partial.clone();
+                widgets::card(ui, t, |ui| markdown::show(ui, t, &partial));
             }
             return;
         }
@@ -307,9 +595,16 @@ fn summary_section(
     }
     match meeting.summary.as_deref().filter(|s| !s.trim().is_empty()) {
         Some(summary) => {
-            widgets::card(ui, t, |ui| {
-                ui.label(summary);
-            });
+            widgets::card(ui, t, |ui| markdown::show(ui, t, summary));
+            ui.add_space(space::S);
+            let label = if app.is_copied(ui.ctx(), COPY_SUMMARY) {
+                app.t("common-copied")
+            } else {
+                app.t("meetings-summary-copy")
+            };
+            if ui.add(widgets::secondary_button(t, &label)).clicked() {
+                app.copy_text(ui.ctx(), COPY_SUMMARY, summary);
+            }
         }
         None => {
             ui.label(widgets::muted(t, app.t("meetings-summary-none")));
@@ -324,7 +619,6 @@ fn transcript_section(
     st: &DetailState,
     meeting: &Meeting,
 ) {
-    widgets::section_header(ui, t, &app.t("meetings-transcript"));
     let me = app.t("meeting-speaker-me");
     let them = app.t("meeting-speaker-them");
     let labels = ExportLabels {

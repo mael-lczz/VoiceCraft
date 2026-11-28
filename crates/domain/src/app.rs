@@ -103,10 +103,24 @@ pub struct LiveMeeting {
 /// A long AI task (summary, merge) in progress or finished.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AiTask {
-    Summarizing { meeting: MeetingId, partial: String },
-    Merging { partial: String },
-    Done { meeting: MeetingId },
-    Failed { kind: FailureKind },
+    Summarizing {
+        meeting: MeetingId,
+        partial: String,
+    },
+    Merging {
+        partial: String,
+    },
+    /// Answering a chat question about a meeting.
+    Answering {
+        meeting: MeetingId,
+        partial: String,
+    },
+    Done {
+        meeting: MeetingId,
+    },
+    Failed {
+        kind: FailureKind,
+    },
 }
 
 /// Permission state as shown in onboarding and settings.
@@ -136,6 +150,8 @@ pub struct LiveState {
     pub model: ModelState,
     pub dictation: DictationPhase,
     pub input_level: f32,
+    /// Live audio level of the recording meeting (microphone and system audio), 0–1.
+    pub meeting_level: f32,
     pub notice: Option<(DictationNotice, u64)>,
     pub meeting: Option<LiveMeeting>,
     pub ai: Option<AiTask>,
@@ -231,7 +247,10 @@ pub enum ShortcutRejection {
 pub enum FocusTarget {
     /// Show the main window as it was.
     Main,
+    /// Open that meeting in the main window.
     MeetingWindow(MeetingId),
+    /// Show the floating panel of the recording meeting again (without the main window).
+    MeetingPanel(MeetingId),
     MeetingList,
     Onboarding,
 }
@@ -284,6 +303,13 @@ pub enum Command {
         prompt: Option<PromptId>,
         title: String,
     },
+    /// Ask the AI a question about one meeting (Chat tab).
+    AskMeeting {
+        meeting: MeetingId,
+        question: String,
+    },
+    /// Erase the chat of a meeting.
+    ClearMeetingChat(MeetingId),
     CancelAi,
     TestAiProvider,
     /// Settings were edited and saved; services re-read what they need.

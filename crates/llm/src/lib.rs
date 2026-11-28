@@ -17,8 +17,9 @@ mod provider;
 
 pub use anthropic::{ANTHROPIC_BASE, Anthropic, AnthropicEvent, parse_anthropic_line};
 pub use compose::{
-    DEFAULT_BUDGET_CHARS, MergeSource, SummaryJob, ask_request, language_rule, merge_request,
-    summarize_long, summary_request,
+    CHAT_HISTORY_MESSAGES, CHAT_TRANSCRIPT_CHARS, ChatMeeting, DEFAULT_BUDGET_CHARS, MergeSource,
+    SummaryJob, ask_request, language_rule, meeting_chat_request, merge_request, summarize_long,
+    summary_request,
 };
 pub use error::{LlmError, provider_message};
 pub use models::{MISTRAL_BASE, OPENAI_BASE, list_models, mistral_chat_models, openai_chat_models};

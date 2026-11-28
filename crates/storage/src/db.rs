@@ -64,8 +64,20 @@ CREATE TABLE vocabulary (
 );
 ";
 
+/// Version 2: questions and answers of the meeting chat.
+const MIGRATION_2: &str = "
+CREATE TABLE meeting_chat (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+    from_user INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_chat_meeting ON meeting_chat(meeting_id, id);
+";
+
 /// Ordered SQL migrations; migration `n` (1-based) brings the schema to version `n`.
-pub const MIGRATIONS: &[&str] = &[MIGRATION_1];
+pub const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2];
 
 /// Handle to the database, shared through `Arc<Storage>`.
 #[derive(Debug)]
@@ -145,6 +157,13 @@ fn migrate(conn: &mut Connection, migrations: &[&str], backups: &Path) -> Result
 mod tests {
     use super::*;
 
+    /// The real migrations plus one more.
+    fn plus(extra: &'static str) -> Vec<&'static str> {
+        let mut v = MIGRATIONS.to_vec();
+        v.push(extra);
+        v
+    }
+
     fn backups(paths: &AppPaths) -> Vec<String> {
         std::fs::read_dir(paths.backups())
             .unwrap()
@@ -199,9 +218,10 @@ mod tests {
             .unwrap();
         drop(s);
 
-        let extra = [MIGRATION_1, "ALTER TABLE vocabulary ADD COLUMN note TEXT;"];
+        let extra = plus("ALTER TABLE vocabulary ADD COLUMN note TEXT;");
         let s = Storage::open_with_migrations(&paths, &extra).unwrap();
-        assert_eq!(s.schema_version().unwrap(), 2);
+        let current = MIGRATIONS.len() as u32;
+        assert_eq!(s.schema_version().unwrap(), current + 1);
         let n: i64 = s
             .conn()
             .unwrap()
@@ -211,9 +231,10 @@ mod tests {
 
         let files = backups(&paths);
         assert_eq!(files.len(), 1);
-        assert!(files[0].starts_with("voicecraft-v1-") && files[0].ends_with(".sqlite"));
+        let prefix = format!("voicecraft-v{current}-");
+        assert!(files[0].starts_with(&prefix) && files[0].ends_with(".sqlite"));
         let old = Connection::open(paths.backups().join(&files[0])).unwrap();
-        assert_eq!(user_version(&old).unwrap(), 1);
+        assert_eq!(user_version(&old).unwrap(), current);
         let n: i64 = old
             .query_row("SELECT count(*) FROM vocabulary", [], |r| r.get(0))
             .unwrap();
@@ -225,10 +246,10 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let paths = AppPaths::new(tmp.path());
         drop(Storage::open(&paths).unwrap());
-        let bad = [MIGRATION_1, "CREATE TABLE t (x); THIS IS NOT SQL;"];
+        let bad = plus("CREATE TABLE t (x); THIS IS NOT SQL;");
         assert!(Storage::open_with_migrations(&paths, &bad).is_err());
         let s = Storage::open(&paths).unwrap();
-        assert_eq!(s.schema_version().unwrap(), 1);
+        assert_eq!(s.schema_version().unwrap() as usize, MIGRATIONS.len());
         let n: i64 = s
             .conn()
             .unwrap()
@@ -245,15 +266,14 @@ mod tests {
     fn newer_version_is_refused() {
         let tmp = tempfile::tempdir().unwrap();
         let paths = AppPaths::new(tmp.path());
-        let extra = [MIGRATION_1, "CREATE TABLE t (x);"];
+        let extra = plus("CREATE TABLE t (x);");
         drop(Storage::open_with_migrations(&paths, &extra).unwrap());
         let err = Storage::open(&paths).unwrap_err();
+        let current = MIGRATIONS.len() as u32;
         assert!(matches!(
             err,
-            StorageError::NewerSchema {
-                found: 2,
-                supported: 1
-            }
+            StorageError::NewerSchema { found, supported }
+                if found == current + 1 && supported == current
         ));
         assert!(backups(&paths).is_empty());
     }

@@ -113,6 +113,94 @@ pub fn ask_request(
     }
 }
 
+/// Largest transcript (in characters) sent with a chat question; longer ones keep their
+/// beginning and end.
+pub const CHAT_TRANSCRIPT_CHARS: usize = 120_000;
+/// Number of previous chat messages sent with a new question.
+pub const CHAT_HISTORY_MESSAGES: usize = 10;
+
+/// The meeting a chat question is about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatMeeting {
+    /// Meeting title.
+    pub title: String,
+    /// Start date as display text.
+    pub started_at_text: String,
+    /// Summary, if one was written.
+    pub summary: Option<String>,
+    /// The user's own notes.
+    pub notes: String,
+    /// Transcript, one "Speaker: text" line per segment.
+    pub transcript: String,
+}
+
+/// Keeps the beginning and the end of `text` when it is longer than `max` characters.
+fn shorten_middle(text: &str, max: usize) -> String {
+    let count = text.chars().count();
+    if count <= max {
+        return text.to_owned();
+    }
+    let half = max / 2;
+    let head: String = text.chars().take(half).collect();
+    let tail: String = text.chars().skip(count - half).collect();
+    format!("{head}\n[…]\n{tail}")
+}
+
+/// Builds a question about one meeting. `history` holds the previous messages
+/// (`true` = the user), oldest first; only the last [`CHAT_HISTORY_MESSAGES`] are sent.
+pub fn meeting_chat_request(
+    body: &str,
+    meeting: &ChatMeeting,
+    history: &[(bool, String)],
+    question: &str,
+) -> ChatRequest {
+    let mut material = format!(
+        "<meeting title=\"{}\" date=\"{}\">\n",
+        meeting.title, meeting.started_at_text
+    );
+    if let Some(summary) = meeting.summary.as_deref().filter(|s| !s.trim().is_empty()) {
+        material.push_str(&format!("<summary>\n{}\n</summary>\n", summary.trim()));
+    }
+    if !meeting.notes.trim().is_empty() {
+        material.push_str(&format!(
+            "<my_notes>\n{}\n</my_notes>\n",
+            meeting.notes.trim()
+        ));
+    }
+    material.push_str(&format!(
+        "<transcript>\n{}\n</transcript>\n</meeting>",
+        shorten_middle(meeting.transcript.trim(), CHAT_TRANSCRIPT_CHARS)
+    ));
+    let mut user = format!("<material>\n{material}\n</material>");
+    let skip = history.len().saturating_sub(CHAT_HISTORY_MESSAGES);
+    let previous: Vec<String> = history
+        .iter()
+        .skip(skip)
+        .map(|(from_user, text)| {
+            let who = if *from_user { "user" } else { "assistant" };
+            format!("<{who}>\n{}\n</{who}>", text.trim())
+        })
+        .collect();
+    if !previous.is_empty() {
+        user.push_str(&format!(
+            "\n\n<previous_conversation>\n{}\n</previous_conversation>",
+            previous.join("\n")
+        ));
+    }
+    user.push_str(&format!("\n\n<question>\n{}\n</question>", question.trim()));
+    ChatRequest {
+        system: format!(
+            "{}\n\nAll the material comes from a single meeting, so there is no need to cite \
+             its title and date after every fact. The transcript comes from automatic speech \
+             recognition and may contain recognition errors: say so when a passage is unclear \
+             instead of guessing. Answer in the language of the question.",
+            body.trim_end()
+        ),
+        user,
+        temperature: DEFAULT_TEMPERATURE,
+    }
+}
+
 /// Groups segments into parts of at most `budget` characters. A single segment larger than
 /// the budget forms its own part.
 fn group_segments(segments: &[String], budget: usize) -> Vec<String> {
@@ -368,5 +456,39 @@ mod tests {
         );
         assert_eq!(res, Err(LlmError::Cancelled));
         assert!(calls(&r).is_empty());
+    }
+
+    #[test]
+    fn chat_request_contains_material_history_and_question() {
+        let m = ChatMeeting {
+            title: "Point budget".into(),
+            started_at_text: "28/11/2026".into(),
+            summary: Some("## Points clés".into()),
+            notes: String::new(),
+            transcript: "Moi: on valide le budget".into(),
+        };
+        let history: Vec<(bool, String)> = (0..14)
+            .map(|i| (i % 2 == 0, format!("message {i}")))
+            .collect();
+        let req = meeting_chat_request("Answer.", &m, &history, "Qui valide ?");
+        assert!(req.user.contains("<summary>\n## Points clés"));
+        assert!(!req.user.contains("<my_notes>"));
+        assert!(req.user.contains("on valide le budget"));
+        assert!(
+            !req.user.contains("message 3\n"),
+            "old messages are dropped"
+        );
+        assert!(req.user.contains("message 13"));
+        assert!(req.user.ends_with("<question>\nQui valide ?\n</question>"));
+        assert!(req.system.starts_with("Answer."));
+        assert!(req.system.contains("language of the question"));
+    }
+
+    #[test]
+    fn long_transcripts_keep_both_ends() {
+        let text = format!("{}{}", "a".repeat(10), "b".repeat(10));
+        let short = shorten_middle(&text, 8);
+        assert!(short.starts_with("aaaa\n[…]\n") && short.ends_with("bbbb"));
+        assert_eq!(shorten_middle("abc", 8), "abc");
     }
 }

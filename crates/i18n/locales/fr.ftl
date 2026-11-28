@@ -248,6 +248,22 @@ meetings-transcript = Transcription
 meetings-transcript-empty = Pas encore de transcription.
 meetings-copy-markdown = Copier en Markdown
 meetings-copy-transcript = Copier la transcription
+meetings-chat = Chat
+meetings-chat-hint = Posez une question sur cette réunion…
+meetings-chat-send = Envoyer
+meetings-chat-stop = Arrêter
+meetings-chat-clear = Effacer la conversation
+meetings-chat-clear-title = Effacer la conversation ?
+meetings-chat-clear-body = Les questions et les réponses de cette réunion seront supprimées définitivement. La transcription, le résumé et vos notes sont conservés.
+meetings-chat-copy = Copier
+meetings-chat-thinking = Réflexion en cours…
+meetings-chat-empty-title = Posez vos questions
+meetings-chat-empty-body = L’IA répond uniquement à partir de la transcription, du résumé et de vos notes. La conversation est gardée avec la réunion.
+meetings-chat-suggest-decisions = Quelles décisions ont été prises ?
+meetings-chat-suggest-actions = Qui doit faire quoi, et pour quand ?
+meetings-chat-suggest-missed = Qu’est-ce que j’ai pu rater ?
+meetings-summary-copy = Copier le résumé
+meetings-notes-autosave = Vos notes sont enregistrées automatiquement et transmises à l’IA avec la transcription.
 
 ## Live meeting
 meetings-live-title = Enregistrement

@@ -18,4 +18,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - English and French interface.
 - Light and dark themes.
 - Automatic updates with Sparkle (EdDSA signatures, never during a recording).
+- Meeting view in four tabs (transcript, summary, my notes, chat), with questions about a meeting answered by the AI and kept with it; summaries rendered as formatted text.
+- Discreet meeting pill (a small waveform, timer on hover); clicking it brings back the floating meeting panel.
 - About page with third-party licences.

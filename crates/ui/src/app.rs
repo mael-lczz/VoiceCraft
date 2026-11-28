@@ -219,6 +219,12 @@ impl CraftApp {
                 self.section = Section::Meetings;
                 self.requested_meeting = Some(id);
             }
+            FocusTarget::MeetingPanel(id) => {
+                // Only the floating panel comes back; the main window is left as it is.
+                self.panel.reopen_for(id);
+                ctx.request_repaint();
+                return;
+            }
             FocusTarget::Onboarding => {
                 self.onboarding_forced = true;
                 self.onboarding = OnboardingView::default();

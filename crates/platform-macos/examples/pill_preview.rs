@@ -79,9 +79,32 @@ fn main() {
             PillState::Meeting {
                 label: "Réunion · 12:34".into(),
                 hint: String::new(),
+                level: 0.5,
             },
             false,
-            vec![],
+            vec![0.2, 0.5, 0.8, 0.4, 0.6, 0.3, 0.7, 0.5, 0.9, 0.4, 0.5],
+            0.3,
+        ),
+        (
+            "9b-meeting-hover",
+            PillState::Meeting {
+                label: "Réunion · 12:34".into(),
+                hint: String::new(),
+                level: 0.5,
+            },
+            true,
+            vec![0.2, 0.5, 0.8, 0.4, 0.6, 0.3, 0.7, 0.5, 0.9, 0.4, 0.5],
+            0.3,
+        ),
+        (
+            "9c-meeting-quiet",
+            PillState::Meeting {
+                label: "Réunion · 12:34".into(),
+                hint: String::new(),
+                level: 0.0,
+            },
+            false,
+            vec![0.0; 11],
             0.3,
         ),
     ];

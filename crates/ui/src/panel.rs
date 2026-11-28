@@ -40,6 +40,13 @@ impl PanelState {
     pub fn close_for(&mut self, id: MeetingId) {
         self.closed_for = Some(id);
     }
+
+    /// Shows the panel again for that meeting after the user closed it.
+    pub fn reopen_for(&mut self, id: MeetingId) {
+        if self.closed_for == Some(id) {
+            self.closed_for = None;
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -337,6 +344,15 @@ pub fn show_preview(ui: &mut Ui, app: &mut CraftApp) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reopening_shows_the_panel_again() {
+        let mut p = PanelState::default();
+        p.close_for(MeetingId(3));
+        assert!(!p.visible_for(Some(MeetingId(3))));
+        p.reopen_for(MeetingId(3));
+        assert!(p.visible_for(Some(MeetingId(3))));
+    }
 
     #[test]
     fn closing_hides_only_that_meeting() {

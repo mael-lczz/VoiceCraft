@@ -4,7 +4,8 @@
 //! States: resting (a tiny bar that grows on hover and shows the shortcut), recording (cancel
 //! button, an 11-bar waveform that follows the voice and "breathes" during silence, confirm
 //! button), transcribing (three bouncing dots), done (a check mark drawn in), messages (with a
-//! small shake when nothing was heard) and meeting (pulsing dot and timer).
+//! small shake when nothing was heard) and meeting (a discreet little waveform, no text and no
+//! red dot, so it does not draw attention when the screen is shared; the timer shows on hover).
 
 use std::cell::RefCell;
 use std::f64::consts::PI;
@@ -47,17 +48,19 @@ pub enum PillState {
         error: bool,
         shake: bool,
     },
-    /// A meeting is recording; `hint` is the VoiceOver description of a click.
+    /// A meeting is recording: `level` is the live meeting audio level (0–1), `label` (the
+    /// timer) appears on hover only, `hint` is the VoiceOver description of a click.
     Meeting {
         label: String,
         hint: String,
+        level: f32,
     },
 }
 
 /// Where the pill was clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PillClick {
-    /// The capsule itself (resting: start dictating; meeting: open the meeting window).
+    /// The capsule itself (resting: start dictating; meeting: show the meeting panel).
     Body,
     /// The ✕ button while recording or transcribing.
     Cancel,
@@ -89,6 +92,14 @@ const SHIFT_SECS: f64 = 0.045;
 const QUIET_LEVEL: f32 = 0.06;
 /// Silence duration before the breathing animation starts.
 const QUIET_SECS: f64 = 0.5;
+/// Meeting pill: a few small bars in a compact capsule.
+const MEET_BARS: usize = 7;
+const MEET_BAR_W: f64 = 2.0;
+const MEET_GAP: f64 = 2.0;
+const MEET_MIN: f64 = 2.0;
+const MEET_MAX: f64 = 10.0;
+const MEET_PAD: f64 = 11.0;
+const MEET_H: f64 = 22.0;
 
 fn rgba(r: u8, g: u8, b: u8, a: f64) -> Retained<NSColor> {
     NSColor::colorWithSRGBRed_green_blue_alpha(
@@ -181,9 +192,22 @@ impl Model {
                 (t.width + 30.0 + if *error { 14.0 } else { 0.0 }, 32.0)
             }
             PillState::Meeting { label, .. } => {
-                let t = Self::text_size(label, 12.5);
-                (t.width + 44.0, 32.0)
+                let bars = meet_bars_width() + 2.0 * MEET_PAD;
+                if self.hovered && !label.is_empty() {
+                    let t = Self::text_size(label, 11.5);
+                    (bars + t.width + 4.0, MEET_H + 4.0)
+                } else {
+                    (bars, MEET_H)
+                }
             }
+        }
+    }
+
+    /// Live audio level of the current state, for the waveform.
+    fn live_level(&self) -> Option<f32> {
+        match self.state {
+            PillState::Recording { level } | PillState::Meeting { level, .. } => Some(level),
+            _ => None,
         }
     }
 
@@ -200,7 +224,7 @@ impl Model {
             self.size = (nw, nh);
             moving = true;
         }
-        if let PillState::Recording { .. } = self.state {
+        if self.live_level().is_some() {
             self.smoothed = self.smoothed * 0.35 + self.level * 0.65;
             if self.last_shift.elapsed().as_secs_f64() >= SHIFT_SECS {
                 self.levels.rotate_left(1);
@@ -229,6 +253,10 @@ impl Model {
             || (matches!(self.state, PillState::Done | PillState::Message { .. })
                 && self.age() < 0.8)
     }
+}
+
+fn meet_bars_width() -> f64 {
+    MEET_BARS as f64 * MEET_BAR_W + (MEET_BARS as f64 - 1.0) * MEET_GAP
 }
 
 fn rec_width() -> f64 {
@@ -543,32 +571,86 @@ fn draw(m: &Model, bounds: NSRect) {
                 NSPoint::new(0.5, 0.5),
                 NSSize::new(w - 1.0, h - 1.0),
             ));
-            let pulse = 0.45 + 0.55 * (0.5 + 0.5 * (t * 2.0 * PI / 1.2).sin());
-            circle(NSPoint::new(18.0, mid.y), 8.0, &coral(pulse));
-            text_centered(label, NSPoint::new(mid.x + 7.0, mid.y), 12.5, &cream(1.0));
+            let bars_w = meet_bars_width();
+            let bars_mid = NSPoint::new(MEET_PAD + bars_w / 2.0, mid.y);
+            let levels = &m.levels[BARS - MEET_BARS..];
+            draw_wave(
+                m,
+                levels,
+                bars_mid,
+                t,
+                Wave {
+                    bar_w: MEET_BAR_W,
+                    gap: MEET_GAP,
+                    min: MEET_MIN,
+                    max: MEET_MAX,
+                    alpha: 0.82,
+                },
+            );
+            let full = m.target_size().0;
+            if m.hovered && (w - full).abs() < 6.0 {
+                let attrs = text_attrs(11.5, &cream(0.9));
+                let s = NSString::from_str(label);
+                // SAFETY: attribute dictionary with the documented key types.
+                unsafe {
+                    let ts = s.sizeWithAttributes(Some(&attrs));
+                    s.drawAtPoint_withAttributes(
+                        NSPoint::new(MEET_PAD + bars_w + 6.0, mid.y - ts.height / 2.0),
+                        Some(&attrs),
+                    );
+                }
+            }
         }
     }
 }
 
+/// Dictation waveform.
+fn draw_bars(m: &Model, mid: NSPoint, t: f64) {
+    draw_wave(
+        m,
+        &m.levels,
+        mid,
+        t,
+        Wave {
+            bar_w: BAR_W,
+            gap: BAR_GAP,
+            min: BAR_MIN,
+            max: BAR_MAX,
+            alpha: 1.0,
+        },
+    );
+}
+
+/// Bar geometry of a waveform.
+struct Wave {
+    bar_w: f64,
+    gap: f64,
+    min: f64,
+    max: f64,
+    alpha: f64,
+}
+
 /// Waveform: bars follow the recent input level (newest on the right); during silence they
 /// fade into a soft travelling wave, like breathing.
-fn draw_bars(m: &Model, mid: NSPoint, t: f64) {
-    let total = BARS as f64 * BAR_W + (BARS as f64 - 1.0) * BAR_GAP;
+fn draw_wave(m: &Model, levels: &[f32], mid: NSPoint, t: f64, g: Wave) {
+    let n = levels.len() as f64;
+    let total = n * g.bar_w + (n - 1.0) * g.gap;
     let x0 = mid.x - total / 2.0;
-    let centre = (BARS as f64 - 1.0) / 2.0;
-    for (i, level) in m.levels.iter().enumerate() {
+    let centre = ((n - 1.0) / 2.0).max(1.0);
+    let breath = (g.max - g.min) * 0.33;
+    for (i, level) in levels.iter().enumerate() {
         let fi = i as f64;
         let taper = 1.0 - 0.45 * ((fi - centre).abs() / centre);
-        let audio = BAR_MIN + (BAR_MAX - BAR_MIN) * f64::from(level.clamp(0.0, 1.0)) * taper;
-        let wave = BAR_MIN + 5.0 * (0.5 + 0.5 * (t * 2.0 * PI / 1.4 - fi * 0.6).sin());
+        let audio = g.min + (g.max - g.min) * f64::from(level.clamp(0.0, 1.0)) * taper;
+        let wave = g.min + breath * (0.5 + 0.5 * (t * 2.0 * PI / 1.4 - fi * 0.6).sin());
         let hgt = audio + (wave - audio) * m.silent_mix;
-        let alpha = 1.0 - 0.35 * m.silent_mix;
+        let alpha = g.alpha * (1.0 - 0.35 * m.silent_mix);
         let rect = NSRect::new(
-            NSPoint::new(x0 + fi * (BAR_W + BAR_GAP), mid.y - hgt / 2.0),
-            NSSize::new(BAR_W, hgt),
+            NSPoint::new(x0 + fi * (g.bar_w + g.gap), mid.y - hgt / 2.0),
+            NSSize::new(g.bar_w, hgt),
         );
         cream(alpha).setFill();
-        NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect, BAR_W / 2.0, BAR_W / 2.0)
+        NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect, g.bar_w / 2.0, g.bar_w / 2.0)
             .fill();
     }
 }
@@ -718,37 +800,26 @@ fn accessibility_label(state: &PillState) -> Option<String> {
 /// Updates the pill (callable from any thread).
 pub fn set(state: PillState) {
     on_main(move |_| {
-        let changed_kind = MODEL.with(|m| {
+        let (changed_kind, label_changed) = MODEL.with(|m| {
             let mut m = m.borrow_mut();
-            let level = if let PillState::Recording { level } = state {
-                Some(level)
-            } else {
-                None
-            };
             let same_kind = std::mem::discriminant(&m.state) == std::mem::discriminant(&state);
-            if let Some(level) = level {
+            let label_changed = accessibility_label(&m.state) != accessibility_label(&state);
+            if !same_kind {
+                m.since = Instant::now();
+                m.levels = [0.0; BARS];
+                m.smoothed = 0.0;
+                m.silent_mix = 0.0;
+                m.quiet_since = None;
+            }
+            m.state = state.clone();
+            if let Some(level) = m.live_level() {
                 m.level = level;
             }
-            if !same_kind || (level.is_none() && m.state != state) {
-                if !same_kind {
-                    m.since = Instant::now();
-                    if level.is_some() {
-                        m.levels = [0.0; BARS];
-                        m.smoothed = 0.0;
-                        m.silent_mix = 0.0;
-                        m.quiet_since = None;
-                    }
-                }
-                m.state = state.clone();
-                true
-            } else {
-                m.state = state.clone();
-                false
-            }
+            (!same_kind, label_changed)
         });
         UI.with(|u| {
             if let Some(ui) = u.borrow().as_ref()
-                && changed_kind
+                && (changed_kind || label_changed)
             {
                 let label = accessibility_label(&state);
                 ui.view

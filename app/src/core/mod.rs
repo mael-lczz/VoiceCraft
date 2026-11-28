@@ -352,6 +352,12 @@ impl Core {
                 prompt,
                 title,
             } => self.ai.merge(sv, meetings, prompt, title),
+            Command::AskMeeting { meeting, question } => self.ai.ask(sv, meeting, question),
+            Command::ClearMeetingChat(meeting) => {
+                if sv.storage.clear_chat(meeting).is_ok() {
+                    sv.data_changed();
+                }
+            }
             Command::CancelAi => self.ai.cancel(),
             Command::TestAiProvider => self.ai.test(sv),
             Command::CheckForUpdates => {
