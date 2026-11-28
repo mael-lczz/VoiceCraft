@@ -261,3 +261,11 @@ pub fn choose_save_path(title: &str, default_name: &str) -> Option<std::path::Pa
 pub const MEDIA_EXTENSIONS: &[&str] = &[
     "mp3", "m4a", "wav", "aif", "aiff", "caf", "aac", "flac", "mp4", "m4v", "mov", "3gp",
 ];
+
+/// Opens a folder in the Finder (created first if it does not exist yet).
+pub fn open_folder(path: &std::path::Path) -> bool {
+    let _ = std::fs::create_dir_all(path);
+    let url =
+        objc2_foundation::NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    objc2_app_kit::NSWorkspace::sharedWorkspace().openURL(&url)
+}

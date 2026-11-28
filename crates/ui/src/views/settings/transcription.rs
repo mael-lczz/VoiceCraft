@@ -58,6 +58,17 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
         t,
         app.t("settings-transcription-more"),
     ));
+    ui.add_space(space::S);
+    if ui
+        .add(
+            widgets::ghost_button(t, &app.t("settings-folder-models-open"))
+                .small()
+                .icon(Icon::Window),
+        )
+        .clicked()
+    {
+        cv_platform_macos::shell::open_folder(&app.shared.paths.models());
+    }
     confirm_uninstall(ui, app, t);
     if app.state.catalog_download.is_some() {
         ui.ctx()
