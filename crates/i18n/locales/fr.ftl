@@ -407,8 +407,15 @@ settings-provider-note = Le prompt de résumé par défaut et la règle de langu
 
 settings-prompts-summary = Prompts de résumé
 settings-prompts-merge = Prompts de fusion
-settings-prompts-ask = Modèles « Demander »
-settings-prompts-ask-note = Poser des questions sur une réunion arrive dans une version ultérieure. Ces modèles sont conservés pour cela.
+settings-prompts-ask = Chat
+settings-prompts-ask-note = Instructions données à l’IA quand vous posez une question dans l’onglet Chat d’une réunion.
+settings-chat-instructions = Instructions de l’IA
+settings-chat-suggestions = Questions proposées
+settings-chat-suggestions-note = Affichées dans l’onglet Chat d’une réunion tant que la conversation est vide : un clic pose la question. Six au maximum.
+settings-chat-suggestion-hint = Par exemple : Quels chiffres ont été cités ?
+settings-chat-suggestion-remove = Retirer
+settings-chat-suggestion-add = Ajouter une question
+settings-chat-suggestions-restore = Rétablir les questions par défaut
 
 settings-history-enabled = Conserver un historique des dictées
 settings-retention = Conserver l’historique

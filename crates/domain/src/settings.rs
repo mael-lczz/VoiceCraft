@@ -128,7 +128,13 @@ pub struct MeetingSettings {
     pub summary_prompt_id: Option<PromptId>,
     pub summary_language: SummaryLanguage,
     pub merge_prompt_id: Option<PromptId>,
+    /// Questions offered in a meeting's Chat tab; `None` = the built-in ones (in the interface
+    /// language).
+    pub chat_suggestions: Option<Vec<String>>,
 }
+
+/// Most questions offered in the Chat tab.
+pub const MAX_CHAT_SUGGESTIONS: usize = 6;
 
 impl Default for MeetingSettings {
     fn default() -> Self {
@@ -137,6 +143,7 @@ impl Default for MeetingSettings {
             summary_prompt_id: None,
             summary_language: SummaryLanguage::default(),
             merge_prompt_id: None,
+            chat_suggestions: None,
         }
     }
 }

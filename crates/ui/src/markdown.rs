@@ -164,6 +164,12 @@ fn inline_job(t: &Tokens, text: &str, font_size: f32, base: FontFamily, wrap: f3
     job
 }
 
+/// A label that always wraps at the available width (in a horizontal row too: egui's default
+/// there is to extend past the edge, which pushed long list items out of their card).
+fn wrapped(job: LayoutJob) -> egui::Label {
+    egui::Label::new(job).wrap()
+}
+
 /// Draws Markdown text.
 pub fn show(ui: &mut Ui, t: &Tokens, text: &str) {
     ui.spacing_mut().item_spacing.y = space::XS;
@@ -190,9 +196,7 @@ pub fn show(ui: &mut Ui, t: &Tokens, text: &str) {
                     2 => (size::TITLE + 2.0, theme::serif()),
                     _ => (size::HEADING, theme::semibold()),
                 };
-                ui.add(egui::Label::new(inline_job(
-                    t, title, font_size, family, width,
-                )));
+                ui.add(wrapped(inline_job(t, title, font_size, family, width)));
             }
             Block::Bullet(level, item) | Block::Numbered(level, _, item) => {
                 let marker = match block {
@@ -211,13 +215,7 @@ pub fn show(ui: &mut Ui, t: &Tokens, text: &str) {
                         },
                     );
                     let w = ui.available_width();
-                    ui.add(egui::Label::new(inline_job(
-                        t,
-                        item,
-                        size::BODY,
-                        body.clone(),
-                        w,
-                    )));
+                    ui.add(wrapped(inline_job(t, item, size::BODY, body.clone(), w)));
                 });
             }
             Block::Quote(quote) => {
@@ -230,7 +228,7 @@ pub fn show(ui: &mut Ui, t: &Tokens, text: &str) {
                     for section in &mut job.sections {
                         section.format.color = t.muted;
                     }
-                    ui.add(egui::Label::new(job));
+                    ui.add(wrapped(job));
                 });
             }
             Block::Rule => {
@@ -241,7 +239,7 @@ pub fn show(ui: &mut Ui, t: &Tokens, text: &str) {
                 ui.add_space(space::XS);
             }
             Block::Text(para) => {
-                ui.add(egui::Label::new(inline_job(
+                ui.add(wrapped(inline_job(
                     t,
                     para,
                     size::BODY,

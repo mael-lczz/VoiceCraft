@@ -1,4 +1,5 @@
-//! Prompts: summary prompts, merge prompts and ask templates, with an editor.
+//! Prompts: summary prompts, merge prompts and chat (ask) templates, with an editor; the chat
+//! type also lists the questions offered in a meeting's Chat tab.
 
 use cv_domain::{PromptId, Settings};
 use cv_llm::DefaultPrompts;
@@ -23,6 +24,17 @@ pub struct PromptsState {
     name: String,
     body: String,
     confirm_delete: Option<PromptId>,
+    /// Draft of the questions offered in the Chat tab (loaded when the chat type is shown).
+    suggestions: Option<Vec<String>>,
+    focus_suggestion: Option<usize>,
+}
+
+impl PromptsState {
+    /// Shows the chat type (development snapshot tour).
+    pub fn tour_show_chat(&mut self) {
+        self.kind = PromptKind::Ask;
+        self.reload = true;
+    }
 }
 
 impl Default for PromptsState {
@@ -37,6 +49,8 @@ impl Default for PromptsState {
             name: String::new(),
             body: String::new(),
             confirm_delete: None,
+            suggestions: None,
+            focus_suggestion: None,
         }
     }
 }
@@ -153,11 +167,16 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
         && *kind != st.kind
     {
         st.kind = *kind;
+        st.suggestions = None;
         st.selected = None;
         st.edit_id = None;
         st.reload = true;
     }
     if st.kind == PromptKind::Ask {
+        // The suggested questions come first: they are what people change most often.
+        suggestions_editor(ui, app, st, t);
+        ui.add_space(space::L);
+        widgets::section_header(ui, t, &app.t("settings-chat-instructions"));
         ui.label(widgets::muted(t, app.t("settings-prompts-ask-note")));
     }
     ui.add_space(space::S);
@@ -191,6 +210,77 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
         apply(app, st, action);
     }
     confirm_delete(ui, app, st, t);
+}
+
+/// The questions offered in an empty Chat tab: edit, remove, add, restore the built-in ones.
+/// Changes are saved once no question field has the keyboard focus.
+fn suggestions_editor(ui: &mut Ui, app: &mut CraftApp, st: &mut PromptsState, t: &Tokens) {
+    use crate::views::meetings::chat_suggestions;
+    widgets::section_header(ui, t, &app.t("settings-chat-suggestions"));
+    ui.label(widgets::muted(t, app.t("settings-chat-suggestions-note")));
+    ui.add_space(space::S);
+    let current = chat_suggestions(app);
+    let draft = st.suggestions.get_or_insert_with(|| current.clone());
+    let mut remove = None;
+    let mut focused = false;
+    for (index, question) in draft.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            let remove_label = app.t("settings-chat-suggestion-remove");
+            let field = ui.add(
+                TextEdit::singleline(question)
+                    .id(Id::unique(("chat-suggestion", index)))
+                    .hint_text(app.t("settings-chat-suggestion-hint"))
+                    .desired_width((ui.available_width() - 120.0).max(160.0))
+                    .min_size(vec2(0.0, CONTROL_HEIGHT)),
+            );
+            if st.focus_suggestion == Some(index) {
+                field.request_focus();
+                st.focus_suggestion = None;
+            }
+            focused |= field.has_focus();
+            if ui
+                .add(widgets::ghost_button(t, &remove_label).small())
+                .clicked()
+            {
+                remove = Some(index);
+            }
+        });
+    }
+    if let Some(index) = remove {
+        draft.remove(index);
+    }
+    ui.add_space(space::XS);
+    let mut restore = false;
+    ui.horizontal_wrapped(|ui| {
+        if draft.len() < cv_domain::settings::MAX_CHAT_SUGGESTIONS
+            && ui
+                .add(widgets::secondary_button(t, &app.t("settings-chat-suggestion-add")).small())
+                .clicked()
+        {
+            draft.push(String::new());
+            st.focus_suggestion = Some(draft.len() - 1);
+        }
+        if app.settings.meetings.chat_suggestions.is_some()
+            && ui
+                .add(widgets::ghost_button(t, &app.t("settings-chat-suggestions-restore")).small())
+                .clicked()
+        {
+            restore = true;
+        }
+    });
+    if restore {
+        app.edit_settings(|s| s.meetings.chat_suggestions = None);
+        st.suggestions = None;
+        return;
+    }
+    let cleaned: Vec<String> = draft
+        .iter()
+        .map(|q| q.trim().to_owned())
+        .filter(|q| !q.is_empty())
+        .collect();
+    if !focused && st.focus_suggestion.is_none() && cleaned != current {
+        app.edit_settings(|s| s.meetings.chat_suggestions = Some(cleaned));
+    }
 }
 
 fn list(ui: &mut Ui, app: &CraftApp, st: &PromptsState, t: &Tokens, action: &mut Option<Action>) {

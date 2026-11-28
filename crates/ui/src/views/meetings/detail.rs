@@ -270,6 +270,26 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, st: &mut DetailState, id: MeetingId
     back
 }
 
+/// Built-in questions of the Chat tab (i18n keys).
+pub const DEFAULT_CHAT_SUGGESTIONS: [&str; 3] = [
+    "meetings-chat-suggest-decisions",
+    "meetings-chat-suggest-actions",
+    "meetings-chat-suggest-missed",
+];
+
+/// Questions offered in the Chat tab: the user's own (Settings › Prompts › Questions), or the
+/// built-in ones in the interface language.
+pub fn chat_suggestions(app: &CraftApp) -> Vec<String> {
+    match &app.settings.meetings.chat_suggestions {
+        Some(list) => list
+            .iter()
+            .map(|q| q.trim().to_owned())
+            .filter(|q| !q.is_empty())
+            .collect(),
+        None => DEFAULT_CHAT_SUGGESTIONS.iter().map(|k| app.t(k)).collect(),
+    }
+}
+
 /// True while any AI task runs (one at a time).
 fn ai_busy(app: &CraftApp) -> bool {
     matches!(
@@ -307,12 +327,7 @@ fn chat_section(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, st: &mut DetailStat
                 );
                 ui.add_space(space::L);
                 ui.vertical_centered(|ui| {
-                    for key in [
-                        "meetings-chat-suggest-decisions",
-                        "meetings-chat-suggest-actions",
-                        "meetings-chat-suggest-missed",
-                    ] {
-                        let text = app.t(key);
+                    for text in chat_suggestions(app) {
                         if ui
                             .add_enabled(!busy, widgets::secondary_button(t, &text).small())
                             .clicked()
@@ -530,7 +545,12 @@ fn summary_section(
         Some(AiTask::Summarizing { meeting: m, .. }) if *m == id);
     let busy = ai_busy(app);
     let ready = !is_live && meeting.status == MeetingStatus::Done;
-    ui.horizontal(|ui| {
+    let summary = meeting
+        .summary
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(str::to_owned);
+    ui.horizontal_wrapped(|ui| {
         let options: Vec<(Option<PromptId>, String)> = st
             .prompts
             .iter()
@@ -571,6 +591,16 @@ fn summary_section(
         {
             app.send(Command::CancelAi);
         }
+        if let Some(summary) = summary.as_deref().filter(|_| !summarizing_here) {
+            let label = if app.is_copied(ui.ctx(), COPY_SUMMARY) {
+                app.t("common-copied")
+            } else {
+                app.t("meetings-summary-copy")
+            };
+            if ui.add(widgets::secondary_button(t, &label)).clicked() {
+                app.copy_text(ui.ctx(), COPY_SUMMARY, summary);
+            }
+        }
     });
     if !ready {
         ui.label(widgets::small_muted(t, app.t("meetings-summary-after-end")));
@@ -593,18 +623,9 @@ fn summary_section(
         }
         _ => {}
     }
-    match meeting.summary.as_deref().filter(|s| !s.trim().is_empty()) {
+    match summary.as_deref() {
         Some(summary) => {
             widgets::card(ui, t, |ui| markdown::show(ui, t, summary));
-            ui.add_space(space::S);
-            let label = if app.is_copied(ui.ctx(), COPY_SUMMARY) {
-                app.t("common-copied")
-            } else {
-                app.t("meetings-summary-copy")
-            };
-            if ui.add(widgets::secondary_button(t, &label)).clicked() {
-                app.copy_text(ui.ctx(), COPY_SUMMARY, summary);
-            }
         }
         None => {
             ui.label(widgets::muted(t, app.t("meetings-summary-none")));

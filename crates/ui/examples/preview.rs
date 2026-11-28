@@ -187,7 +187,7 @@ fn seed_meetings(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
     storage.update_my_notes(first, "Follow up with legal on Friday.")?;
     storage.set_summary(
         first,
-        "## Overview\nA short sync on the **release plan**: the beta is ready and only waits for the *legal review*.\n\n## Decisions\n- The beta ships once the legal review is done.\n\n## Actions\n1. Anna sends the notes tomorrow morning.\n2. Follow up with legal on Friday.\n   - Ask about the `privacy` section.",
+        "## Overview\nA short sync on the **release plan**: the beta is ready and only waits for the *legal review*.\n\n## Decisions\n- The beta ships once the legal review is done.\n\n## Actions\n1. Anna sends the notes tomorrow morning, together with the full list of open legal questions, the updated release calendar and the slides from last week's customer review.\n2. Follow up with legal on Friday.\n   - Ask about the `privacy` section.",
         None,
         Some("en"),
     )?;

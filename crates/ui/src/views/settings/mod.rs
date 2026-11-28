@@ -208,6 +208,11 @@ fn text_field(
 }
 
 impl SettingsView {
+    /// Shows the chat prompts and suggested questions (development snapshot tour).
+    pub fn tour_show_chat(&mut self) {
+        self.prompts.tour_show_chat();
+    }
+
     /// Opens a given tab (used by the development snapshot tour).
     pub fn set_tab(&mut self, tab: SettingsTab) {
         self.tab = tab;

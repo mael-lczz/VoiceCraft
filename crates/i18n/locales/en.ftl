@@ -407,8 +407,15 @@ settings-provider-note = The default summary prompt and the language rule apply 
 
 settings-prompts-summary = Summary prompts
 settings-prompts-merge = Merge prompts
-settings-prompts-ask = Ask templates
-settings-prompts-ask-note = Asking questions about a meeting arrives in a later version. These templates are kept for it.
+settings-prompts-ask = Chat
+settings-prompts-ask-note = Instructions given to the AI when you ask a question in a meeting's Chat tab.
+settings-chat-instructions = AI instructions
+settings-chat-suggestions = Suggested questions
+settings-chat-suggestions-note = Shown in a meeting's Chat tab while the conversation is empty: one click asks the question. Six at most.
+settings-chat-suggestion-hint = For example: Which figures were mentioned?
+settings-chat-suggestion-remove = Remove
+settings-chat-suggestion-add = Add a question
+settings-chat-suggestions-restore = Restore the default questions
 
 settings-history-enabled = Keep a history of dictations
 settings-retention = Keep history

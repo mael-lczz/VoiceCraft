@@ -12,7 +12,7 @@ use egui::{Align, Id, Layout, RichText, ScrollArea, Sense};
 use egui::{TextEdit, Ui};
 
 use self::detail::DetailState;
-pub use self::detail::MeetingTab;
+pub use self::detail::{MeetingTab, chat_suggestions};
 use self::export::{DayLabel, day_label, duration_secs, elapsed_secs, format_clock, group_by_day};
 use self::merge::MergeDialog;
 use crate::app::CraftApp;
