@@ -163,6 +163,11 @@ pill-error-microphone-permission = Accès au micro nécessaire
 pill-error-model-not-ready = Le modèle vocal n'est pas encore prêt
 pill-error-transcription = La transcription a échoué
 pill-error-generic = Un problème est survenu
+pill-call-detected = Appel détecté
+pill-call-detected-app = Appel { $app } détecté
+pill-call-record = Enregistrer
+settings-detect-calls = Proposer d’enregistrer quand un appel commence
+settings-detect-calls-hint = Quand une app d’appel (Zoom, Teams, Meet dans le navigateur…) utilise le micro, la pilule propose d’enregistrer. Rien ne démarre sans votre clic.
 pill-meeting = Réunion · { $time }
 pill-meeting-hint = Ouvre la fenêtre de la réunion. L'enregistrement continue.
 

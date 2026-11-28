@@ -22,6 +22,17 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
             s.meetings.capture_system_audio = v;
         },
     );
+    let label = app.t("settings-detect-calls");
+    toggle(
+        ui,
+        app,
+        &label,
+        |s| s.meetings.detect_calls,
+        |s, v| {
+            s.meetings.detect_calls = v;
+        },
+    );
+    super::switch_hint(ui, &app.t("settings-detect-calls-hint"));
     summary_language(ui, app, t);
 
     widgets::section_header(ui, t, &app.t("settings-provider"));

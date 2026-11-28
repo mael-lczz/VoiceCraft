@@ -104,6 +104,17 @@ pub fn content(sv: &Services, s: &LiveState, now: u64) -> PillState {
             level: s.meeting_level,
         };
     }
+    if let Some(app) = &s.call_suggestion {
+        let text = if app.is_empty() {
+            sv.t("pill-call-detected")
+        } else {
+            sv.t_args("pill-call-detected-app", &[("app", Arg::from(app.clone()))])
+        };
+        return PillState::Suggest {
+            text,
+            action: sv.t("pill-call-record"),
+        };
+    }
     if sv.settings().dictation.show_resting_pill {
         PillState::Resting {
             hint: resting_hint(sv),
@@ -147,6 +158,12 @@ fn on_click(sv: &Services, click: PillClick) {
             let _ = sv.commands.send(Command::StopDictation);
         }
         _ if dictating => {}
+        PillClick::Cancel if state.call_suggestion.is_some() && state.meeting.is_none() => {
+            let _ = sv.commands.send(Command::DismissCallSuggestion);
+        }
+        _ if state.call_suggestion.is_some() && state.meeting.is_none() => {
+            let _ = sv.commands.send(Command::StartMeeting);
+        }
         _ => {
             if let Some(m) = state.meeting {
                 // Show the floating panel again (the user may have closed it); the main window

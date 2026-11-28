@@ -310,6 +310,8 @@ pub struct MeetingSettings {
     /// Questions offered in a meeting's Chat tab; `None` = the built-in ones (in the interface
     /// language).
     pub chat_suggestions: Option<Vec<String>>,
+    /// Offer to record when a call seems to start (microphone used by a call app).
+    pub detect_calls: bool,
 }
 
 /// Most questions offered in the Chat tab.
@@ -323,6 +325,7 @@ impl Default for MeetingSettings {
             summary_language: SummaryLanguage::default(),
             merge_prompt_id: None,
             chat_suggestions: None,
+            detect_calls: true,
         }
     }
 }

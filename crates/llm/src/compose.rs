@@ -240,7 +240,10 @@ pub fn pick_meetings(question: &str, meetings: &[ChatMeeting]) -> Vec<String> {
                 m.transcript
             )
             .to_lowercase();
-            let score = wanted.iter().filter(|w| haystack.contains(w.as_str())).count();
+            let score = wanted
+                .iter()
+                .filter(|w| haystack.contains(w.as_str()))
+                .count();
             (score, rank, m)
         })
         .collect();

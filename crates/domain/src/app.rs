@@ -172,6 +172,9 @@ pub struct LiveState {
     pub meeting_level: f32,
     /// File being transcribed (Meetings › Transcribe a file).
     pub file_job: Option<FileJob>,
+    /// A call seems to have started: the pill offers to record it. The name of the call app
+    /// ("Zoom"), empty for a call in a browser.
+    pub call_suggestion: Option<String>,
     pub notice: Option<(DictationNotice, u64)>,
     pub meeting: Option<LiveMeeting>,
     pub ai: Option<AiTask>,
@@ -338,6 +341,8 @@ pub enum Command {
     AskAllMeetings(String),
     /// Erase the chat about all meetings.
     ClearAllMeetingsChat,
+    /// "Not now" on the call suggestion.
+    DismissCallSuggestion,
     /// Transcribe an audio or video file into a new meeting.
     TranscribeFile(std::path::PathBuf),
     /// Stop the file transcription (what is done so far is kept), or dismiss its error.

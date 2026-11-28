@@ -48,6 +48,12 @@ pub enum PillState {
         error: bool,
         shake: bool,
     },
+    /// A call seems to have started: `text` ("Zoom call detected"), `action` (the label of the
+    /// record button), with a ✕ to dismiss.
+    Suggest {
+        text: String,
+        action: String,
+    },
     /// A meeting is recording: `level` is the live meeting audio level (0–1), `label` (the
     /// timer) appears on hover only, `hint` is the VoiceOver description of a click.
     Meeting {
@@ -191,6 +197,13 @@ impl Model {
                 let t = Self::text_size(text, 12.5);
                 (t.width + 30.0 + if *error { 14.0 } else { 0.0 }, 32.0)
             }
+            PillState::Suggest { text, action } => {
+                let t = Self::text_size(text, 12.5);
+                (
+                    suggest_layout(t.width, Self::text_size(action, 12.5).width).total,
+                    REC_H,
+                )
+            }
             PillState::Meeting { label, .. } => {
                 let bars = meet_bars_width() + 2.0 * MEET_PAD;
                 if self.hovered && !label.is_empty() {
@@ -252,6 +265,26 @@ impl Model {
             )
             || (matches!(self.state, PillState::Done | PillState::Message { .. })
                 && self.age() < 0.8)
+    }
+}
+
+/// Horizontal layout of the call suggestion: ✕, text, record chip.
+struct SuggestLayout {
+    text_x: f64,
+    chip_x: f64,
+    chip_w: f64,
+    total: f64,
+}
+
+fn suggest_layout(text_w: f64, action_w: f64) -> SuggestLayout {
+    let text_x = PAD + BUTTON + INNER_GAP;
+    let chip_w = action_w + 24.0;
+    let chip_x = text_x + text_w + INNER_GAP;
+    SuggestLayout {
+        text_x,
+        chip_x,
+        chip_w,
+        total: chip_x + chip_w + PAD,
     }
 }
 
@@ -380,6 +413,13 @@ fn hit(m: &Model, p: NSPoint, bounds: NSRect) -> PillClick {
                 PillClick::Confirm
             } else {
                 PillClick::Body
+            }
+        }
+        PillState::Suggest { .. } => {
+            if p.x < PAD + BUTTON + 4.0 {
+                PillClick::Cancel
+            } else {
+                PillClick::Confirm
             }
         }
         _ => PillClick::Body,
@@ -565,6 +605,43 @@ fn draw(m: &Model, bounds: NSRect) {
                 center.x += 7.0;
             }
             text_centered(text, center, 12.5, &cream(1.0));
+        }
+        PillState::Suggest { text, action } => {
+            capsule(NSRect::new(
+                NSPoint::new(0.5, 0.5),
+                NSSize::new(w - 1.0, h - 1.0),
+            ));
+            let left = NSPoint::new(PAD + BUTTON / 2.0, mid.y);
+            circle(left, BUTTON, &button_grey());
+            cross(left);
+            let text_w = Model::text_size(text, 12.5).width;
+            let action_w = Model::text_size(action, 12.5).width;
+            let l = suggest_layout(text_w, action_w);
+            if (w - l.total).abs() < 6.0 {
+                text_centered(
+                    text,
+                    NSPoint::new(l.text_x + text_w / 2.0, mid.y),
+                    12.5,
+                    &cream(1.0),
+                );
+                let chip = NSRect::new(
+                    NSPoint::new(l.chip_x, mid.y - BUTTON / 2.0),
+                    NSSize::new(l.chip_w, BUTTON),
+                );
+                violet().setFill();
+                NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(
+                    chip,
+                    BUTTON / 2.0,
+                    BUTTON / 2.0,
+                )
+                .fill();
+                text_centered(
+                    action,
+                    NSPoint::new(l.chip_x + l.chip_w / 2.0, mid.y),
+                    12.5,
+                    &ink(),
+                );
+            }
         }
         PillState::Meeting { label, .. } => {
             capsule(NSRect::new(
@@ -793,6 +870,7 @@ fn accessibility_label(state: &PillState) -> Option<String> {
         | PillState::Done => None,
         PillState::Resting { hint } => Some(hint.clone()),
         PillState::Message { text, .. } => Some(text.clone()),
+        PillState::Suggest { text, .. } => Some(text.clone()),
         PillState::Meeting { label, .. } => Some(label.clone()),
     }
 }

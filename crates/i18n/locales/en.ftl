@@ -163,6 +163,11 @@ pill-error-microphone-permission = Microphone access needed
 pill-error-model-not-ready = The voice model is not ready yet
 pill-error-transcription = Transcription failed
 pill-error-generic = Something went wrong
+pill-call-detected = Call detected
+pill-call-detected-app = { $app } call detected
+pill-call-record = Record
+settings-detect-calls = Offer to record when a call starts
+settings-detect-calls-hint = When a call app (Zoom, Teams, Meet in the browser…) uses the microphone, the pill offers to record. Nothing starts without your click.
 pill-meeting = Meeting · { $time }
 pill-meeting-hint = Opens the meeting window. Recording continues.
 

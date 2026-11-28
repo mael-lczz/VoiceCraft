@@ -39,13 +39,7 @@ impl FileJobs {
     }
 
     pub fn start(&self, sv: &Services, path: PathBuf) {
-        if sv
-            .state
-            .get()
-            .file_job
-            .as_ref()
-            .is_some_and(|j| !j.failed)
-        {
+        if sv.state.get().file_job.as_ref().is_some_and(|j| !j.failed) {
             return;
         }
         self.cancel.store(false, Ordering::SeqCst);
@@ -132,7 +126,10 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
         if cancel.load(Ordering::SeqCst) {
             break;
         }
-        set_progress(sv, DECODE_SHARE + (1.0 - DECODE_SHARE) * index as f32 / total);
+        set_progress(
+            sv,
+            DECODE_SHARE + (1.0 - DECODE_SHARE) * index as f32 / total,
+        );
         if !is_speech_with(&part.samples, threshold) {
             continue;
         }
@@ -177,7 +174,11 @@ fn finish(sv: &Services, id: MeetingId, duration_ms: u64, status: MeetingStatus,
         sv.data_changed();
         return;
     }
-    let start = sv.storage.get_meeting(id).map(|m| m.started_at_ms).unwrap_or(0);
+    let start = sv
+        .storage
+        .get_meeting(id)
+        .map(|m| m.started_at_ms)
+        .unwrap_or(0);
     let _ = sv
         .storage
         .set_meeting_end(id, start + i64::try_from(duration_ms).unwrap_or(0));

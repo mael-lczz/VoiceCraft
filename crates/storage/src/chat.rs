@@ -75,7 +75,11 @@ impl Storage {
 
 impl Storage {
     /// Adds a message to the chat about all meetings.
-    pub fn add_global_chat_message(&self, from_user: bool, text: &str) -> Result<i64, StorageError> {
+    pub fn add_global_chat_message(
+        &self,
+        from_user: bool,
+        text: &str,
+    ) -> Result<i64, StorageError> {
         let conn = self.conn()?;
         conn.execute(
             "INSERT INTO global_chat (from_user, text, created_at) VALUES (?1, ?2, ?3)",
@@ -147,7 +151,8 @@ mod tests {
     #[test]
     fn global_chat_round_trip() {
         let (_tmp, s) = storage();
-        s.add_global_chat_message(true, "Quoi de neuf ?").expect("q");
+        s.add_global_chat_message(true, "Quoi de neuf ?")
+            .expect("q");
         s.add_global_chat_message(false, "Rien.").expect("a");
         let chat = s.list_global_chat().expect("list");
         assert_eq!(chat.len(), 2);

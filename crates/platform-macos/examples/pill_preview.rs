@@ -97,6 +97,16 @@ fn main() {
             0.3,
         ),
         (
+            "9d-call-suggestion",
+            PillState::Suggest {
+                text: "Appel Zoom détecté".into(),
+                action: "Enregistrer".into(),
+            },
+            false,
+            vec![],
+            1.0,
+        ),
+        (
             "9c-meeting-quiet",
             PillState::Meeting {
                 label: "Réunion · 12:34".into(),

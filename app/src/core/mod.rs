@@ -1,6 +1,7 @@
 //! Background services and their wiring. See ARCHITECTURE.md section 2.
 
 pub mod ai;
+pub mod calls;
 pub mod dictation;
 pub mod echo;
 pub mod engine;
@@ -120,6 +121,7 @@ pub struct Core {
     meeting: Mutex<Option<meeting::MeetingHandle>>,
     ai: ai::AiService,
     files: file_job::FileJobs,
+    calls: calls::CallDetector,
 }
 
 impl Core {
@@ -153,8 +155,10 @@ impl Core {
             meeting: Mutex::new(None),
             ai: ai::AiService::default(),
             files: file_job::FileJobs::default(),
+            calls: calls::CallDetector::default(),
         };
         core.start_permission_watch();
+        core.calls.spawn(core.services.clone());
         pill::spawn(core.services.clone())?;
         menu::install(&core.services);
         thread::Builder::new()
@@ -329,6 +333,7 @@ impl Core {
         let sv = &self.services;
         match cmd {
             Command::StartMeeting => {
+                sv.set_state(|s| s.call_suggestion = None);
                 if let Ok(mut slot) = self.meeting.lock()
                     && sv.state.get().meeting.is_none()
                 {
@@ -373,6 +378,7 @@ impl Core {
                 }
             }
             Command::TranscribeFile(path) => self.files.start(sv, path),
+            Command::DismissCallSuggestion => self.calls.dismiss(sv),
             Command::CancelFileJob => self.files.cancel(sv),
             Command::CancelAi => self.ai.cancel(),
             Command::TestAiProvider => self.ai.test(sv),
