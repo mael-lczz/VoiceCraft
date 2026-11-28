@@ -89,6 +89,15 @@ pub enum FailureKind {
     AiRefused,
 }
 
+/// Download of a speech model other than the one in use (Settings › Transcription).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogDownload {
+    pub model: crate::settings::TranscriptionModel,
+    pub downloaded: u64,
+    pub total: u64,
+    pub failure: Option<ModelFailure>,
+}
+
 /// An audio or video file being transcribed into a meeting.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FileJob {
@@ -172,6 +181,10 @@ pub struct LiveState {
     pub meeting_level: f32,
     /// File being transcribed (Meetings › Transcribe a file).
     pub file_job: Option<FileJob>,
+    /// Speech models fully downloaded on this Mac.
+    pub installed_models: Vec<crate::settings::TranscriptionModel>,
+    /// A speech model downloading in the background (the one in use keeps working).
+    pub catalog_download: Option<CatalogDownload>,
     /// A call seems to have started: the pill offers to record it. The name of the call app
     /// ("Zoom"), empty for a call in a browser.
     pub call_suggestion: Option<String>,
@@ -343,6 +356,12 @@ pub enum Command {
     ClearAllMeetingsChat,
     /// Transcribe again a dictation whose audio was kept after a failure.
     RetryDictation(crate::HistoryId),
+    /// Download a speech model in the background (Settings › Transcription).
+    DownloadModel(crate::settings::TranscriptionModel),
+    /// The speech model setting changed: load the chosen model.
+    ReloadModel,
+    /// Delete a downloaded speech model that is not in use.
+    DeleteModel(crate::settings::TranscriptionModel),
     /// "Not now" on the call suggestion.
     DismissCallSuggestion,
     /// Transcribe an audio or video file into a new meeting.

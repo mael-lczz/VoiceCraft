@@ -500,6 +500,31 @@ pub struct Settings {
     pub onboarding_done: bool,
     /// The user's first name: shown instead of "Me" in meetings and given to the AI.
     pub user_name: String,
+    /// Speech recognition model (open-source Parakeet models only).
+    pub transcription_model: TranscriptionModel,
+}
+
+/// Open-source speech recognition models VoiceCraft can run (Core ML, on the Mac).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TranscriptionModel {
+    /// Parakeet TDT 0.6B v3 post-trained by Moondream (best accuracy).
+    #[default]
+    ParakeetUltra,
+    /// NVIDIA's original Parakeet TDT 0.6B v3 (lighter).
+    ParakeetV3,
+}
+
+impl TranscriptionModel {
+    pub const ALL: [Self; 2] = [Self::ParakeetUltra, Self::ParakeetV3];
+
+    /// Folder / catalog id (matches `cv_models::ModelSpec::id`).
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::ParakeetUltra => "parakeet-ultra",
+            Self::ParakeetV3 => "parakeet-tdt-v3",
+        }
+    }
 }
 
 impl Settings {
@@ -522,6 +547,7 @@ impl Default for Settings {
             updates: UpdateSettings::default(),
             onboarding_done: false,
             user_name: String::new(),
+            transcription_model: TranscriptionModel::default(),
         }
     }
 }

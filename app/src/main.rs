@@ -131,7 +131,8 @@ fn transcribe_file(path: Option<&String>) -> anyhow::Result<()> {
         .collect::<Result<_, _>>()?;
     let paths = AppPaths::default_root()?;
     let store = cv_models::ModelStore::new(paths.models());
-    let dir = store.dir(cv_models::ModelSpec::parakeet_ultra());
+    let settings = cv_storage::load_settings(&paths).unwrap_or_default();
+    let dir = store.dir(core::model::spec_of(settings.transcription_model));
     let engine = Engine::spawn(Activity::new())?;
     engine.load(dir).map_err(|e| anyhow::anyhow!(e))?;
     let words = engine

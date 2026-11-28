@@ -11,6 +11,6 @@ pub use ids::{HistoryId, MeetingId, PromptId, SegmentId, VocabId};
 pub use settings::{
     AiSettings, AppCategory, AppStyles, DictationSettings, HistorySettings, Hotkey, HotkeyMode,
     InputSensitivity, MeetingSettings, Modifiers, OllamaSettings, OpenAiSettings, PressEnter,
-    ProviderKind, Retention, SETTINGS_SCHEMA_VERSION, Settings, SummaryLanguage, Theme, UiLanguage,
-    UpdateSettings, WritingStyle,
+    ProviderKind, Retention, SETTINGS_SCHEMA_VERSION, Settings, SummaryLanguage, Theme,
+    TranscriptionModel, UiLanguage, UpdateSettings, WritingStyle,
 };

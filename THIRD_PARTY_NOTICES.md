@@ -11,6 +11,7 @@ VoiceCraft downloads the model at first launch; it is not part of the app.
 | Parakeet TDT 0.6B v3 (original model) | NVIDIA | CC-BY-4.0 | https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 | — |
 | Parakeet Ultra (post-trained version) | Moondream | CC-BY-4.0 | https://huggingface.co/moondream/parakeet-ultra | Post-training of the NVIDIA model, same architecture and tokenizer |
 | Parakeet Ultra Core ML | FluidInference | CC-BY-4.0 | https://huggingface.co/FluidInference/parakeet-ultra-coreml | Conversion to Core ML; encoder quantized to int8 (linear, per channel) |
+| Parakeet TDT 0.6B v3 Core ML (optional download) | FluidInference, from NVIDIA Parakeet TDT 0.6B v3 | CC-BY-4.0 | https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml | Conversion to Core ML |
 
 Revision used: `95eaa59a39d4394f047a4dc5cce480388a60d1b6`. VoiceCraft does not modify the model files; it runs them on the Neural Engine with its own decoding code.
 Licence text: https://creativecommons.org/licenses/by/4.0/

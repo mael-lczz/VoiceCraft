@@ -1,6 +1,7 @@
 use std::sync::LazyLock;
 
 const CATALOG: &str = include_str!("../data/parakeet-ultra.sha256");
+const CATALOG_V3: &str = include_str!("../data/parakeet-tdt-v3.sha256");
 
 /// One file of a model: relative path, size in bytes, SHA-256 (lowercase hex).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +27,13 @@ static PARAKEET: LazyLock<ModelSpec> = LazyLock::new(|| ModelSpec {
     files: parse_catalog(CATALOG),
 });
 
+static PARAKEET_V3: LazyLock<ModelSpec> = LazyLock::new(|| ModelSpec {
+    id: "parakeet-tdt-v3",
+    repo: "FluidInference/parakeet-tdt-0.6b-v3-coreml".to_owned(),
+    revision: "7dd20fe6b1797d35f5e3307e8b1732d9a178edfe".to_owned(),
+    files: parse_catalog(CATALOG_V3),
+});
+
 /// Parses `"<sha256> <size> <path>"` lines; malformed lines are skipped.
 fn parse_catalog(text: &str) -> Vec<ModelFile> {
     text.lines()
@@ -47,6 +55,18 @@ impl ModelSpec {
     /// The pinned Parakeet Ultra model (D23).
     pub fn parakeet_ultra() -> &'static ModelSpec {
         &PARAKEET
+    }
+
+    /// NVIDIA's original Parakeet TDT 0.6B v3, Core ML conversion (same contract as Ultra).
+    pub fn parakeet_v3() -> &'static ModelSpec {
+        &PARAKEET_V3
+    }
+
+    /// Spec of a catalog model by id.
+    pub fn by_id(id: &str) -> Option<&'static ModelSpec> {
+        [Self::parakeet_ultra(), Self::parakeet_v3()]
+            .into_iter()
+            .find(|s| s.id == id)
     }
 
     /// Builds a custom spec (used by tests and future models).
@@ -103,5 +123,25 @@ mod tests {
     #[test]
     fn malformed_lines_are_skipped() {
         assert!(parse_catalog("nothex 12 a\n\nabc").is_empty());
+    }
+
+    #[test]
+    fn v3_catalog_is_complete() {
+        let spec = ModelSpec::parakeet_v3();
+        assert_eq!(spec.files.len(), 22);
+        assert!(
+            spec.files
+                .iter()
+                .any(|f| f.path == "Encoder.mlmodelc/weights/weight.bin")
+        );
+        assert!(
+            spec.files
+                .iter()
+                .any(|f| f.path == "parakeet_v3_vocab.json")
+        );
+        assert_eq!(
+            ModelSpec::by_id("parakeet-tdt-v3").map(|s| s.id),
+            Some("parakeet-tdt-v3")
+        );
     }
 }

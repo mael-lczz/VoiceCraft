@@ -985,7 +985,6 @@ dependencies = [
  "cv-llm",
  "cv-platform-macos",
  "cv-storage",
- "cv-transcription",
  "eframe",
  "egui",
  "png 0.17.16",

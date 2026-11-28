@@ -233,6 +233,9 @@ impl Core {
         let sv = &self.services;
         match cmd {
             Command::StartModelDownload => self.model.download(sv),
+            Command::DownloadModel(model) => self.model.download_other(sv, model),
+            Command::ReloadModel => self.model.startup(sv),
+            Command::DeleteModel(model) => self.model.delete(sv, model),
             Command::CancelModelDownload => self.model.cancel(),
             Command::RequestMicrophone => {
                 let sv2 = sv.clone();

@@ -444,6 +444,33 @@ fn summary_section(
             {
                 app.copy_text(ui.ctx(), COPY_SUMMARY, summary);
             }
+            if ui
+                .add(
+                    widgets::secondary_button(t, &app.t("meetings-export-md"))
+                        .icon(crate::icons::Icon::Download),
+                )
+                .clicked()
+            {
+                let date = format_local(meeting.started_at_ms, &app.t("datetime-format"));
+                let mut shown = meeting.clone();
+                shown.title = display_title(app, meeting);
+                let (summary_label, notes_label, transcript_label) = (
+                    app.t("meetings-summary"),
+                    app.t("meetings-my-notes"),
+                    app.t("meetings-transcript"),
+                );
+                let labels = ExportLabels {
+                    summary: &summary_label,
+                    my_notes: &notes_label,
+                    transcript: &transcript_label,
+                    me: "",
+                    them: "",
+                    file: "",
+                };
+                let text = export::summary_markdown(&shown, &date, &labels);
+                let name = export::file_name(&shown.title, &summary_label);
+                save_markdown(app, &name, &text);
+            }
         }
     });
     if !ready {
@@ -527,6 +554,21 @@ fn transcript_section(
             let text = export::transcript_text(&st.segments, &labels);
             app.copy_text(ui.ctx(), COPY_TRANSCRIPT, &text);
         }
+        if ui
+            .add_enabled(
+                !st.segments.is_empty(),
+                widgets::secondary_button(t, &app.t("meetings-export-md"))
+                    .icon(crate::icons::Icon::Download),
+            )
+            .clicked()
+        {
+            let date = format_local(meeting.started_at_ms, &app.t("datetime-format"));
+            let mut shown = meeting.clone();
+            shown.title = display_title(app, meeting);
+            let text = export::transcript_markdown(&shown, &date, &st.segments, &labels);
+            let name = export::file_name(&shown.title, &app.t("meetings-transcript"));
+            save_markdown(app, &name, &text);
+        }
     });
     if st.segments.is_empty() {
         ui.label(widgets::muted(t, app.t("meetings-transcript-empty")));
@@ -559,4 +601,17 @@ fn transcript_section(
         ui.add(egui::Label::new(job));
         ui.add_space(space::XS);
     }
+}
+
+/// Asks where to save a Markdown file, writes it, and tells the user how it went.
+fn save_markdown(app: &mut CraftApp, default_name: &str, text: &str) {
+    let Some(path) =
+        cv_platform_macos::shell::choose_save_path(&app.t("meetings-export-title"), default_name)
+    else {
+        return;
+    };
+    app.notice = Some(match std::fs::write(&path, text) {
+        Ok(()) => app.t("meetings-export-done"),
+        Err(_) => app.t("meetings-export-failed"),
+    });
 }

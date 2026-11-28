@@ -14,7 +14,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Filtre d'alphabet « Langues de dictée » (Parakeet Ultra) | Empêche les caractères d'un autre alphabet quand les langues choisies partagent le même. *v0.1 : les langues de dictée servent à détecter la langue (nettoyage, typographie) ; le filtre d'alphabet arrive en 0.2.* | 0.1 | 🟨 |
 | Aperçu en direct | Ré-analyse la fin de l'audio environ une fois par seconde et l'affiche dans la pilule. | 0.2+ | ⬜ |
 | Booster de phrases (CTC 110M) | Second modèle (~100 Mo) qui corrige l'orthographe des mots du vocabulaire. Anglais seulement. Moteur complémentaire. | 0.2+ | ⬜ |
-| Autres moteurs locaux : Parakeet v2/v3/110M/ja, Whisper (3 variantes), Cohere, Apple Speech | Catalogue de modèles locaux, en complément uniquement ; jamais moteur principal. | 0.2+ | ⬜ |
+| Choix du modèle de transcription (Réglages › Transcription) | Modèles open source uniquement : Parakeet Ultra (par défaut) et Parakeet TDT 0.6B v3 (NVIDIA), téléchargés en arrière-plan, utilisables et supprimables. Parakeet v2 (anglais), 110M et d'autres modèles open source viendront ensuite. Pas d'Apple Speech (100 % Rust). | 0.2 | 🟨 |
 | Transcription par API (Sarvam, Smallest, compatible OpenAI) et abonnement Codex | En complément. L'audio est envoyé au fournisseur choisi. | 0.2+ | ⬜ |
 
 ## 2. Dictée
@@ -94,7 +94,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Endpoint compatible OpenAI (+ presets OpenAI, Anthropic, Gemini, OpenRouter) | `POST …/chat/completions` ; clé API stockée dans le trousseau. *vérifié de bout en bout avec un serveur local de test.* | 0.1 | ✅ |
 | Claude Code (CLI) | Appel de `claude --print --output-format json …`. | 0.2+ | ⬜ |
 | Codex (CLI) | Appel de `codex exec …`. | 0.2+ | ⬜ |
-| Apple Intelligence | Via FoundationModels, par une passerelle Swift isolée. | 0.2+ | ⬜ |
+| ~~Apple Intelligence~~ | Abandonné (2026-11-28) : VoiceCraft reste 100 % Rust, sans passerelle Swift. | — | ❌ |
 | Qwen intégré (Qwen3.5-2B GGUF, llama.cpp) | Modèle exécuté dans le processus, avec Metal. | 0.2+ | ⬜ |
 | Test du modèle de notes | Test du fournisseur avec un échantillon synthétique. | 0.1 | ✅ |
 
@@ -144,4 +144,4 @@ Fait et vérifié automatiquement : 268 tests unitaires (dont les trois tests ob
 
 Reste à vérifier sur le Mac de l'utilisatrice ou de l'utilisateur (nécessite d'accorder les autorisations) : dictée réelle avec collage dans une autre app, enregistrement d'une réunion avec l'audio du système, résumé avec un vrai fournisseur d'IA, VoiceOver.
 
-Prévu pour la v0.2 (demandes ajoutées le 2026-11-27) : **prénom de l'utilisateur** — demandé dans l'onboarding et modifiable dans les réglages, utilisé à la place de « Moi » dans les transcriptions de réunion et transmis aux résumés pour que l'IA sache qui parle ; **icônes fonctionnelles dans l'interface** — à décider (voir DECISIONS D40). Également prévu : Apple Intelligence, Qwen intégré, Claude Code et Codex comme fournisseurs ; Ask sur toutes les réunions ; aperçu en direct ; moteurs complémentaires (Whisper, reconnaissance Apple) ; locuteurs ; suppression d'écho ; transcription de fichiers ; serveur MCP ; Send to Claude ; barre d'outils de la pilule ; filtre d'alphabet ; export JSON ; ouverture au démarrage.
+Prévu pour la v0.2 (demandes ajoutées le 2026-11-27) : **prénom de l'utilisateur** — demandé dans l'onboarding et modifiable dans les réglages, utilisé à la place de « Moi » dans les transcriptions de réunion et transmis aux résumés pour que l'IA sache qui parle ; **icônes fonctionnelles dans l'interface** — à décider (voir DECISIONS D40). Également prévu : Qwen intégré, Claude Code et Codex comme fournisseurs ; Ask sur toutes les réunions ; aperçu en direct ; moteurs complémentaires (Whisper, reconnaissance Apple) ; locuteurs ; suppression d'écho ; transcription de fichiers ; serveur MCP ; Send to Claude ; barre d'outils de la pilule ; filtre d'alphabet ; export JSON ; ouverture au démarrage.

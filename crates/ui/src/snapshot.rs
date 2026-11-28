@@ -102,7 +102,14 @@ const STEPS: &[(&str, Screen, bool)] = &[
     ("28-settings-prompts-chat", Screen::PromptsChat, false),
     ("29-meetings-ask-all", Screen::AskAll, false),
     ("30-files", Screen::Section(Section::Files), false),
+    (
+        "34-settings-transcription",
+        Screen::Settings(SettingsTab::Transcription),
+        false,
+    ),
     ("31-files-dark", Screen::Section(Section::Files), true),
+    ("32-stats", Screen::Section(Section::Stats), false),
+    ("33-stats-dark", Screen::Section(Section::Stats), true),
     (
         "27-meeting-chat-dark",
         Screen::MeetingTab(MeetingTab::Chat),

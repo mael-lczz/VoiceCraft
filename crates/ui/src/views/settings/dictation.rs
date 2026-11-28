@@ -2,15 +2,13 @@
 
 use cv_domain::app::{Command, PrivacyPaneId, ShortcutCapture, ShortcutRejection};
 use cv_domain::settings::{Hotkey, HotkeyMode, InputSensitivity};
-use cv_transcription::registry::{EngineId, EngineRegistry, EngineRole};
 use egui::{DragValue, RichText, Slider, Stroke, Ui};
 
 use super::choices::toggle_language;
 use super::{SettingsView, switch_hint, toggle};
 use crate::app::CraftApp;
 use crate::format::hotkey_keys;
-use crate::theme::{self, Tokens, size, space};
-use crate::views::model_status_text;
+use crate::theme::{self, Tokens, space};
 use crate::widgets;
 
 /// Room kept for the percentage shown after the volume slider.
@@ -64,8 +62,6 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
     smart(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-dictation-languages"));
     languages(ui, app, t);
-    widgets::section_header(ui, t, &app.t("settings-engine"));
-    engine(ui, app, t);
 }
 
 /// Smarter dictation: numbers, AI clean-up with a style per kind of app, Enter, volume.
@@ -527,38 +523,4 @@ fn languages(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
             });
         }
     }
-}
-
-fn engine(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
-    let registry = EngineRegistry::new();
-    let has_primary = registry
-        .engines()
-        .iter()
-        .any(|e| e.role == EngineRole::Primary && e.id == EngineId::ParakeetUltra);
-    widgets::card(ui, t, |ui| {
-        if has_primary {
-            ui.label(
-                RichText::new(app.t("settings-engine-parakeet"))
-                    .size(size::HEADING)
-                    .family(theme::semibold())
-                    .color(t.ink),
-            );
-        }
-        ui.label(model_status_text(app, &app.state.model));
-        ui.label(widgets::muted(t, app.t("settings-engine-permanent")));
-        ui.add_space(space::S);
-        for (id, key) in [
-            (EngineId::WhisperLargeV3Turbo, "settings-engine-whisper"),
-            (EngineId::AppleSpeech, "settings-engine-apple-speech"),
-        ] {
-            // Only engines the registry does not offer yet are listed as "later".
-            let available = registry.engines().iter().any(|e| e.id == id);
-            if !available {
-                ui.label(widgets::muted(
-                    t,
-                    app.t_args("settings-engine-later", &[("name", app.t(key).into())]),
-                ));
-            }
-        }
-    });
 }

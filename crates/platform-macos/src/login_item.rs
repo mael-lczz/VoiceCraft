@@ -45,13 +45,32 @@ fn service() -> Option<Retained<AnyObject>> {
     unsafe { msg_send![class, mainAppService] }
 }
 
-fn status() -> Status {
+fn read_status() -> Status {
     let Some(service) = service() else {
         return Status::NotFound;
     };
     // SAFETY: `-status` returns an NSInteger.
     let raw: isize = unsafe { msg_send![&*service, status] };
     parse_status(raw)
+}
+
+/// Last status read, and when: asking macOS is slow (an IPC round trip), and the settings
+/// page draws every frame.
+static CACHE: std::sync::Mutex<Option<(std::time::Instant, Status)>> = std::sync::Mutex::new(None);
+const CACHE_FOR: std::time::Duration = std::time::Duration::from_secs(3);
+
+fn status() -> Status {
+    if let Ok(cache) = CACHE.lock()
+        && let Some((at, status)) = *cache
+        && at.elapsed() < CACHE_FOR
+    {
+        return status;
+    }
+    let status = read_status();
+    if let Ok(mut cache) = CACHE.lock() {
+        *cache = Some((std::time::Instant::now(), status));
+    }
+    status
 }
 
 /// True when the app is registered and approved to open at login.
@@ -74,6 +93,9 @@ pub fn set_enabled(on: bool) -> Result<(), LoginItemError> {
         // SAFETY: `-unregisterAndReturnError:` follows the NSError out-parameter convention.
         unsafe { msg_send![&*service, unregisterAndReturnError: _] }
     };
+    if let Ok(mut cache) = CACHE.lock() {
+        *cache = None;
+    }
     result.map_err(|e| LoginItemError::Failed(e.localizedDescription().to_string()))
 }
 

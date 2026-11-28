@@ -33,27 +33,30 @@ pub enum Section {
     Meetings,
     Files,
     History,
+    Stats,
     Vocabulary,
     Settings,
 }
 
 impl Section {
-    pub const ALL: [Section; 6] = [
+    pub const ALL: [Section; 7] = [
         Section::Home,
         Section::Meetings,
         Section::Files,
         Section::History,
+        Section::Stats,
         Section::Vocabulary,
         Section::Settings,
     ];
 
-    const SHORTCUT_KEYS: [Key; 6] = [
+    const SHORTCUT_KEYS: [Key; 7] = [
         Key::Num1,
         Key::Num2,
         Key::Num3,
         Key::Num4,
         Key::Num5,
         Key::Num6,
+        Key::Num7,
     ];
 
     /// Icon shown before the name in the sidebar.
@@ -64,6 +67,7 @@ impl Section {
             Section::Meetings => Icon::Meetings,
             Section::Files => Icon::File,
             Section::History => Icon::History,
+            Section::Stats => Icon::Clock,
             Section::Vocabulary => Icon::Vocabulary,
             Section::Settings => Icon::Settings,
         }
@@ -98,6 +102,7 @@ pub struct CraftApp {
     pub onboarding: OnboardingView,
     pub meetings: MeetingsView,
     pub files: crate::views::files::FilesView,
+    pub stats: crate::views::stats::StatsView,
     pub settings_view: SettingsView,
     pub panel: PanelState,
     /// Application icon, uploaded on the first frame.
@@ -128,6 +133,7 @@ impl CraftApp {
             onboarding: OnboardingView::default(),
             meetings: MeetingsView::default(),
             files: crate::views::files::FilesView::default(),
+            stats: crate::views::stats::StatsView::default(),
             settings_view: SettingsView::default(),
             panel: PanelState::default(),
             icon: None,
@@ -205,6 +211,7 @@ impl CraftApp {
             Section::Meetings => self.t("nav-meetings"),
             Section::Files => self.t("nav-files"),
             Section::History => self.t("nav-history"),
+            Section::Stats => self.t("nav-stats"),
             Section::Vocabulary => self.t("nav-vocabulary"),
             Section::Settings => self.t("nav-settings"),
         }
@@ -361,6 +368,7 @@ impl CraftApp {
             Section::Meetings => views::meetings::show(ui, self),
             Section::Files => views::files::show(ui, self),
             Section::History => views::history::show(ui, self),
+            Section::Stats => views::stats::show(ui, self),
             Section::Vocabulary => views::vocabulary::show(ui, self),
             Section::Settings => views::settings::show(ui, self),
         }

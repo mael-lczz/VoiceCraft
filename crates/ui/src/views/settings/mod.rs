@@ -9,6 +9,7 @@ mod licences;
 mod meetings;
 mod permissions;
 mod prompts;
+mod transcription;
 
 use std::collections::HashMap;
 
@@ -32,6 +33,7 @@ pub enum SettingsTab {
     #[default]
     General,
     Dictation,
+    Transcription,
     Meetings,
     Prompts,
     History,
@@ -39,9 +41,10 @@ pub enum SettingsTab {
 }
 
 impl SettingsTab {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::General,
         Self::Dictation,
+        Self::Transcription,
         Self::Meetings,
         Self::Prompts,
         Self::History,
@@ -52,6 +55,7 @@ impl SettingsTab {
         match self {
             Self::General => "settings-tab-general",
             Self::Dictation => "settings-tab-dictation",
+            Self::Transcription => "settings-tab-transcription",
             Self::Meetings => "settings-tab-meetings",
             Self::Prompts => "settings-tab-prompts",
             Self::History => "settings-tab-history",
@@ -137,6 +141,7 @@ impl SettingsView {
                 match self.tab {
                     SettingsTab::General => general::show(ui, app, self, &t),
                     SettingsTab::Dictation => dictation::show(ui, app, self, &t),
+                    SettingsTab::Transcription => transcription::show(ui, app, &t),
                     SettingsTab::Meetings => meetings::show(ui, app, self, &t),
                     SettingsTab::Prompts => prompts::show(ui, app, self, &t),
                     SettingsTab::History => history::show(ui, app, self, &t),

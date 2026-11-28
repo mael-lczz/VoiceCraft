@@ -6,6 +6,7 @@ pub mod home;
 pub mod meetings;
 pub mod onboarding;
 pub mod settings;
+pub mod stats;
 pub mod vocabulary;
 
 use cv_domain::app::{FailureKind, ModelFailure, ModelState, Permission};

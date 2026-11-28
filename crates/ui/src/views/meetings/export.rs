@@ -134,10 +134,60 @@ pub fn markdown(
     out.trim_end().to_owned() + "\n"
 }
 
+/// Markdown of the transcript alone (title, date, then one line per segment).
+pub fn transcript_markdown(
+    meeting: &Meeting,
+    date: &str,
+    segments: &[Segment],
+    labels: &ExportLabels<'_>,
+) -> String {
+    let mut only = meeting.clone();
+    only.summary = None;
+    only.my_notes.clear();
+    markdown(&only, date, segments, labels)
+}
+
+/// Markdown of the summary alone (title, date, summary).
+pub fn summary_markdown(meeting: &Meeting, date: &str, labels: &ExportLabels<'_>) -> String {
+    let mut only = meeting.clone();
+    only.my_notes.clear();
+    markdown(&only, date, &[], labels)
+}
+
+/// A file name from a meeting title: no path separators or characters macOS dislikes.
+pub fn file_name(title: &str, suffix: &str) -> String {
+    let clean: String = title
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | ':' | '\\' | '\n' | '\r') {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let clean = clean.trim().trim_start_matches('.');
+    let base = if clean.is_empty() {
+        "VoiceCraft"
+    } else {
+        clean
+    };
+    format!("{base} - {suffix}.md")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use cv_domain::{MeetingId, SegmentId};
+
+    #[test]
+    fn export_file_names_are_safe() {
+        assert_eq!(
+            file_name("28/11/2026 à 19:04", "Transcription"),
+            "28-11-2026 à 19-04 - Transcription.md"
+        );
+        assert_eq!(file_name("  ", "Résumé"), "VoiceCraft - Résumé.md");
+    }
     use cv_storage::MeetingStatus;
 
     const LABELS: ExportLabels<'static> = ExportLabels {

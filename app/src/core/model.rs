@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-use cv_domain::app::{ModelFailure, ModelState};
+use cv_domain::TranscriptionModel;
+use cv_domain::app::{CatalogDownload, ModelFailure, ModelState};
 use cv_models::{DownloadError, Downloader, ModelSpec, ModelStatus, ModelStore, UreqSource};
 
 use super::Services;
@@ -21,6 +22,16 @@ fn failure(e: &DownloadError) -> ModelFailure {
         DownloadError::HashMismatch { .. } => ModelFailure::Corrupted,
         DownloadError::Cancelled | DownloadError::Io(_) => ModelFailure::Other,
     }
+}
+
+/// Catalog spec of a speech model.
+pub fn spec_of(model: TranscriptionModel) -> &'static ModelSpec {
+    ModelSpec::by_id(model.id()).unwrap_or_else(ModelSpec::parakeet_ultra)
+}
+
+/// Spec of the model chosen in the settings.
+fn active_spec(sv: &Services) -> &'static ModelSpec {
+    spec_of(sv.settings().transcription_model)
 }
 
 /// Model controller (one download at a time).
@@ -40,9 +51,20 @@ impl ModelController {
         }
     }
 
-    /// Startup check: loads the model if installed, otherwise reports it missing.
+    /// Publishes which catalog models are fully downloaded.
+    fn refresh_installed(&self, sv: &Services) {
+        let installed: Vec<TranscriptionModel> = TranscriptionModel::ALL
+            .into_iter()
+            .filter(|m| self.store.status(spec_of(*m)) == ModelStatus::Installed)
+            .collect();
+        sv.set_state(|s| s.installed_models = installed);
+    }
+
+    /// Startup check (also used after the model setting changed): loads the chosen model if
+    /// installed, otherwise reports it missing.
     pub fn startup(&self, sv: &Services) {
-        let spec = ModelSpec::parakeet_ultra();
+        self.refresh_installed(sv);
+        let spec = active_spec(sv);
         match self.store.status(spec) {
             ModelStatus::Installed => self.load(sv),
             ModelStatus::Partial { .. } | ModelStatus::Missing => {
@@ -52,7 +74,7 @@ impl ModelController {
     }
 
     fn load(&self, sv: &Services) {
-        let spec = ModelSpec::parakeet_ultra();
+        let spec = active_spec(sv);
         let dir = self.store.dir(spec);
         let sv = sv.clone();
         let _ = thread::Builder::new()
@@ -78,7 +100,7 @@ impl ModelController {
         let _ = thread::Builder::new()
             .name("cv-model-download".into())
             .spawn(move || {
-                let spec = ModelSpec::parakeet_ultra();
+                let spec = active_spec(&sv);
                 let downloader =
                     Downloader::with_default_space(this.store.clone(), Arc::new(UreqSource::new()));
                 let total = spec.total_size();
@@ -98,13 +120,69 @@ impl ModelController {
                 });
                 this.running.store(false, Ordering::SeqCst);
                 match result {
-                    Ok(()) => this.load(&sv),
+                    Ok(()) => {
+                        this.refresh_installed(&sv);
+                        this.load(&sv);
+                    }
                     Err(DownloadError::Cancelled) => {
                         sv.set_state(|s| s.model = ModelState::Missing)
                     }
                     Err(e) => sv.set_state(|s| s.model = ModelState::Failed(failure(&e))),
                 }
             });
+    }
+
+    /// Downloads another catalog model in the background; the model in use keeps working.
+    pub fn download_other(&self, sv: &Services, model: TranscriptionModel) {
+        if self.running.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        self.cancel.store(false, Ordering::SeqCst);
+        let this = self.clone();
+        let sv = sv.clone();
+        let _ = thread::Builder::new()
+            .name("cv-model-catalog".into())
+            .spawn(move || {
+                let spec = spec_of(model);
+                let downloader =
+                    Downloader::with_default_space(this.store.clone(), Arc::new(UreqSource::new()));
+                let total = spec.total_size();
+                let publish = |downloaded: u64, total: u64, failure: Option<ModelFailure>| {
+                    sv.set_state(|s| {
+                        s.catalog_download = Some(CatalogDownload {
+                            model,
+                            downloaded,
+                            total,
+                            failure,
+                        })
+                    });
+                };
+                publish(0, total, None);
+                let result = downloader.download(spec, &this.cancel, &mut |p| {
+                    publish(p.downloaded, p.total, None);
+                });
+                this.running.store(false, Ordering::SeqCst);
+                match result {
+                    Ok(()) => {
+                        sv.set_state(|s| s.catalog_download = None);
+                        this.refresh_installed(&sv);
+                    }
+                    Err(DownloadError::Cancelled) => sv.set_state(|s| s.catalog_download = None),
+                    Err(e) => publish(0, total, Some(failure(&e))),
+                }
+            });
+    }
+
+    /// Deletes a downloaded model that is not in use.
+    pub fn delete(&self, sv: &Services, model: TranscriptionModel) {
+        if model == sv.settings().transcription_model {
+            return;
+        }
+        let spec = spec_of(model);
+        if let Some(folder) = self.store.dir(spec).parent() {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+        self.refresh_installed(sv);
     }
 
     /// Asks a running download to stop (the partial file is kept for resume).
