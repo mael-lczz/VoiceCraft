@@ -109,6 +109,13 @@ vocab-confirm-delete-body = Cette entrée sera retirée du vocabulaire.
 
 onboarding-title = Configurer VoiceCraft
 onboarding-step-of = Étape { $current } sur { $total }
+onboarding-step-name = Bienvenue
+title-onboarding-name = Bienvenue, *on fait connaissance ?*
+onboarding-name-intro = Comment vous appelez-vous ? Votre prénom remplace « Moi » dans les réunions et aide l’IA à savoir qui parle dans les résumés.
+onboarding-name-note = Facultatif. Il reste sur ce Mac et se modifie dans Réglages › Général.
+settings-user-name = Prénom
+settings-user-name-hint = Votre prénom
+settings-user-name-help = Remplace « Moi » dans les réunions et indique à l’IA qui vous êtes.
 onboarding-step-permissions = Autorisations
 onboarding-step-model = Modèle vocal
 onboarding-step-try = Essayer

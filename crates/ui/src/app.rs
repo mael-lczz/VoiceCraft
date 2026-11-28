@@ -128,6 +128,13 @@ impl CraftApp {
         let _ = self.shared.commands.send(command);
     }
 
+    /// Label of the user's side in meetings: their first name, or "Me".
+    pub fn me_label(&self) -> String {
+        self.settings
+            .user_name()
+            .map_or_else(|| self.t("meeting-speaker-me"), str::to_owned)
+    }
+
     /// Applies an edit to the settings, saves it, and tells the services.
     pub fn edit_settings(&mut self, edit: impl FnOnce(&mut Settings)) {
         let mut new = self.settings.clone();

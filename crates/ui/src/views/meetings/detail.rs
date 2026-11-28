@@ -640,7 +640,7 @@ fn transcript_section(
     st: &DetailState,
     meeting: &Meeting,
 ) {
-    let me = app.t("meeting-speaker-me");
+    let me = app.me_label();
     let them = app.t("meeting-speaker-them");
     let labels = ExportLabels {
         summary: &app.t("meetings-summary"),

@@ -324,11 +324,11 @@ fn transcript(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
                         );
                     }
                     for (me, text) in &app.panel.transcript {
-                        let who = app.t(if *me {
-                            "meeting-speaker-me"
+                        let who = if *me {
+                            app.me_label()
                         } else {
-                            "meeting-speaker-them"
-                        });
+                            app.t("meeting-speaker-them")
+                        };
                         ui.label(
                             RichText::new(who)
                                 .size(size::SMALL)

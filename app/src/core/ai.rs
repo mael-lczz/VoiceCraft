@@ -76,6 +76,26 @@ fn prompt_body(sv: &Services, id: Option<PromptId>, kind: PromptKind) -> String 
     DefaultPrompts::get(prompt_lang(sv), which).to_owned()
 }
 
+/// Label of the user's side in transcripts sent to the AI: their first name, or "Me".
+fn me_label(sv: &Services) -> String {
+    sv.settings()
+        .user_name()
+        .map_or_else(|| sv.t("meeting-speaker-me"), str::to_owned)
+}
+
+/// Adds who is who to a prompt when the user gave their first name.
+fn with_speakers(sv: &Services, body: String) -> String {
+    match sv.settings().user_name() {
+        Some(name) => format!(
+            "{}\n\nIn the transcript, \"{name}\" is the user, who recorded the meeting; \"{}\" \
+             are the other participants. Refer to the user by this first name when relevant.",
+            body.trim_end(),
+            sv.t("meeting-speaker-them")
+        ),
+        None => body,
+    }
+}
+
 fn language_code(lang: &SummaryLanguage) -> Option<String> {
     match lang {
         SummaryLanguage::SameAsMeeting => None,
@@ -109,7 +129,7 @@ impl AiService {
         self.spawn(sv, move |sv, cancel| {
             let settings = sv.settings();
             let prompt = prompt.or(settings.meetings.summary_prompt_id);
-            let body = prompt_body(sv, prompt, PromptKind::Summary);
+            let body = with_speakers(sv, prompt_body(sv, prompt, PromptKind::Summary));
             let Ok(m) = sv.storage.get_meeting(meeting) else {
                 return;
             };
@@ -120,7 +140,7 @@ impl AiService {
                 .into_iter()
                 .map(|s| {
                     let who = match s.source {
-                        SegmentSource::Me => sv.t("meeting-speaker-me"),
+                        SegmentSource::Me => me_label(sv),
                         SegmentSource::Them => sv.t("meeting-speaker-them"),
                     };
                     format!("{who}: {}", s.text)
@@ -306,7 +326,7 @@ impl AiService {
                 .into_iter()
                 .map(|s| {
                     let who = match s.source {
-                        SegmentSource::Me => sv.t("meeting-speaker-me"),
+                        SegmentSource::Me => me_label(sv),
                         SegmentSource::Them => sv.t("meeting-speaker-them"),
                     };
                     format!("{who}: {}", s.text.trim())
@@ -320,7 +340,7 @@ impl AiService {
                 notes: m.my_notes.clone(),
                 transcript,
             };
-            let body = prompt_body(sv, None, PromptKind::Ask);
+            let body = with_speakers(sv, prompt_body(sv, None, PromptKind::Ask));
             let req = meeting_chat_request(&body, &source, &history, &question);
             sv.set_state(|s| {
                 s.ai = Some(AiTask::Answering {

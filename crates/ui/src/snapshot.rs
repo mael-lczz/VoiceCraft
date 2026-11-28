@@ -27,9 +27,10 @@ enum Screen {
 }
 
 const STEPS: &[(&str, Screen, bool)] = &[
-    ("01-onboarding-permissions", Screen::Onboarding(0), false),
-    ("02-onboarding-model", Screen::Onboarding(1), false),
-    ("03-onboarding-try", Screen::Onboarding(2), false),
+    ("00-onboarding-name", Screen::Onboarding(0), false),
+    ("01-onboarding-permissions", Screen::Onboarding(1), false),
+    ("02-onboarding-model", Screen::Onboarding(2), false),
+    ("03-onboarding-try", Screen::Onboarding(3), false),
     ("04-home", Screen::Section(Section::Home), false),
     ("05-meetings", Screen::Section(Section::Meetings), false),
     ("06-meeting-detail", Screen::MeetingDetail, false),

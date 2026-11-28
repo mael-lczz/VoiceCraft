@@ -109,6 +109,13 @@ vocab-confirm-delete-body = This entry will be removed from the vocabulary.
 
 onboarding-title = Set up VoiceCraft
 onboarding-step-of = Step { $current } of { $total }
+onboarding-step-name = Welcome
+title-onboarding-name = Welcome, *shall we get acquainted?*
+onboarding-name-intro = What's your first name? It replaces "Me" in meetings and helps the AI know who is speaking in summaries.
+onboarding-name-note = Optional. It stays on this Mac and can be changed in Settings › General.
+settings-user-name = First name
+settings-user-name-hint = Your first name
+settings-user-name-help = Replaces "Me" in meetings and tells the AI who you are.
 onboarding-step-permissions = Permissions
 onboarding-step-model = Speech model
 onboarding-step-try = Try it

@@ -316,6 +316,15 @@ pub struct Settings {
     pub history: HistorySettings,
     pub updates: UpdateSettings,
     pub onboarding_done: bool,
+    /// The user's first name: shown instead of "Me" in meetings and given to the AI.
+    pub user_name: String,
+}
+
+impl Settings {
+    /// The user's first name, if one was given.
+    pub fn user_name(&self) -> Option<&str> {
+        Some(self.user_name.trim()).filter(|n| !n.is_empty())
+    }
 }
 
 impl Default for Settings {
@@ -330,6 +339,7 @@ impl Default for Settings {
             history: HistorySettings::default(),
             updates: UpdateSettings::default(),
             onboarding_done: false,
+            user_name: String::new(),
         }
     }
 }

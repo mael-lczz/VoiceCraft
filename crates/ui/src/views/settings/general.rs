@@ -12,11 +12,29 @@ use crate::theme::{self, Tokens, size, space};
 use crate::widgets;
 
 pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens) {
+    user_name(ui, app, view, t);
     appearance(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-updates"));
     updates(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-about"));
     about(ui, app, view, t);
+}
+
+/// First name, used instead of "Me" in meetings and given to the AI.
+fn user_name(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens) {
+    let current = app.settings.user_name.clone();
+    let label = app.t("settings-user-name");
+    let hint = app.t("settings-user-name-hint");
+    let help = app.t("settings-user-name-help");
+    let typed = widgets::form_row(ui, t, &label, Some(&help), |ui, id| {
+        let (response, done) =
+            super::text_field(ui, &mut view.buffers, "user_name", &current, &hint);
+        response.labelled_by(id);
+        done
+    });
+    if let Some(name) = typed {
+        app.edit_settings(|s| s.user_name = name.trim().to_owned());
+    }
 }
 
 fn appearance(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {

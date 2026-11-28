@@ -1,4 +1,4 @@
-//! Onboarding: permissions, model download, first dictation.
+//! Onboarding: first name, permissions, model download, first dictation.
 
 use cv_domain::app::{Command, ModelState, Permission, PrivacyPaneId};
 use egui::{Align, CornerRadius, Layout, RichText, ScrollArea, Sense, TextEdit, Ui, vec2};
@@ -9,7 +9,9 @@ use crate::format::{hotkey_keys, progress_fraction};
 use crate::theme::{self, Tokens, radius, size, space};
 use crate::widgets;
 
-const STEPS: usize = 3;
+const STEPS: usize = 4;
+const STEP_NAME: usize = 0;
+const STEP_MODEL: usize = 2;
 
 #[derive(Default)]
 pub struct OnboardingView {
@@ -17,6 +19,8 @@ pub struct OnboardingView {
     try_text: String,
     auto_started: bool,
     focus_try: bool,
+    /// First name being typed (saved when leaving the first step).
+    name: Option<String>,
 }
 
 pub fn show(ui: &mut Ui, app: &mut CraftApp) {
@@ -31,8 +35,8 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp) {
 /// Whether the Next button is enabled on a step.
 fn can_advance(step: usize, model: &ModelState) -> bool {
     match step {
-        0 => true,
-        1 => *model == ModelState::Ready,
+        0 | 1 => true,
+        STEP_MODEL => *model == ModelState::Ready,
         _ => false,
     }
 }
@@ -43,15 +47,16 @@ impl OnboardingView {
         self.step_indicator(ui, app, &t);
         ui.add_space(space::S);
         let title_key = match self.step {
-            0 => app.t("title-onboarding-permissions"),
-            1 => app.t("title-onboarding-model"),
+            STEP_NAME => app.t("title-onboarding-name"),
+            1 => app.t("title-onboarding-permissions"),
+            STEP_MODEL => app.t("title-onboarding-model"),
             _ => app.t("title-onboarding-try"),
         };
         widgets::page_title(ui, &t, &title_key);
         ui.add_space(space::S);
 
         // Start the download when the model step is reached and the model is missing.
-        if self.step == 1 && app.state.model == ModelState::Missing && !self.auto_started {
+        if self.step == STEP_MODEL && app.state.model == ModelState::Missing && !self.auto_started {
             self.auto_started = true;
             app.send(Command::StartModelDownload);
         }
@@ -64,8 +69,9 @@ impl OnboardingView {
                     .id_salt("onboarding-scroll")
                     .auto_shrink([false, false])
                     .show(ui, |ui| match self.step {
-                        0 => permissions_step(ui, app, &t),
-                        1 => model_step(ui, app, &t),
+                        STEP_NAME => self.name_step(ui, app, &t),
+                        1 => permissions_step(ui, app, &t),
+                        STEP_MODEL => model_step(ui, app, &t),
                         _ => self.try_step(ui, app, &t),
                     });
             });
@@ -75,6 +81,7 @@ impl OnboardingView {
     /// Three small pills (the current one is violet and longer) and the step counter.
     fn step_indicator(&self, ui: &mut Ui, app: &CraftApp, t: &Tokens) {
         let names = [
+            app.t("onboarding-step-name"),
             app.t("onboarding-step-permissions"),
             app.t("onboarding-step-model"),
             app.t("onboarding-step-try"),
@@ -128,6 +135,11 @@ impl OnboardingView {
                         )
                         .clicked()
                     {
+                        if self.step == STEP_NAME
+                            && let Some(name) = self.name.take()
+                        {
+                            app.edit_settings(|s| s.user_name = name.trim().to_owned());
+                        }
                         self.step += 1;
                         self.focus_try = self.step + 1 == STEPS;
                     }
@@ -140,6 +152,28 @@ impl OnboardingView {
                     app.section = Section::Home;
                 }
             });
+        });
+    }
+
+    /// Optional first name, shown instead of "Me" in meetings and given to the AI.
+    fn name_step(&mut self, ui: &mut Ui, app: &CraftApp, t: &Tokens) {
+        let name = self
+            .name
+            .get_or_insert_with(|| app.settings.user_name.clone());
+        widgets::card(ui, t, |ui| {
+            ui.label(app.t("onboarding-name-intro"));
+            ui.add_space(space::S);
+            let response = ui.add(
+                TextEdit::singleline(name)
+                    .hint_text(app.t("settings-user-name-hint"))
+                    .desired_width(320.0)
+                    .min_size(vec2(0.0, theme::CONTROL_HEIGHT)),
+            );
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::TextInput, true, app.t("settings-user-name"))
+            });
+            ui.add_space(space::XS);
+            ui.label(widgets::small_muted(t, app.t("onboarding-name-note")));
         });
     }
 
@@ -340,9 +374,10 @@ mod tests {
     #[test]
     fn next_rules() {
         assert!(can_advance(0, &ModelState::Missing));
-        assert!(!can_advance(1, &ModelState::Loading));
-        assert!(!can_advance(1, &ModelState::Failed(ModelFailure::Offline)));
-        assert!(can_advance(1, &ModelState::Ready));
-        assert!(!can_advance(2, &ModelState::Ready));
+        assert!(can_advance(1, &ModelState::Missing));
+        assert!(!can_advance(2, &ModelState::Loading));
+        assert!(!can_advance(2, &ModelState::Failed(ModelFailure::Offline)));
+        assert!(can_advance(2, &ModelState::Ready));
+        assert!(!can_advance(3, &ModelState::Ready));
     }
 }
