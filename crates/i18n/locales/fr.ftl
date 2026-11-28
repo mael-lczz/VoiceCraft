@@ -382,3 +382,5 @@ permission-accessibility-stale-help = Déjà activé dans les Réglages Système
 permission-relaunch = Relancer VoiceCraft
 
 panel-transcript-waiting = La transcription apparaît ici au fil de la réunion, quelques secondes après chaque pause.
+
+prompt-name-lecture = Cours

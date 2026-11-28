@@ -1,6 +1,9 @@
 //! Meeting recording: microphone ("Me") and system audio ("Them"), cut into segments at
 //! pauses, transcribed in the background and saved as they arrive.
 //!
+//! Dictation keeps working during a meeting; while it records, the meeting's microphone
+//! track is silenced so dictated text does not end up in the meeting transcript.
+//!
 //! Stop rule: the session only ends on `Command::StopMeeting`, which only the Stop button of
 //! a meeting view sends. Closing windows or clicking the pill never reaches this code.
 
@@ -141,7 +144,10 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         if let Some(rec) = mic.as_mut()
             && let Ok(new) = rec.poll()
         {
-            let samples: Vec<f32> = if muted.load(Ordering::SeqCst) {
+            // While the user dictates (push-to-talk works during a meeting), their words go
+            // to the dictation, not into the meeting transcript: the "Me" track is silenced.
+            let dictating = sv.activity.count(ActivityKind::Dictating) > 0;
+            let samples: Vec<f32> = if muted.load(Ordering::SeqCst) || dictating {
                 vec![0.0; new.len()]
             } else {
                 new.to_vec()

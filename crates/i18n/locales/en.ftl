@@ -382,3 +382,5 @@ permission-accessibility-stale-help = Already switched on in System Settings? ma
 permission-relaunch = Relaunch VoiceCraft
 
 panel-transcript-waiting = The transcript appears here as the meeting goes on, a few seconds after each pause.
+
+prompt-name-lecture = Lecture notes

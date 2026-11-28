@@ -20,6 +20,8 @@ pub enum PromptTemplate {
     SummaryTeamStandup,
     /// Interview.
     SummaryInterview,
+    /// Lecture or class notes.
+    SummaryLecture,
     /// Merge of several meetings.
     MergeDefault,
     /// Question about meetings.
@@ -28,11 +30,12 @@ pub enum PromptTemplate {
 
 impl PromptTemplate {
     /// Every template, in seeding order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::SummaryDefault,
         Self::SummaryClientReport,
         Self::SummaryTeamStandup,
         Self::SummaryInterview,
+        Self::SummaryLecture,
         Self::MergeDefault,
         Self::AskDefault,
     ];
@@ -44,6 +47,7 @@ impl PromptTemplate {
             Self::SummaryClientReport => "summary-client-report",
             Self::SummaryTeamStandup => "summary-team-standup",
             Self::SummaryInterview => "summary-interview",
+            Self::SummaryLecture => "summary-lecture",
             Self::MergeDefault => "merge-default",
             Self::AskDefault => "ask-default",
         }
@@ -56,6 +60,7 @@ impl PromptTemplate {
             Self::SummaryClientReport => "prompt-name-client-report",
             Self::SummaryTeamStandup => "prompt-name-team-standup",
             Self::SummaryInterview => "prompt-name-interview",
+            Self::SummaryLecture => "prompt-name-lecture",
             Self::MergeDefault => "prompt-name-merge-default",
             Self::AskDefault => "prompt-name-ask-default",
         }
@@ -95,6 +100,8 @@ impl DefaultPrompts {
             (Fr, SummaryTeamStandup) => include_str!("../prompts/fr/summary-team-standup.md"),
             (En, SummaryInterview) => include_str!("../prompts/en/summary-interview.md"),
             (Fr, SummaryInterview) => include_str!("../prompts/fr/summary-interview.md"),
+            (En, SummaryLecture) => include_str!("../prompts/en/summary-lecture.md"),
+            (Fr, SummaryLecture) => include_str!("../prompts/fr/summary-lecture.md"),
             (En, MergeDefault) => include_str!("../prompts/en/merge-default.md"),
             (Fr, MergeDefault) => include_str!("../prompts/fr/merge-default.md"),
             (En, AskDefault) => include_str!("../prompts/en/ask-default.md"),
@@ -180,6 +187,7 @@ mod tests {
                 "summary-client-report",
                 "summary-team-standup",
                 "summary-interview",
+                "summary-lecture",
                 "merge-default",
                 "ask-default"
             ]
@@ -187,14 +195,14 @@ mod tests {
         let mut names: Vec<_> = PromptTemplate::ALL.iter().map(|t| t.name_key()).collect();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 6);
+        assert_eq!(names.len(), 7);
     }
 
     #[test]
     fn seeds_shape() {
         let s = seeds(PromptLang::Fr);
-        assert_eq!(s.len(), 6);
-        assert_eq!(s.iter().filter(|x| x.kind == SeedKind::Summary).count(), 4);
+        assert_eq!(s.len(), 7);
+        assert_eq!(s.iter().filter(|x| x.kind == SeedKind::Summary).count(), 5);
         assert_eq!(s.iter().filter(|x| x.is_default).count(), 3);
         assert!(s.iter().any(|x| x.kind == SeedKind::Merge && x.is_default));
         assert!(s.iter().any(|x| x.kind == SeedKind::Ask && x.is_default));
