@@ -219,6 +219,11 @@ pub fn bundle_path() -> String {
 /// Shows the system "Open" dialog for one audio or video file. Main thread only (returns
 /// `None` elsewhere, or when the user cancels).
 pub fn choose_media_file(title: &str) -> Option<std::path::PathBuf> {
+    choose_file(title, MEDIA_EXTENSIONS)
+}
+
+/// Shows the system "Open" dialog for one file with one of `extensions`. Main thread only.
+pub fn choose_file(title: &str, extensions: &[&str]) -> Option<std::path::PathBuf> {
     use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
     let mtm = MainThreadMarker::new()?;
     let panel = NSOpenPanel::openPanel(mtm);
@@ -226,10 +231,8 @@ pub fn choose_media_file(title: &str) -> Option<std::path::PathBuf> {
     panel.setCanChooseDirectories(false);
     panel.setAllowsMultipleSelection(false);
     panel.setMessage(Some(&NSString::from_str(title)));
-    let extensions: Vec<Retained<NSString>> = MEDIA_EXTENSIONS
-        .iter()
-        .map(|e| NSString::from_str(e))
-        .collect();
+    let extensions: Vec<Retained<NSString>> =
+        extensions.iter().map(|e| NSString::from_str(e)).collect();
     let types = objc2_foundation::NSArray::from_retained_slice(&extensions);
     // File extensions: the deprecated but still supported API needs no extra framework.
     #[allow(deprecated)]

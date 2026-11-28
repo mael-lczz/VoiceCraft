@@ -1,6 +1,7 @@
 //! cv-storage: data folder layout, SQLite storage with migrations, and the settings file.
 #![forbid(unsafe_code)]
 
+mod backup;
 mod chat;
 mod db;
 mod error;
@@ -8,9 +9,13 @@ mod history;
 mod meetings;
 mod paths;
 mod prompts;
+mod search;
 mod settings_file;
 mod vocabulary;
 
+pub use backup::{
+    BACKUP_FORMAT_VERSION, BackupInfo, create_backup, inspect_backup, restore_backup,
+};
 pub use chat::ChatMessage;
 pub use db::{MIGRATIONS, Storage};
 pub use error::StorageError;
@@ -18,6 +23,7 @@ pub use history::{HistoryEntry, NewHistoryEntry};
 pub use meetings::{Meeting, MeetingStatus, NewMeeting, NewSegment, Segment, SegmentSource};
 pub use paths::AppPaths;
 pub use prompts::{Prompt, PromptKind};
+pub use search::{HitKind, SearchHit, snippet};
 pub use settings_file::{load_settings, save_settings};
 pub use vocabulary::{MAX_VOCABULARY, VocabEntry};
 

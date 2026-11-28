@@ -16,6 +16,7 @@ cv-platform-macos = { version = "0.2.0", path = "../platform-macos" }
 cv-storage = { version = "0.2.0", path = "../storage" }
 eframe = { version = "0.37", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "wgpu"] }
 egui = { version = "0.37", default-features = false }
+genpdf = { version = "0.2.0", default-features = false }
 png = "0.17"
 thiserror = "2.0.21"
 

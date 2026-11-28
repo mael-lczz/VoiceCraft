@@ -84,6 +84,7 @@ pub fn content(sv: &Services, s: &LiveState, now: u64) -> PillState {
         DictationPhase::Recording { .. } => {
             return PillState::Recording {
                 level: s.input_level,
+                preview: s.dictation_preview.clone(),
             };
         }
         DictationPhase::Transcribing => return PillState::Transcribing,

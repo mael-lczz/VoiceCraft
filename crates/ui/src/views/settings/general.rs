@@ -17,6 +17,7 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
     login_item(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-updates"));
     updates(ui, app, t);
+    super::backup::show(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-folders"));
     folders(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-about"));

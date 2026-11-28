@@ -1,5 +1,6 @@
 //! Settings: General, Dictation, Meetings, Prompts, History, Permissions.
 
+mod backup;
 mod choices;
 mod dictation;
 mod export;

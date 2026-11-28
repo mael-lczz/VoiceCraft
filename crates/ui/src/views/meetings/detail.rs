@@ -8,6 +8,7 @@ use egui::text::{LayoutJob, TextFormat};
 use egui::{FontId, Id, RichText, ScrollArea, TextEdit, Ui};
 
 use super::export::{self, ExportLabels, elapsed_secs, format_clock};
+use super::pdf::{PdfPart, file_name_ext, meeting_pdf};
 use super::{chat, display_title, meta_line};
 use crate::app::CraftApp;
 use crate::format::{format_local, num};
@@ -292,6 +293,7 @@ fn chat_section(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, st: &mut DetailStat
         empty_body: app.t("meetings-chat-empty-body"),
         clear_body: app.t("meetings-chat-clear-body"),
         hint: app.t("meetings-chat-hint"),
+        compact: false,
     };
     match chat::show(ui, app, t, &mut st.chat_box, &data) {
         Some(chat::ChatEvent::Send(question)) => {
@@ -471,6 +473,24 @@ fn summary_section(
                 let name = export::file_name(&shown.title, &summary_label);
                 save_markdown(app, &name, &text);
             }
+            if ui
+                .add(
+                    widgets::secondary_button(t, &app.t("meetings-export-pdf"))
+                        .icon(crate::icons::Icon::Download),
+                )
+                .clicked()
+            {
+                save_pdf(app, meeting, &st.notes, &st.segments, PdfPart::Summary);
+            }
+            if ui
+                .add(
+                    widgets::ghost_button(t, &app.t("meetings-export-pdf-all"))
+                        .icon(crate::icons::Icon::Download),
+                )
+                .clicked()
+            {
+                save_pdf(app, meeting, &st.notes, &st.segments, PdfPart::All);
+            }
         }
     });
     if !ready {
@@ -569,6 +589,16 @@ fn transcript_section(
             let name = export::file_name(&shown.title, &app.t("meetings-transcript"));
             save_markdown(app, &name, &text);
         }
+        if ui
+            .add_enabled(
+                !st.segments.is_empty(),
+                widgets::secondary_button(t, &app.t("meetings-export-pdf"))
+                    .icon(crate::icons::Icon::Download),
+            )
+            .clicked()
+        {
+            save_pdf(app, meeting, &st.notes, &st.segments, PdfPart::Transcript);
+        }
     });
     if st.segments.is_empty() {
         ui.label(widgets::muted(t, app.t("meetings-transcript-empty")));
@@ -611,6 +641,55 @@ fn save_markdown(app: &mut CraftApp, default_name: &str, text: &str) {
         return;
     };
     app.notice = Some(match std::fs::write(&path, text) {
+        Ok(()) => app.t("meetings-export-done"),
+        Err(_) => app.t("meetings-export-failed"),
+    });
+}
+
+/// Builds a PDF of the meeting, asks where to save it, writes it, and tells the user how it went.
+fn save_pdf(
+    app: &mut CraftApp,
+    meeting: &Meeting,
+    notes: &str,
+    segments: &[Segment],
+    part: PdfPart,
+) {
+    let date = format_local(meeting.started_at_ms, &app.t("datetime-format"));
+    let mut shown = meeting.clone();
+    shown.title = display_title(app, meeting);
+    shown.my_notes = notes.to_owned();
+    let (summary, my_notes, transcript) = (
+        app.t("meetings-summary"),
+        app.t("meetings-my-notes"),
+        app.t("meetings-transcript"),
+    );
+    let (me, them, file) = (
+        app.me_label(),
+        app.t("meeting-speaker-them"),
+        app.t("meeting-speaker-file"),
+    );
+    let labels = ExportLabels {
+        summary: &summary,
+        my_notes: &my_notes,
+        transcript: &transcript,
+        me: &me,
+        them: &them,
+        file: &file,
+    };
+    let suffix = if part == PdfPart::Transcript {
+        &transcript
+    } else {
+        &summary
+    };
+    let name = file_name_ext(&shown.title, suffix);
+    let Some(path) =
+        cv_platform_macos::shell::choose_save_path(&app.t("meetings-export-pdf-title"), &name)
+    else {
+        return;
+    };
+    let written = meeting_pdf(&shown, &date, segments, &labels, part)
+        .and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| e.to_string()));
+    app.notice = Some(match written {
         Ok(()) => app.t("meetings-export-done"),
         Err(_) => app.t("meetings-export-failed"),
     });

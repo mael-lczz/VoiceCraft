@@ -35,9 +35,11 @@ pub enum PillState {
     Resting {
         hint: String,
     },
-    /// Dictation: `level` is the live input level, 0–1.
+    /// Dictation: `level` is the live input level, 0–1; `preview` the words recognised so
+    /// far (empty when the live preview is off or nothing is recognised yet).
     Recording {
         level: f32,
+        preview: String,
     },
     Transcribing,
     /// The text was pasted.
@@ -114,6 +116,11 @@ const MEET_MIN: f64 = 2.0;
 const MEET_MAX: f64 = 10.0;
 const MEET_PAD: f64 = 11.0;
 const MEET_H: f64 = 22.0;
+/// Live preview line above the dictation controls.
+const PREVIEW_H: f64 = 24.0;
+const PREVIEW_PAD: f64 = 16.0;
+const PREVIEW_MAX_TEXT: f64 = 380.0;
+const PREVIEW_SIZE: f64 = 12.5;
 
 fn rgba(r: u8, g: u8, b: u8, a: f64) -> Retained<NSColor> {
     NSColor::colorWithSRGBRed_green_blue_alpha(
@@ -159,6 +166,10 @@ struct Model {
     last_shift: Instant,
     quiet_since: Option<Instant>,
     silent_mix: f64,
+    /// Live preview: raw text, the part that fits (with a leading "…"), and its width.
+    preview_raw: String,
+    preview_shown: String,
+    preview_width: f64,
 }
 
 impl Model {
@@ -174,6 +185,34 @@ impl Model {
             last_shift: Instant::now(),
             quiet_since: None,
             silent_mix: 0.0,
+            preview_raw: String::new(),
+            preview_shown: String::new(),
+            preview_width: 0.0,
+        }
+    }
+
+    /// Keeps the end of the preview that fits on one line.
+    fn update_preview(&mut self, raw: &str) {
+        if raw == self.preview_raw {
+            return;
+        }
+        self.preview_raw = raw.to_owned();
+        let words: Vec<&str> = raw.split_whitespace().collect();
+        let mut start = 0;
+        loop {
+            let tail = words[start..].join(" ");
+            let shown = if start > 0 {
+                format!("…{tail}")
+            } else {
+                tail
+            };
+            let width = Self::text_size(&shown, PREVIEW_SIZE).width;
+            if width <= PREVIEW_MAX_TEXT || start + 1 >= words.len() {
+                self.preview_shown = shown;
+                self.preview_width = width.min(PREVIEW_MAX_TEXT);
+                return;
+            }
+            start += 1;
         }
     }
 
@@ -202,6 +241,10 @@ impl Model {
                     RESTING_ZONE
                 }
             }
+            PillState::Recording { .. } if !self.preview_shown.is_empty() => (
+                rec_width().max(self.preview_width + 2.0 * PREVIEW_PAD),
+                REC_H + PREVIEW_H,
+            ),
             PillState::Recording { .. } | PillState::Transcribing => (rec_width(), REC_H),
             PillState::Done => (REC_H + 12.0, REC_H),
             PillState::Message { text, error, .. } => {
@@ -230,7 +273,7 @@ impl Model {
     /// Live audio level of the current state, for the waveform.
     fn live_level(&self) -> Option<f32> {
         match self.state {
-            PillState::Recording { level } | PillState::Meeting { level, .. } => Some(level),
+            PillState::Recording { level, .. } | PillState::Meeting { level, .. } => Some(level),
             _ => None,
         }
     }
@@ -666,6 +709,21 @@ fn draw(m: &Model, bounds: NSRect) {
                 NSPoint::new(0.5, 0.5),
                 NSSize::new(w - 1.0, h - 1.0),
             ));
+            // With a live preview the controls sit on the bottom row, the words above.
+            let has_preview = h > REC_H + PREVIEW_H / 2.0;
+            let mid = if has_preview {
+                NSPoint::new(w / 2.0, h - REC_H / 2.0)
+            } else {
+                mid
+            };
+            if has_preview && !m.preview_shown.is_empty() && (h - m.target_size().1).abs() < 4.0 {
+                text_centered(
+                    &m.preview_shown,
+                    NSPoint::new(w / 2.0, PREVIEW_H / 2.0 + 6.0),
+                    PREVIEW_SIZE,
+                    &cream(0.92),
+                );
+            }
             let left = NSPoint::new(PAD + BUTTON / 2.0, mid.y);
             circle(left, BUTTON, &button_grey());
             cross(left);
@@ -997,6 +1055,11 @@ pub fn set(state: PillState) {
             if let Some(level) = m.live_level() {
                 m.level = level;
             }
+            let preview = match &state {
+                PillState::Recording { preview, .. } => preview.clone(),
+                _ => String::new(),
+            };
+            m.update_preview(&preview);
             (!same_kind, label_changed)
         });
         UI.with(|u| {
@@ -1034,7 +1097,12 @@ pub fn preview_png(
     let size = MODEL.with(|m| {
         let mut m = m.borrow_mut();
         *m = Model::new();
+        let preview = match &state {
+            PillState::Recording { preview, .. } => preview.clone(),
+            _ => String::new(),
+        };
         m.state = state;
+        m.update_preview(&preview);
         m.hovered = hovered;
         m.since = Instant::now() - std::time::Duration::from_secs_f64(seconds_in_state);
         m.size = m.target_size();

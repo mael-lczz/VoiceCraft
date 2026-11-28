@@ -101,6 +101,8 @@ pub struct DictationSettings {
     pub press_enter: PressEnter,
     /// Lower the Mac's output volume while dictating (never during a meeting).
     pub lower_volume: bool,
+    /// Show the words recognised so far in the pill while dictating.
+    pub live_preview: bool,
 }
 
 /// Kind of app the dictation goes to, from its bundle identifier.
@@ -288,6 +290,7 @@ impl Default for DictationSettings {
             app_styles: AppStyles::default(),
             press_enter: PressEnter::default(),
             lower_volume: true,
+            live_preview: true,
         }
     }
 }

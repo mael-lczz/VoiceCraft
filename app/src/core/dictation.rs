@@ -39,6 +39,10 @@ pub enum Input {
 /// How long the previous clipboard waits before being restored.
 const RESTORE_DELAY: Duration = Duration::from_millis(750);
 const POLL: Duration = Duration::from_millis(30);
+/// Live preview: how often the end of the recording is transcribed, and how much of it
+/// (14 s, inside the model's 15 s window).
+const PREVIEW_EVERY: Duration = Duration::from_millis(700);
+const PREVIEW_SAMPLES: usize = 14 * 16_000;
 /// Longest wait for the AI clean-up before pasting the text as transcribed.
 const AI_CLEANUP_TIMEOUT: Duration = Duration::from_secs(8);
 /// Pause between pasting and pressing Enter, so the app has received the text.
@@ -78,6 +82,10 @@ struct Active {
     started_ms: u64,
     _guard: ActivityGuard,
     volume: Option<VolumeGuard>,
+    /// Live preview: transcription of the last seconds in progress, and when it was asked.
+    preview: Option<Receiver<super::engine::TranscribeResult>>,
+    preview_at: std::time::Instant,
+    live_preview: bool,
 }
 
 struct Worker {
@@ -152,6 +160,7 @@ impl Worker {
             s.notice = Some((n, now_ms()));
             s.dictation = DictationPhase::Idle;
             s.input_level = 0.0;
+            s.dictation_preview.clear();
         });
     }
 
@@ -172,6 +181,24 @@ impl Worker {
         // Map RMS (speech ≈ 0.01–0.2) to a 0–1 meter.
         let meter = (level * 8.0).sqrt().min(1.0);
         self.sv.state.update(|s| s.input_level = meter);
+        if active.live_preview {
+            if let Some(rx) = &active.preview
+                && let Ok(result) = rx.try_recv()
+            {
+                active.preview = None;
+                if let Ok(words) = result {
+                    let text = join_words(&words);
+                    self.sv.state.update(|s| s.dictation_preview = text);
+                }
+            }
+            if active.preview.is_none() && active.preview_at.elapsed() >= PREVIEW_EVERY {
+                active.preview_at = std::time::Instant::now();
+                let tail = active.recorder.tail(PREVIEW_SAMPLES);
+                if tail.len() >= 8_000 {
+                    active.preview = Some(self.sv.engine.transcribe(tail, Priority::Background));
+                }
+            }
+        }
         if let Some(a) = self.session.tick(now_ms()) {
             self.act(a, rx);
         }
@@ -215,6 +242,9 @@ impl Worker {
                     started_ms: now,
                     _guard: self.sv.activity.begin(ActivityKind::Dictating),
                     // Not during a meeting: the other participants must stay audible.
+                    preview: None,
+                    preview_at: std::time::Instant::now(),
+                    live_preview: settings.live_preview,
                     volume: (settings.lower_volume && self.sv.state.get().meeting.is_none())
                         .then(VolumeGuard::lower)
                         .flatten(),
@@ -251,7 +281,9 @@ impl Worker {
             started_ms,
             _guard,
             volume,
+            ..
         } = active;
+        self.sv.state.update(|s| s.dictation_preview.clear());
         sound("Pop", &self.sv);
         self.sv.set_state(|s| {
             s.dictation = DictationPhase::Transcribing;

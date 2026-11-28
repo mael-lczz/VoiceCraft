@@ -177,6 +177,8 @@ pub struct LiveState {
     pub model: ModelState,
     pub dictation: DictationPhase,
     pub input_level: f32,
+    /// Words recognised so far in the dictation being recorded (live preview).
+    pub dictation_preview: String,
     /// Live audio level of the recording meeting (microphone and system audio), 0–1.
     pub meeting_level: f32,
     /// File being transcribed (Meetings › Transcribe a file).

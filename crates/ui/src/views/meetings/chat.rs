@@ -37,6 +37,8 @@ pub struct ChatData<'a> {
     pub empty_body: String,
     pub clear_body: String,
     pub hint: String,
+    /// Narrow window (floating panel): no "clear" button, smaller suggestions area.
+    pub compact: bool,
 }
 
 /// What the user did.
@@ -89,12 +91,16 @@ pub fn show(
         .stick_to_bottom(true)
         .show(ui, |ui| {
             if data.messages.is_empty() && data.answering.is_none() {
-                widgets::empty_state(
-                    ui,
-                    t,
-                    &app.t("meetings-chat-empty-title"),
-                    Some(&data.empty_body),
-                );
+                if data.compact {
+                    ui.add(egui::Label::new(widgets::muted(t, &data.empty_body)).wrap());
+                } else {
+                    widgets::empty_state(
+                        ui,
+                        t,
+                        &app.t("meetings-chat-empty-title"),
+                        Some(&data.empty_body),
+                    );
+                }
                 ui.add_space(space::L);
                 ui.vertical_centered(|ui| {
                     for text in chat_suggestions(app) {
@@ -145,7 +151,7 @@ pub fn show(
     ui.horizontal(|ui| {
         ui.set_min_height(CONTROL_HEIGHT);
         // Room for the Send button, and for "Clear" once there is a conversation.
-        let right = if data.messages.is_empty() {
+        let right = if data.messages.is_empty() || data.compact {
             160.0
         } else {
             370.0
@@ -186,6 +192,7 @@ pub fn show(
             cb.focus = true;
         }
         if !data.messages.is_empty()
+            && !data.compact
             && ui
                 .add_enabled(
                     !busy,

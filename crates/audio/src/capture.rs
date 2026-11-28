@@ -251,6 +251,12 @@ impl Recorder {
         Ok(&self.out[start..])
     }
 
+    /// Copy of the last `max` samples recorded so far (live preview).
+    pub fn tail(&self, max: usize) -> Vec<f32> {
+        let start = self.out.len().saturating_sub(max);
+        self.out[start..].to_vec()
+    }
+
     /// Seconds recorded so far.
     pub fn seconds(&self) -> f32 {
         self.out.len() as f32 / crate::TARGET_RATE as f32

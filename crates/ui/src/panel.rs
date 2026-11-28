@@ -13,7 +13,7 @@ use crate::theme::{self, Tokens, size, space};
 use crate::views::meetings::export::{elapsed_secs, format_clock, now_unix_ms};
 use crate::widgets;
 
-const PANEL_SIZE: [f32; 2] = [340.0, 480.0];
+const PANEL_SIZE: [f32; 2] = [340.0, 560.0];
 /// Font size of the timer.
 const TIMER_SIZE: f32 = 30.0;
 /// Most recent segments kept in the panel.
@@ -29,6 +29,11 @@ pub struct PanelState {
     transcript: Vec<(bool, String)>,
     /// (meeting, data version) the transcript was loaded for.
     loaded: Option<(MeetingId, u64)>,
+    /// Chat tab shown instead of the live transcript.
+    chat_tab: bool,
+    /// Questions and answers about the meeting in progress.
+    chat: Vec<cv_storage::ChatMessage>,
+    chat_box: crate::views::meetings::chat::ChatBox,
 }
 
 impl PanelState {
@@ -92,6 +97,7 @@ impl CraftApp {
                 .skip(skip)
                 .map(|s| (s.source == cv_storage::SegmentSource::Me, s.text))
                 .collect();
+            self.panel.chat = self.shared.storage.list_chat(live.id).unwrap_or_default();
             self.panel.loaded = Some(version);
         }
         let mut builder = ViewportBuilder::default()
@@ -106,7 +112,7 @@ impl CraftApp {
         }
         let t = theme::tokens(ctx);
         let mut actions = Vec::new();
-        let view = &*self;
+        let view = &mut *self;
         ctx.show_viewport_immediate(
             ViewportId::from_hash_of("meeting-panel"),
             builder,
@@ -159,7 +165,7 @@ fn bring_main_window_forward(ctx: &Context) {
 /// Fixed content of the panel: header on top, buttons at the bottom, transcript in between.
 fn draw(
     ui: &mut Ui,
-    app: &CraftApp,
+    app: &mut CraftApp,
     t: &Tokens,
     live: &LiveMeeting,
     actions: &mut Vec<PanelAction>,
@@ -182,8 +188,50 @@ fn draw(
             ui.spacing_mut().item_spacing.y = space::S;
             header(ui, app, t, live);
             system_audio_warning(ui, app, t, live, actions);
-            transcript(ui, app, t);
+            let labels = [app.t("panel-tab-transcript"), app.t("panel-tab-chat")];
+            let current = usize::from(app.panel.chat_tab);
+            if let Some(index) = widgets::segmented(ui, t, &labels, current) {
+                app.panel.chat_tab = index == 1;
+                app.panel.chat_box.focus = app.panel.chat_tab;
+            }
+            if app.panel.chat_tab {
+                panel_chat(ui, app, t, live);
+            } else {
+                transcript(ui, app, t);
+            }
         });
+}
+
+/// Questions about the meeting in progress (same chat as the meeting's Chat tab).
+fn panel_chat(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &LiveMeeting) {
+    use crate::views::meetings::chat;
+    let answering = match &app.state.ai {
+        Some(cv_domain::app::AiTask::Answering { meeting, partial }) if *meeting == live.id => {
+            Some(partial.clone())
+        }
+        _ => None,
+    };
+    let messages = std::mem::take(&mut app.panel.chat);
+    let mut chat_box = std::mem::take(&mut app.panel.chat_box);
+    let data = chat::ChatData {
+        scope: live.id.0 + 1_000_000,
+        messages: &messages,
+        answering,
+        empty_body: app.t("panel-chat-empty"),
+        clear_body: app.t("meetings-chat-clear-body"),
+        hint: app.t("meetings-chat-hint"),
+        compact: true,
+    };
+    match chat::show(ui, app, t, &mut chat_box, &data) {
+        Some(chat::ChatEvent::Send(question)) => app.send(Command::AskMeeting {
+            meeting: live.id,
+            question,
+        }),
+        Some(chat::ChatEvent::Clear) => app.send(Command::ClearMeetingChat(live.id)),
+        None => {}
+    }
+    app.panel.chat = messages;
+    app.panel.chat_box = chat_box;
 }
 
 /// Live dot and timer on one line, pending segments as a small tag below.

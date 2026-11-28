@@ -1,9 +1,10 @@
 //! Meetings: list grouped by day, multi-select, merge and delete, and the detail view.
 
-mod chat;
+pub(crate) mod chat;
 mod detail;
 pub mod export;
 mod merge;
+mod pdf;
 
 use chrono::{Local, NaiveDate};
 use cv_domain::MeetingId;
@@ -261,6 +262,7 @@ impl MeetingsView {
             empty_body: app.t("meetings-ask-all-empty-body"),
             clear_body: app.t("meetings-ask-all-clear-body"),
             hint: app.t("meetings-ask-all-hint"),
+            compact: false,
         };
         match chat::show(ui, app, t, &mut self.all_box, &data) {
             Some(chat::ChatEvent::Send(question)) => app.send(Command::AskAllMeetings(question)),

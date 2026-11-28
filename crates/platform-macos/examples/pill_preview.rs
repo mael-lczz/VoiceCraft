@@ -32,14 +32,20 @@ fn main() {
         ),
         (
             "3-recording-voice",
-            PillState::Recording { level: 0.8 },
+            PillState::Recording {
+                level: 0.8,
+                preview: String::new(),
+            },
             false,
             speech,
             1.0,
         ),
         (
             "4-recording-silence",
-            PillState::Recording { level: 0.0 },
+            PillState::Recording {
+                level: 0.0,
+                preview: String::new(),
+            },
             false,
             silence,
             1.3,
@@ -95,6 +101,16 @@ fn main() {
             true,
             vec![0.2, 0.5, 0.8, 0.4, 0.6, 0.3, 0.7, 0.5, 0.9, 0.4, 0.5],
             0.3,
+        ),
+        (
+            "3b-recording-preview",
+            PillState::Recording {
+                level: 0.6,
+                preview: "Bonjour Anna, je voulais te dire que la réunion de demain est déplacée à quinze heures".into(),
+            },
+            false,
+            vec![0.3, 0.6, 0.8, 0.5, 0.7, 0.4, 0.6, 0.5, 0.8, 0.6, 0.5],
+            1.0,
         ),
         (
             "9d-call-suggestion",

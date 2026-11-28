@@ -67,6 +67,17 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
 /// Smarter dictation: numbers, AI clean-up with a style per kind of app, Enter, volume.
 fn smart(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
     use cv_domain::settings::{AppCategory, PressEnter, WritingStyle};
+    let label = app.t("settings-live-preview");
+    super::toggle(
+        ui,
+        app,
+        &label,
+        |s| s.dictation.live_preview,
+        |s, v| {
+            s.dictation.live_preview = v;
+        },
+    );
+    super::switch_hint(ui, &app.t("settings-live-preview-hint"));
     let label = app.t("settings-numbers-to-digits");
     super::toggle(
         ui,
