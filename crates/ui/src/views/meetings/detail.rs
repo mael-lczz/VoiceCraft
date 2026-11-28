@@ -5,10 +5,10 @@ use cv_domain::app::{AiTask, Command};
 use cv_domain::{MeetingId, PromptId};
 use cv_storage::{ChatMessage, Meeting, MeetingStatus, Prompt, PromptKind, Segment, SegmentSource};
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Align, FontId, Id, Key, Layout, Margin, RichText, ScrollArea, TextEdit, Ui, vec2};
+use egui::{FontId, Id, RichText, ScrollArea, TextEdit, Ui};
 
 use super::export::{self, ExportLabels, elapsed_secs, format_clock};
-use super::{display_title, meta_line};
+use super::{chat, display_title, meta_line};
 use crate::app::CraftApp;
 use crate::format::{format_local, num};
 use crate::markdown;
@@ -21,8 +21,6 @@ use crate::widgets;
 const COPY_MARKDOWN: i64 = -1;
 const COPY_TRANSCRIPT: i64 = -2;
 const COPY_SUMMARY: i64 = -3;
-/// Chat answers use `-(CHAT_COPY_BASE + message id)`.
-const CHAT_COPY_BASE: i64 = 100;
 
 /// The tabs of a meeting, in display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,13 +72,9 @@ pub struct DetailState {
     loaded_key: Option<(u64, bool)>,
     /// A summary was asked from this view, so a failure belongs to it.
     summary_requested: bool,
-    /// A chat question was asked from this view, so a failure belongs to it.
-    chat_requested: bool,
     tab: Option<MeetingTab>,
     chat: Vec<ChatMessage>,
-    question: String,
-    confirm_clear_chat: bool,
-    focus_question: bool,
+    chat_box: chat::ChatBox,
 }
 
 impl DetailState {
@@ -225,7 +219,7 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, st: &mut DetailState, id: MeetingId
     {
         st.tab = Some(*next);
         if *next == MeetingTab::Chat {
-            st.focus_question = true;
+            st.chat_box.focus = true;
         }
     }
     ui.add_space(space::M);
@@ -273,224 +267,43 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, st: &mut DetailState, id: MeetingId
     back
 }
 
-/// Built-in questions of the Chat tab (i18n keys).
-pub const DEFAULT_CHAT_SUGGESTIONS: [&str; 3] = [
-    "meetings-chat-suggest-decisions",
-    "meetings-chat-suggest-actions",
-    "meetings-chat-suggest-missed",
-];
-
-/// Questions offered in the Chat tab: the user's own (Settings › Prompts › Questions), or the
-/// built-in ones in the interface language.
-pub fn chat_suggestions(app: &CraftApp) -> Vec<String> {
-    match &app.settings.meetings.chat_suggestions {
-        Some(list) => list
-            .iter()
-            .map(|q| q.trim().to_owned())
-            .filter(|q| !q.is_empty())
-            .collect(),
-        None => DEFAULT_CHAT_SUGGESTIONS.iter().map(|k| app.t(k)).collect(),
-    }
-}
-
 /// True while any AI task runs (one at a time).
-fn ai_busy(app: &CraftApp) -> bool {
+pub fn ai_busy(app: &CraftApp) -> bool {
     matches!(
         &app.state.ai,
-        Some(AiTask::Summarizing { .. } | AiTask::Merging { .. } | AiTask::Answering { .. })
+        Some(
+            AiTask::Summarizing { .. }
+                | AiTask::Merging { .. }
+                | AiTask::Answering { .. }
+                | AiTask::AnsweringAll { .. }
+        )
     )
 }
 
 fn chat_section(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, st: &mut DetailState, id: MeetingId) {
-    let busy = ai_busy(app);
     let answering = match &app.state.ai {
         Some(AiTask::Answering { meeting, partial }) if *meeting == id => Some(partial.clone()),
         _ => None,
     };
-    let failure = match &app.state.ai {
-        Some(AiTask::Failed { kind }) if st.chat_requested => Some(*kind),
-        _ => None,
+    let data = chat::ChatData {
+        scope: id.0,
+        messages: &st.chat,
+        answering,
+        empty_body: app.t("meetings-chat-empty-body"),
+        clear_body: app.t("meetings-chat-clear-body"),
+        hint: app.t("meetings-chat-hint"),
     };
-    let input_height = CONTROL_HEIGHT + space::XL;
-    let list_height = (ui.available_height() - input_height).max(120.0);
-    let mut send: Option<String> = None;
-
-    ScrollArea::vertical()
-        .id_salt(("meeting-chat", id.0))
-        .auto_shrink([false, false])
-        .max_height(list_height)
-        .stick_to_bottom(true)
-        .show(ui, |ui| {
-            if st.chat.is_empty() && answering.is_none() {
-                widgets::empty_state(
-                    ui,
-                    t,
-                    &app.t("meetings-chat-empty-title"),
-                    Some(&app.t("meetings-chat-empty-body")),
-                );
-                ui.add_space(space::L);
-                ui.vertical_centered(|ui| {
-                    for text in chat_suggestions(app) {
-                        if ui
-                            .add_enabled(!busy, widgets::secondary_button(t, &text).small())
-                            .clicked()
-                        {
-                            send = Some(text);
-                        }
-                        ui.add_space(space::XS);
-                    }
-                });
-                return;
-            }
-            for message in &st.chat {
-                if message.from_user {
-                    user_bubble(ui, t, &message.text);
-                } else {
-                    let copy_id = -(CHAT_COPY_BASE + message.id);
-                    let label = if app.is_copied(ui.ctx(), copy_id) {
-                        app.t("common-copied")
-                    } else {
-                        app.t("meetings-chat-copy")
-                    };
-                    let copy = answer_bubble(ui, t, &message.text, Some(&label));
-                    if copy {
-                        app.copy_text(ui.ctx(), copy_id, &message.text);
-                    }
-                }
-                ui.add_space(space::S);
-            }
-            if let Some(partial) = &answering {
-                if partial.is_empty() {
-                    ui.horizontal(|ui| {
-                        widgets::pulse_dot(ui, t);
-                        ui.label(widgets::muted(t, app.t("meetings-chat-thinking")));
-                    });
-                } else {
-                    answer_bubble(ui, t, partial, None);
-                }
-            }
-            if let Some(kind) = failure {
-                ui.label(widgets::error_text(t, ai_failure_text(app, kind)));
-            }
-            ui.add_space(space::S);
-        });
-
-    ui.add_space(space::S);
-    ui.horizontal(|ui| {
-        ui.set_min_height(CONTROL_HEIGHT);
-        // Room for the Send button, and for "Clear" once there is a conversation.
-        let right = if st.chat.is_empty() { 120.0 } else { 330.0 };
-        let input = ui.add(
-            TextEdit::singleline(&mut st.question)
-                .id(Id::unique(("meeting-question", id.0)))
-                .hint_text(app.t("meetings-chat-hint"))
-                .desired_width((ui.available_width() - right).max(160.0))
-                .min_size(vec2(0.0, CONTROL_HEIGHT))
-                .margin(Margin::symmetric(space::M as i8, space::M as i8)),
-        );
-        if std::mem::take(&mut st.focus_question) {
-            input.request_focus();
-        }
-        let enter = input.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-        let can_send = !busy && !st.question.trim().is_empty();
-        if answering.is_some() {
-            if ui
-                .add(
-                    widgets::secondary_button(t, &app.t("meetings-chat-stop"))
-                        .icon(crate::icons::Icon::Stop),
-                )
-                .clicked()
-            {
-                app.send(Command::CancelAi);
-            }
-        } else if ui
-            .add_enabled(
-                can_send,
-                widgets::primary_button(t, &app.t("meetings-chat-send"))
-                    .icon(crate::icons::Icon::Send),
-            )
-            .clicked()
-            || (enter && can_send)
-        {
-            send = Some(std::mem::take(&mut st.question));
-            st.focus_question = true;
-        }
-        if !st.chat.is_empty()
-            && ui
-                .add_enabled(
-                    !busy,
-                    widgets::ghost_button(t, &app.t("meetings-chat-clear"))
-                        .icon(crate::icons::Icon::Trash),
-                )
-                .clicked()
-        {
-            st.confirm_clear_chat = true;
-        }
-    });
-
-    if let Some(question) = send.filter(|q| !q.trim().is_empty()) {
-        st.chat_requested = true;
-        st.summary_requested = false;
-        app.send(Command::AskMeeting {
-            meeting: id,
-            question,
-        });
-    }
-
-    if st.confirm_clear_chat {
-        let text = widgets::ConfirmText {
-            title: &app.t("meetings-chat-clear-title"),
-            body: &app.t("meetings-chat-clear-body"),
-            confirm: &app.t("meetings-chat-clear"),
-            cancel: &app.t("common-cancel"),
-        };
-        if let Some(confirmed) =
-            widgets::confirm_modal(ui.ctx(), t, Id::unique(("meeting-chat-clear", id.0)), &text)
-        {
-            st.confirm_clear_chat = false;
-            if confirmed {
-                app.send(Command::ClearMeetingChat(id));
-            }
-        }
-    }
-}
-
-/// The user's question: a lilac bubble on the right.
-fn user_bubble(ui: &mut Ui, t: &Tokens, text: &str) {
-    let max = ui.available_width() * 0.75;
-    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-        egui::Frame::new()
-            .fill(t.lilac)
-            .corner_radius(18)
-            .inner_margin(Margin::symmetric(space::L as i8, space::M as i8))
-            .show(ui, |ui| {
-                ui.set_max_width(max);
-                ui.label(RichText::new(text.trim()).size(size::BODY).color(t.ink));
+    match chat::show(ui, app, t, &mut st.chat_box, &data) {
+        Some(chat::ChatEvent::Send(question)) => {
+            st.summary_requested = false;
+            app.send(Command::AskMeeting {
+                meeting: id,
+                question,
             });
-    });
-}
-
-/// An AI answer: a card with the rendered Markdown. Returns true when "Copy" was clicked.
-fn answer_bubble(ui: &mut Ui, t: &Tokens, text: &str, copy_label: Option<&str>) -> bool {
-    let mut copy = false;
-    let max = ui.available_width() * 0.9;
-    widgets::card_frame(t, t.surface).show(ui, |ui| {
-        ui.set_max_width(max);
-        ui.vertical(|ui| {
-            markdown::show(ui, t, text);
-            if let Some(label) = copy_label {
-                ui.add_space(space::XS);
-                copy = ui
-                    .add(
-                        widgets::ghost_button(t, label)
-                            .small()
-                            .icon(crate::icons::Icon::Copy),
-                    )
-                    .clicked();
-            }
-        });
-    });
-    copy
+        }
+        Some(chat::ChatEvent::Clear) => app.send(Command::ClearMeetingChat(id)),
+        None => {}
+    }
 }
 
 fn live_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &cv_domain::app::LiveMeeting) {
@@ -603,7 +416,7 @@ fn summary_section(
             .clicked()
         {
             st.summary_requested = true;
-            st.chat_requested = false;
+            st.chat_box.requested = false;
             app.send(Command::Summarize {
                 meeting: id,
                 prompt: st.prompt,
@@ -673,12 +486,14 @@ fn transcript_section(
 ) {
     let me = app.me_label();
     let them = app.t("meeting-speaker-them");
+    let file = app.t("meeting-speaker-file");
     let labels = ExportLabels {
         summary: &app.t("meetings-summary"),
         my_notes: &app.t("meetings-my-notes"),
         transcript: &app.t("meetings-transcript"),
         me: &me,
         them: &them,
+        file: &file,
     };
     ui.horizontal(|ui| {
         let md_label = if app.is_copied(ui.ctx(), COPY_MARKDOWN) {
@@ -722,6 +537,7 @@ fn transcript_section(
         let (name, color) = match segment.source {
             SegmentSource::Me => (&me, t.violet),
             SegmentSource::Them => (&them, t.muted),
+            SegmentSource::File => (&file, t.muted),
         };
         let clock = format_clock(u64::try_from(segment.start_ms).unwrap_or(0) / 1000);
         let body = |color| TextFormat {

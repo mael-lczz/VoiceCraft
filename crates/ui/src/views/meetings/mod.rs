@@ -1,5 +1,6 @@
 //! Meetings: list grouped by day, multi-select, merge and delete, and the detail view.
 
+mod chat;
 mod detail;
 pub mod export;
 mod merge;
@@ -11,8 +12,9 @@ use cv_storage::{Meeting, MeetingStatus};
 use egui::{Align, Id, Layout, RichText, ScrollArea, Sense};
 use egui::{TextEdit, Ui};
 
+pub use self::chat::chat_suggestions;
 use self::detail::DetailState;
-pub use self::detail::{MeetingTab, chat_suggestions};
+pub use self::detail::MeetingTab;
 use self::export::{DayLabel, day_label, duration_secs, elapsed_secs, format_clock, group_by_day};
 use self::merge::MergeDialog;
 use crate::app::CraftApp;
@@ -38,6 +40,11 @@ pub struct MeetingsView {
     /// Meeting shown in the detail view.
     pub open: Option<MeetingId>,
     detail: DetailState,
+    /// "Ask all meetings" is shown instead of the list.
+    pub ask_all: bool,
+    all_chat: Vec<cv_storage::ChatMessage>,
+    all_chat_version: Option<u64>,
+    all_box: chat::ChatBox,
 }
 
 impl Default for MeetingsView {
@@ -55,6 +62,10 @@ impl Default for MeetingsView {
             merge: None,
             open: None,
             detail: DetailState::default(),
+            ask_all: false,
+            all_chat: Vec::new(),
+            all_chat_version: None,
+            all_box: chat::ChatBox::default(),
         }
     }
 }
@@ -66,6 +77,86 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp) {
     }
     view.ui(ui, app);
     app.meetings = view;
+}
+
+/// An audio or video file dropped on the window is transcribed into a new meeting.
+fn file_drop(ui: &Ui, app: &CraftApp) {
+    let dropped: Vec<std::path::PathBuf> = ui.ctx().input(|i| {
+        i.raw
+            .dropped_files
+            .iter()
+            .map(|f| f.path().to_path_buf())
+            .filter(|p| !p.as_os_str().is_empty())
+            .collect()
+    });
+    let media = dropped.into_iter().find(|p| {
+        p.extension().is_some_and(|e| {
+            let e = e.to_string_lossy().to_lowercase();
+            cv_platform_macos::shell::MEDIA_EXTENSIONS.contains(&e.as_str())
+        })
+    });
+    let busy = app.state.file_job.as_ref().is_some_and(|j| !j.failed);
+    if let Some(path) = media
+        && !busy
+        && app.state.model == cv_domain::app::ModelState::Ready
+    {
+        app.send(Command::TranscribeFile(path));
+    }
+}
+
+/// Progress (or error) of the file being transcribed.
+fn file_job_banner(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
+    let Some(job) = app.state.file_job.clone() else {
+        return;
+    };
+    ui.add_space(space::S);
+    let fill = if job.failed { t.sun } else { t.lilac };
+    widgets::card_filled(ui, t, fill, |ui| {
+        if job.failed {
+            ui.label(
+                egui::RichText::new(
+                    app.t_args("meetings-file-failed", &[("name", job.name.clone().into())]),
+                )
+                .color(t.ink),
+            );
+        } else {
+            ui.label(
+                egui::RichText::new(app.t_args(
+                    "meetings-file-running",
+                    &[
+                        ("name", job.name.clone().into()),
+                        ("percent", ((job.progress * 100.0).round() as usize).into()),
+                    ],
+                ))
+                .color(t.ink),
+            );
+            ui.add_space(space::XS);
+            widgets::progress_bar(ui, t, job.progress);
+        }
+        ui.add_space(space::S);
+        ui.horizontal(|ui| {
+            let label = if job.failed {
+                app.t("common-close")
+            } else {
+                app.t("meetings-file-stop")
+            };
+            if ui
+                .add(widgets::secondary_button(t, &label).small())
+                .clicked()
+            {
+                app.send(Command::CancelFileJob);
+            }
+            if !job.failed
+                && ui
+                    .add(widgets::ghost_button(t, &app.t("meetings-open")).small())
+                    .clicked()
+            {
+                app.requested_meeting = Some(job.meeting);
+            }
+        });
+    });
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(250));
 }
 
 impl MeetingsView {
@@ -109,6 +200,10 @@ impl MeetingsView {
             return;
         }
         let t = theme::tokens(ui.ctx());
+        if self.ask_all {
+            self.ask_all_view(ui, app, &t);
+            return;
+        }
         if self.reload
             || self.loaded_version != Some(app.state.data_version)
             || self.query != self.applied_query
@@ -117,6 +212,8 @@ impl MeetingsView {
         }
 
         self.header(ui, app, &t);
+        file_drop(ui, app);
+        file_job_banner(ui, app, &t);
         ui.add(
             TextEdit::singleline(&mut self.query)
                 .id(Id::unique("meetings-search"))
@@ -166,10 +263,11 @@ impl MeetingsView {
     }
 
     fn header(&mut self, ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
-        ui.horizontal(|ui| {
-            ui.set_min_height(CONTROL_HEIGHT);
-            widgets::page_title(ui, t, &app.t("title-meetings"));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        widgets::page_title(ui, t, &app.t("title-meetings"));
+        ui.add_space(space::S);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(space::S, space::S);
+            {
                 if let Some(live) = app.state.meeting.clone() {
                     if ui
                         .add(widgets::secondary_button(t, &app.t("meetings-open-live")))
@@ -195,8 +293,77 @@ impl MeetingsView {
                 {
                     app.send(Command::StartMeeting);
                 }
-            });
+                if ui
+                    .add(
+                        widgets::secondary_button(t, &app.t("meetings-ask-all"))
+                            .icon(crate::icons::Icon::Chat),
+                    )
+                    .clicked()
+                {
+                    self.ask_all = true;
+                    self.all_box.focus = true;
+                }
+                let busy = app.state.file_job.as_ref().is_some_and(|j| !j.failed);
+                let ready = app.state.model == cv_domain::app::ModelState::Ready;
+                if ui
+                    .add_enabled(
+                        ready && !busy,
+                        widgets::secondary_button(t, &app.t("meetings-file"))
+                            .icon(crate::icons::Icon::Upload),
+                    )
+                    .on_hover_text(app.t("meetings-file-hint"))
+                    .clicked()
+                    && let Some(path) =
+                        cv_platform_macos::shell::choose_media_file(&app.t("meetings-file-choose"))
+                {
+                    app.send(Command::TranscribeFile(path));
+                }
+            }
         });
+        ui.add_space(space::S);
+    }
+
+    /// Questions about all meetings at once, answered from the most related ones.
+    fn ask_all_view(&mut self, ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
+        if self.all_chat_version != Some(app.state.data_version) {
+            match app.shared.storage.list_global_chat() {
+                Ok(list) => self.all_chat = list,
+                Err(_) => app.notice = Some(app.t("common-error-generic")),
+            }
+            self.all_chat_version = Some(app.state.data_version);
+        }
+        ui.horizontal(|ui| {
+            ui.set_min_height(CONTROL_HEIGHT);
+            if ui
+                .add(
+                    widgets::secondary_button(t, &app.t("meetings-back"))
+                        .icon(crate::icons::Icon::Back),
+                )
+                .clicked()
+            {
+                self.ask_all = false;
+            }
+            ui.add_space(space::S);
+            widgets::page_title(ui, t, &app.t("title-ask-all"));
+        });
+        ui.add_space(space::M);
+        let answering = match &app.state.ai {
+            Some(cv_domain::app::AiTask::AnsweringAll { partial }) => Some(partial.clone()),
+            _ => None,
+        };
+        let data = chat::ChatData {
+            scope: 0,
+            messages: &self.all_chat,
+            answering,
+            empty_body: app.t("meetings-ask-all-empty-body"),
+            clear_body: app.t("meetings-ask-all-clear-body"),
+            hint: app.t("meetings-ask-all-hint"),
+        };
+        match chat::show(ui, app, t, &mut self.all_box, &data) {
+            Some(chat::ChatEvent::Send(question)) => app.send(Command::AskAllMeetings(question)),
+            Some(chat::ChatEvent::Clear) => app.send(Command::ClearAllMeetingsChat),
+            None => {}
+        }
     }
 
     /// Selected ids that may be deleted or merged (never the meeting being recorded).

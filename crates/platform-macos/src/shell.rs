@@ -212,3 +212,36 @@ pub fn bundle_path() -> String {
         .bundlePath()
         .to_string()
 }
+
+// ---------------------------------------------------------------------------------------------
+// File chooser
+
+/// Shows the system "Open" dialog for one audio or video file. Main thread only (returns
+/// `None` elsewhere, or when the user cancels).
+pub fn choose_media_file(title: &str) -> Option<std::path::PathBuf> {
+    use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
+    let mtm = MainThreadMarker::new()?;
+    let panel = NSOpenPanel::openPanel(mtm);
+    panel.setCanChooseFiles(true);
+    panel.setCanChooseDirectories(false);
+    panel.setAllowsMultipleSelection(false);
+    panel.setMessage(Some(&NSString::from_str(title)));
+    let extensions: Vec<Retained<NSString>> = MEDIA_EXTENSIONS
+        .iter()
+        .map(|e| NSString::from_str(e))
+        .collect();
+    let types = objc2_foundation::NSArray::from_retained_slice(&extensions);
+    // File extensions: the deprecated but still supported API needs no extra framework.
+    #[allow(deprecated)]
+    panel.setAllowedFileTypes(Some(&types));
+    if panel.runModal() != NSModalResponseOK {
+        return None;
+    }
+    let url = panel.URLs().firstObject()?;
+    url.path().map(|p| std::path::PathBuf::from(p.to_string()))
+}
+
+/// Extensions offered by [`choose_media_file`] (and accepted when files are dropped).
+pub const MEDIA_EXTENSIONS: &[&str] = &[
+    "mp3", "m4a", "wav", "aif", "aiff", "caf", "aac", "flac", "mp4", "m4v", "mov", "3gp",
+];

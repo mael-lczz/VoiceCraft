@@ -312,6 +312,7 @@ fn collect(
                                 recent.retain(|r| r.id != echo_id);
                             }
                         }
+                        SegmentSource::File => {}
                     }
                 }
                 if let Ok(seg_id) = sv.storage.add_segment(NewSegment {

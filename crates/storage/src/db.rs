@@ -76,8 +76,18 @@ CREATE TABLE meeting_chat (
 CREATE INDEX idx_chat_meeting ON meeting_chat(meeting_id, id);
 ";
 
+/// Version 3: questions asked about all meetings at once.
+const MIGRATION_3: &str = "
+CREATE TABLE global_chat (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    from_user INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+";
+
 /// Ordered SQL migrations; migration `n` (1-based) brings the schema to version `n`.
-pub const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2];
+pub const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2, MIGRATION_3];
 
 /// Handle to the database, shared through `Arc<Storage>`.
 #[derive(Debug)]

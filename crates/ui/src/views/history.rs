@@ -269,7 +269,14 @@ impl HistoryView {
                     "history-delete-selected",
                     &[("count", num(selected as u64))],
                 );
-                if ui.add(widgets::danger_button(t, &label).small().icon(crate::icons::Icon::Trash)).clicked() {
+                if ui
+                    .add(
+                        widgets::danger_button(t, &label)
+                            .small()
+                            .icon(crate::icons::Icon::Trash),
+                    )
+                    .clicked()
+                {
                     self.confirm = Some(Confirm::Selected);
                 }
             },

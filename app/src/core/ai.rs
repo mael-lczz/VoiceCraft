@@ -8,7 +8,7 @@ use std::time::Instant;
 use cv_domain::app::{AiTask, FailureKind};
 use cv_domain::{MeetingId, PromptId, SummaryLanguage};
 use cv_llm::{
-    ChatMeeting, DEFAULT_BUDGET_CHARS, DefaultPrompts, LlmError, MergeSource, PromptLang,
+    ChatMeeting, DEFAULT_BUDGET_CHARS, all_meetings_chat_request, pick_meetings, DefaultPrompts, LlmError, MergeSource, PromptLang,
     PromptTemplate, Provider, SummaryJob, meeting_chat_request, merge_request,
     provider_from_settings, summarize_long, test_provider,
 };
@@ -74,6 +74,24 @@ fn prompt_body(sv: &Services, id: Option<PromptId>, kind: PromptKind) -> String 
         PromptKind::Ask => PromptTemplate::AskDefault,
     };
     DefaultPrompts::get(prompt_lang(sv), which).to_owned()
+}
+
+/// A meeting's transcript as "Speaker: text" lines.
+fn transcript_text(sv: &Services, id: MeetingId) -> String {
+    sv.storage
+        .list_segments(id)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| {
+            let who = match s.source {
+                SegmentSource::Me => me_label(sv),
+                SegmentSource::Them => sv.t("meeting-speaker-them"),
+                SegmentSource::File => sv.t("meeting-speaker-file"),
+            };
+            format!("{who}: {}", s.text.trim())
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Label of the user's side in transcripts sent to the AI: their first name, or "Me".
@@ -142,6 +160,7 @@ impl AiService {
                     let who = match s.source {
                         SegmentSource::Me => me_label(sv),
                         SegmentSource::Them => sv.t("meeting-speaker-them"),
+                        SegmentSource::File => sv.t("meeting-speaker-file"),
                     };
                     format!("{who}: {}", s.text)
                 })
@@ -328,6 +347,7 @@ impl AiService {
                     let who = match s.source {
                         SegmentSource::Me => me_label(sv),
                         SegmentSource::Them => sv.t("meeting-speaker-them"),
+                        SegmentSource::File => sv.t("meeting-speaker-file"),
                     };
                     format!("{who}: {}", s.text.trim())
                 })
@@ -372,6 +392,80 @@ impl AiService {
                 Ok(text) => {
                     let _ = sv.storage.add_chat_message(meeting, false, text.trim());
                     sv.set_state(|s| s.ai = Some(AiTask::Done { meeting }));
+                    sv.data_changed();
+                }
+                Err(LlmError::Cancelled) => sv.set_state(|s| s.ai = None),
+                Err(e) => {
+                    let kind = report(sv, &e);
+                    sv.set_state(|s| s.ai = Some(AiTask::Failed { kind }));
+                }
+            }
+        });
+    }
+
+    /// Answers a question about all meetings; saved in the global chat.
+    pub fn ask_all(&self, sv: &Services, question: String) {
+        let question = question.trim().to_owned();
+        if question.is_empty() {
+            return;
+        }
+        self.spawn(sv, move |sv, cancel| {
+            let history: Vec<(bool, String)> = sv
+                .storage
+                .list_global_chat()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|c| (c.from_user, c.text))
+                .collect();
+            if sv.storage.add_global_chat_message(true, &question).is_err() {
+                sv.set_state(|s| {
+                    s.ai = Some(AiTask::Failed {
+                        kind: FailureKind::Storage,
+                    })
+                });
+                return;
+            }
+            sv.data_changed();
+            sv.set_state(|s| {
+                s.ai = Some(AiTask::AnsweringAll {
+                    partial: String::new(),
+                })
+            });
+            let meetings: Vec<ChatMeeting> = sv
+                .storage
+                .list_meetings(None, 2_000, 0)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|m| ChatMeeting {
+                    transcript: transcript_text(sv, m.id),
+                    title: m.title,
+                    started_at_text: super::format_date(m.started_at_ms),
+                    summary: m.summary,
+                    notes: m.my_notes,
+                })
+                .collect();
+            let blocks = pick_meetings(&question, &meetings);
+            let body = with_speakers(sv, prompt_body(sv, None, PromptKind::Ask));
+            let req = all_meetings_chat_request(&body, &blocks, &history, &question);
+            let provider = provider(sv);
+            let mut partial = String::new();
+            let mut last = Instant::now();
+            let result = provider.complete(
+                &req,
+                &mut |chunk| {
+                    partial.push_str(chunk);
+                    if last.elapsed().as_millis() > 120 {
+                        last = Instant::now();
+                        let p = partial.clone();
+                        sv.set_state(|s| s.ai = Some(AiTask::AnsweringAll { partial: p }));
+                    }
+                },
+                cancel,
+            );
+            match result {
+                Ok(text) => {
+                    let _ = sv.storage.add_global_chat_message(false, text.trim());
+                    sv.set_state(|s| s.ai = Some(AiTask::AllAnswered));
                     sv.data_changed();
                 }
                 Err(LlmError::Cancelled) => sv.set_state(|s| s.ai = None),

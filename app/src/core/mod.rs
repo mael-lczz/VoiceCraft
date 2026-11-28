@@ -4,6 +4,7 @@ pub mod ai;
 pub mod dictation;
 pub mod echo;
 pub mod engine;
+pub mod file_job;
 pub mod lang;
 pub mod meeting;
 pub mod menu;
@@ -118,6 +119,7 @@ pub struct Core {
     capture: Capture,
     meeting: Mutex<Option<meeting::MeetingHandle>>,
     ai: ai::AiService,
+    files: file_job::FileJobs,
 }
 
 impl Core {
@@ -150,6 +152,7 @@ impl Core {
             capture: Capture::default(),
             meeting: Mutex::new(None),
             ai: ai::AiService::default(),
+            files: file_job::FileJobs::default(),
         };
         core.start_permission_watch();
         pill::spawn(core.services.clone())?;
@@ -358,11 +361,19 @@ impl Core {
                 title,
             } => self.ai.merge(sv, meetings, prompt, title),
             Command::AskMeeting { meeting, question } => self.ai.ask(sv, meeting, question),
+            Command::AskAllMeetings(question) => self.ai.ask_all(sv, question),
+            Command::ClearAllMeetingsChat => {
+                if sv.storage.clear_global_chat().is_ok() {
+                    sv.data_changed();
+                }
+            }
             Command::ClearMeetingChat(meeting) => {
                 if sv.storage.clear_chat(meeting).is_ok() {
                     sv.data_changed();
                 }
             }
+            Command::TranscribeFile(path) => self.files.start(sv, path),
+            Command::CancelFileJob => self.files.cancel(sv),
             Command::CancelAi => self.ai.cancel(),
             Command::TestAiProvider => self.ai.test(sv),
             Command::CheckForUpdates => {

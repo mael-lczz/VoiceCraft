@@ -73,6 +73,41 @@ impl Storage {
     }
 }
 
+impl Storage {
+    /// Adds a message to the chat about all meetings.
+    pub fn add_global_chat_message(&self, from_user: bool, text: &str) -> Result<i64, StorageError> {
+        let conn = self.conn()?;
+        conn.execute(
+            "INSERT INTO global_chat (from_user, text, created_at) VALUES (?1, ?2, ?3)",
+            params![from_user, text, now_ms()],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    /// The chat about all meetings, oldest first (`meeting_id` is 0).
+    pub fn list_global_chat(&self) -> Result<Vec<ChatMessage>, StorageError> {
+        let conn = self.conn()?;
+        let mut stmt =
+            conn.prepare("SELECT id, from_user, text, created_at FROM global_chat ORDER BY id")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(ChatMessage {
+                id: r.get(0)?,
+                meeting_id: MeetingId(0),
+                from_user: r.get(1)?,
+                text: r.get(2)?,
+                created_at_ms: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Erases the chat about all meetings.
+    pub fn clear_global_chat(&self) -> Result<usize, StorageError> {
+        let conn = self.conn()?;
+        Ok(conn.execute("DELETE FROM global_chat", [])?)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{AppPaths, NewMeeting, Storage};
@@ -107,6 +142,17 @@ mod tests {
         assert_eq!(s.clear_chat(a).expect("clear"), 2);
         assert!(s.list_chat(a).expect("list").is_empty());
         assert_eq!(s.list_chat(b).expect("list").len(), 1);
+    }
+
+    #[test]
+    fn global_chat_round_trip() {
+        let (_tmp, s) = storage();
+        s.add_global_chat_message(true, "Quoi de neuf ?").expect("q");
+        s.add_global_chat_message(false, "Rien.").expect("a");
+        let chat = s.list_global_chat().expect("list");
+        assert_eq!(chat.len(), 2);
+        assert!(chat[0].from_user);
+        assert_eq!(s.clear_global_chat().expect("clear"), 2);
     }
 
     #[test]

@@ -209,6 +209,109 @@ pub struct ChatMeeting {
     pub transcript: String,
 }
 
+/// Total material (in characters) sent with a question about all meetings.
+pub const ALL_MEETINGS_CHARS: usize = 150_000;
+/// Material per meeting in a question about all meetings.
+const PER_MEETING_CHARS: usize = 12_000;
+
+/// Lower-case words of at least 4 letters (the ones worth matching).
+fn keywords(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 4)
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Picks and formats the meetings sent with a question about all meetings: the ones sharing
+/// the most words with the question first, then the most recent (`meetings` is newest first);
+/// each contributes its summary (or the start and end of its transcript) and notes, within
+/// [`ALL_MEETINGS_CHARS`].
+pub fn pick_meetings(question: &str, meetings: &[ChatMeeting]) -> Vec<String> {
+    let wanted = keywords(question);
+    let mut scored: Vec<(usize, usize, &ChatMeeting)> = meetings
+        .iter()
+        .enumerate()
+        .map(|(rank, m)| {
+            let haystack = format!(
+                "{} {} {} {}",
+                m.title,
+                m.summary.as_deref().unwrap_or(""),
+                m.notes,
+                m.transcript
+            )
+            .to_lowercase();
+            let score = wanted.iter().filter(|w| haystack.contains(w.as_str())).count();
+            (score, rank, m)
+        })
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut out = Vec::new();
+    let mut used = 0;
+    for (_, _, m) in scored {
+        let body = match m.summary.as_deref().filter(|s| !s.trim().is_empty()) {
+            Some(summary) => format!("<summary>\n{}\n</summary>", summary.trim()),
+            None => format!(
+                "<transcript>\n{}\n</transcript>",
+                shorten_middle(m.transcript.trim(), PER_MEETING_CHARS)
+            ),
+        };
+        let notes = if m.notes.trim().is_empty() {
+            String::new()
+        } else {
+            format!("\n<my_notes>\n{}\n</my_notes>", m.notes.trim())
+        };
+        let block = format!(
+            "<meeting title=\"{}\" date=\"{}\">\n{body}{notes}\n</meeting>",
+            m.title, m.started_at_text
+        );
+        if used + block.len() > ALL_MEETINGS_CHARS {
+            if out.is_empty() {
+                out.push(shorten_middle(&block, ALL_MEETINGS_CHARS));
+            }
+            break;
+        }
+        used += block.len();
+        out.push(block);
+    }
+    out
+}
+
+/// Builds a question about several meetings, with the previous conversation.
+pub fn all_meetings_chat_request(
+    body: &str,
+    blocks: &[String],
+    history: &[(bool, String)],
+    question: &str,
+) -> ChatRequest {
+    let mut user = format!("<material>\n{}\n</material>", blocks.join("\n\n"));
+    let skip = history.len().saturating_sub(CHAT_HISTORY_MESSAGES);
+    let previous: Vec<String> = history
+        .iter()
+        .skip(skip)
+        .map(|(from_user, text)| {
+            let who = if *from_user { "user" } else { "assistant" };
+            format!("<{who}>\n{}\n</{who}>", text.trim())
+        })
+        .collect();
+    if !previous.is_empty() {
+        user.push_str(&format!(
+            "\n\n<previous_conversation>\n{}\n</previous_conversation>",
+            previous.join("\n")
+        ));
+    }
+    user.push_str(&format!("\n\n<question>\n{}\n</question>", question.trim()));
+    ChatRequest {
+        system: format!(
+            "{}\n\nThe material holds the meetings most related to the question, not always \
+             all of them. Transcripts come from automatic speech recognition and may contain \
+             errors. Answer in the language of the question.",
+            body.trim_end()
+        ),
+        user,
+        temperature: DEFAULT_TEMPERATURE,
+    }
+}
+
 /// Keeps the beginning and the end of `text` when it is longer than `max` characters.
 fn shorten_middle(text: &str, max: usize) -> String {
     let count = text.chars().count();
@@ -593,5 +696,25 @@ mod tests {
         let r = dictation_cleanup_request("salut", WritingStyle::Formal, AppCategory::Email);
         assert!(r.system.contains("professional") && r.system.contains("email"));
         assert_eq!(r.user, "salut");
+    }
+
+    #[test]
+    fn related_meetings_come_first_within_budget() {
+        let meeting = |title: &str, transcript: &str| ChatMeeting {
+            title: title.into(),
+            started_at_text: "01/12/2026".into(),
+            summary: None,
+            notes: String::new(),
+            transcript: transcript.into(),
+        };
+        let meetings = [
+            meeting("Point hebdo", "on parle du planning"),
+            meeting("Budget", "le budget marketing est validé"),
+        ];
+        let blocks = pick_meetings("Quel budget marketing ?", &meetings);
+        assert_eq!(blocks.len(), 2);
+        assert!(blocks[0].contains("title=\"Budget\""));
+        let req = all_meetings_chat_request("Answer.", &blocks, &[], "Quel budget ?");
+        assert!(req.user.contains("<question>\nQuel budget ?"));
     }
 }

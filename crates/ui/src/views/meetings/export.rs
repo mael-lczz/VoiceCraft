@@ -72,12 +72,14 @@ pub struct ExportLabels<'a> {
     pub transcript: &'a str,
     pub me: &'a str,
     pub them: &'a str,
+    pub file: &'a str,
 }
 
 fn speaker<'a>(source: SegmentSource, labels: &ExportLabels<'a>) -> &'a str {
     match source {
         SegmentSource::Me => labels.me,
         SegmentSource::Them => labels.them,
+        SegmentSource::File => labels.file,
     }
 }
 
@@ -144,6 +146,7 @@ mod tests {
         transcript: "Transcript",
         me: "Me",
         them: "Them",
+        file: "Recording",
     };
 
     fn day(y: i32, m: u32, d: u32) -> NaiveDate {

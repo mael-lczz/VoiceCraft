@@ -177,6 +177,7 @@ menu-quit = Quit VoiceCraft
 ## Meetings (services)
 meeting-default-title = Meeting
 meeting-speaker-me = Me
+meeting-speaker-file = Recording
 meeting-speaker-them = Them
 
 ## Prompt names
@@ -206,6 +207,17 @@ lang-name-nl = Dutch
 lang-name-pt = Portuguese
 
 ## Meetings list
+meetings-file = Transcribe a file
+meetings-file-hint = An audio or video file (mp3, m4a, wav, mp4, mov…) becomes a meeting. You can also drop it on the window.
+meetings-file-choose = Choose an audio or video file to transcribe
+meetings-file-running = Transcribing "{ $name }": { $percent }%
+meetings-file-failed = Could not read "{ $name }". Try another format (mp3, m4a, wav, mp4, mov).
+meetings-file-stop = Stop
+meetings-ask-all = Ask all meetings
+title-ask-all = All your *meetings*
+meetings-ask-all-empty-body = Ask a question about all your meetings: the AI reads the ones most related to it and cites their title and date.
+meetings-ask-all-clear-body = The questions and answers about all meetings will be deleted permanently. The meetings themselves are kept.
+meetings-ask-all-hint = Ask a question about all your meetings…
 meetings-start = Start a meeting
 meetings-open = Open
 meetings-open-live = Open

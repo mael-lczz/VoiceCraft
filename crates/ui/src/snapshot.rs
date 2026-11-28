@@ -20,6 +20,7 @@ enum Screen {
     MeetingTranscript,
     MeetingTab(MeetingTab),
     PromptsChat,
+    AskAll,
     HistorySelected,
     MeetingsSelected,
     MergeDialog,
@@ -99,6 +100,7 @@ const STEPS: &[(&str, Screen, bool)] = &[
         false,
     ),
     ("28-settings-prompts-chat", Screen::PromptsChat, false),
+    ("29-meetings-ask-all", Screen::AskAll, false),
     (
         "27-meeting-chat-dark",
         Screen::MeetingTab(MeetingTab::Chat),
@@ -161,6 +163,12 @@ impl Tour {
                 app.section = Section::Meetings;
                 app.requested_meeting = app.meetings.last_meeting_id();
                 app.meetings.tour_tab(tab);
+            }
+            Screen::AskAll => {
+                app.onboarding_forced = false;
+                app.section = Section::Meetings;
+                app.meetings.open = None;
+                app.meetings.ask_all = true;
             }
             Screen::PromptsChat => {
                 app.onboarding_forced = false;

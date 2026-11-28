@@ -47,6 +47,8 @@ pub enum SegmentSource {
     Me,
     /// Other participants (system audio).
     Them,
+    /// A transcribed audio or video file (speakers not told apart).
+    File,
 }
 
 impl SegmentSource {
@@ -54,6 +56,7 @@ impl SegmentSource {
         match self {
             Self::Me => "me",
             Self::Them => "them",
+            Self::File => "file",
         }
     }
 
@@ -61,6 +64,7 @@ impl SegmentSource {
         match s {
             "me" => Ok(Self::Me),
             "them" => Ok(Self::Them),
+            "file" => Ok(Self::File),
             other => Err(StorageError::InvalidData(format!(
                 "segment source {other:?}"
             ))),

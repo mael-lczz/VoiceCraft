@@ -89,6 +89,18 @@ pub enum FailureKind {
     AiRefused,
 }
 
+/// An audio or video file being transcribed into a meeting.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileJob {
+    pub meeting: MeetingId,
+    /// File name shown to the user.
+    pub name: String,
+    /// 0–1.
+    pub progress: f32,
+    /// The file could not be read or transcribed.
+    pub failed: bool,
+}
+
 /// A meeting currently being recorded.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LiveMeeting {
@@ -115,6 +127,12 @@ pub enum AiTask {
         meeting: MeetingId,
         partial: String,
     },
+    /// Answering a question about all meetings.
+    AnsweringAll {
+        partial: String,
+    },
+    /// The answer about all meetings is saved.
+    AllAnswered,
     Done {
         meeting: MeetingId,
     },
@@ -152,6 +170,8 @@ pub struct LiveState {
     pub input_level: f32,
     /// Live audio level of the recording meeting (microphone and system audio), 0–1.
     pub meeting_level: f32,
+    /// File being transcribed (Meetings › Transcribe a file).
+    pub file_job: Option<FileJob>,
     pub notice: Option<(DictationNotice, u64)>,
     pub meeting: Option<LiveMeeting>,
     pub ai: Option<AiTask>,
@@ -314,6 +334,14 @@ pub enum Command {
     },
     /// Erase the chat of a meeting.
     ClearMeetingChat(MeetingId),
+    /// Ask the AI a question about all meetings.
+    AskAllMeetings(String),
+    /// Erase the chat about all meetings.
+    ClearAllMeetingsChat,
+    /// Transcribe an audio or video file into a new meeting.
+    TranscribeFile(std::path::PathBuf),
+    /// Stop the file transcription (what is done so far is kept), or dismiss its error.
+    CancelFileJob,
     CancelAi,
     TestAiProvider,
     /// Settings were edited and saved; services re-read what they need.

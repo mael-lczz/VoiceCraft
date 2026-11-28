@@ -177,6 +177,7 @@ menu-quit = Quitter VoiceCraft
 ## Meetings (services)
 meeting-default-title = Réunion
 meeting-speaker-me = Moi
+meeting-speaker-file = Enregistrement
 meeting-speaker-them = Eux
 
 ## Prompt names
@@ -206,6 +207,17 @@ lang-name-nl = Néerlandais
 lang-name-pt = Portugais
 
 ## Meetings list
+meetings-file = Transcrire un fichier
+meetings-file-hint = Un fichier audio ou vidéo (mp3, m4a, wav, mp4, mov…) devient une réunion. Vous pouvez aussi le glisser sur la fenêtre.
+meetings-file-choose = Choisissez un fichier audio ou vidéo à transcrire
+meetings-file-running = Transcription de « { $name } » : { $percent } %
+meetings-file-failed = Impossible de lire « { $name } ». Essayez un autre format (mp3, m4a, wav, mp4, mov).
+meetings-file-stop = Arrêter
+meetings-ask-all = Interroger toutes les réunions
+title-ask-all = Toutes vos *réunions*
+meetings-ask-all-empty-body = Posez une question sur l’ensemble de vos réunions : l’IA lit celles qui en parlent le plus et cite leur titre et leur date.
+meetings-ask-all-clear-body = Les questions et les réponses sur l’ensemble des réunions seront supprimées définitivement. Les réunions elles-mêmes sont conservées.
+meetings-ask-all-hint = Posez une question sur toutes vos réunions…
 meetings-start = Démarrer une réunion
 meetings-open = Ouvrir
 meetings-open-live = Ouvrir
