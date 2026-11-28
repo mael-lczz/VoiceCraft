@@ -89,9 +89,9 @@ fn key_name(code: u16) -> Option<&'static str> {
     })
 }
 
-/// Formats a shortcut the way macOS shows it, for example "⌥ Space" ("⌥ Espace" in French) or "fn ⌃ ⇧ ⌘ K".
+/// The keys of a shortcut, one entry per keycap, for example ["⌥", "Space"] ("Espace" in French).
 /// Unknown key codes are shown as "#code".
-pub fn format_hotkey(i18n: &I18n, hotkey: &Hotkey) -> String {
+pub fn hotkey_keys(i18n: &I18n, hotkey: &Hotkey) -> Vec<String> {
     let m = &hotkey.modifiers;
     let mut parts: Vec<String> = Vec::new();
     for (on, symbol) in [
@@ -112,7 +112,13 @@ pub fn format_hotkey(i18n: &I18n, hotkey: &Hotkey) -> String {
             .map(str::to_owned)
             .unwrap_or_else(|| format!("#{}", hotkey.key_code))
     });
-    parts.join(" ")
+    parts
+}
+
+/// Formats a shortcut the way macOS shows it, for example "⌥ Space" ("⌥ Espace" in French) or "fn ⌃ ⇧ ⌘ K".
+/// Unknown key codes are shown as "#code".
+pub fn format_hotkey(i18n: &I18n, hotkey: &Hotkey) -> String {
+    hotkey_keys(i18n, hotkey).join(" ")
 }
 
 /// Fluent numeric argument from an unsigned count.
@@ -187,6 +193,19 @@ mod tests {
             ..Modifiers::default()
         };
         assert_eq!(format_hotkey(&en(), &hk(2, cmd)), "⌘ D");
+    }
+
+    #[test]
+    fn keys_are_split_for_keycaps() {
+        let option_space = hk(
+            49,
+            Modifiers {
+                option: true,
+                ..Modifiers::default()
+            },
+        );
+        assert_eq!(hotkey_keys(&en(), &option_space), ["⌥", "Space"]);
+        assert_eq!(format_hotkey(&en(), &option_space), "⌥ Space");
     }
 
     #[test]

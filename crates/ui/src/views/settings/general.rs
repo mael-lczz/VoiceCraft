@@ -117,9 +117,8 @@ fn about(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens) {
     widgets::card(ui, t, |ui| {
         ui.label(
             RichText::new(app.t("app-name"))
-                .size(size::HEADING)
-                .family(theme::semibold())
-                .color(t.text),
+                .font(egui::FontId::new(size::BRAND, theme::serif()))
+                .color(t.ink),
         );
         ui.label(widgets::muted(
             t,

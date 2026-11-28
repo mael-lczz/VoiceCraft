@@ -4,16 +4,20 @@ use std::thread;
 use std::time::Duration;
 
 use cv_domain::app::{
-    CopyReason, DictationNotice, DictationPhase, FailureKind, FocusTarget, LiveState,
+    Command, CopyReason, DictationNotice, DictationPhase, FailureKind, FocusTarget, LiveState,
 };
 use cv_i18n::Arg;
-use cv_platform_macos::shell::{self, PillClick, PillContent};
+use cv_platform_macos::pill::{self, PillClick, PillState};
+use cv_platform_macos::shell;
 
 use super::{Services, now_ms};
 
-/// How long a notice stays visible.
+/// How long a message stays visible.
 const NOTICE_MS: u64 = 2_200;
-const TICK: Duration = Duration::from_millis(66);
+/// How long the check mark stays after pasting.
+const DONE_MS: u64 = 900;
+/// Refresh period: fast enough for a smooth waveform.
+const TICK: Duration = Duration::from_millis(33);
 
 fn failure_key(kind: FailureKind) -> &'static str {
     match kind {
@@ -30,18 +34,25 @@ fn failure_key(kind: FailureKind) -> &'static str {
     }
 }
 
-fn notice_key(n: &DictationNotice) -> &'static str {
+fn notice_state(sv: &Services, n: &DictationNotice, age: u64) -> Option<PillState> {
+    let msg = |key: &str, error: bool, shake: bool| PillState::Message {
+        text: sv.t(key),
+        error,
+        shake,
+    };
     match n {
-        DictationNotice::Pasted => "pill-pasted",
-        DictationNotice::CopiedOnly(CopyReason::Setting) => "pill-copied",
-        DictationNotice::CopiedOnly(CopyReason::NoAccessibility) => "pill-copied-no-accessibility",
-        DictationNotice::CopiedOnly(CopyReason::AppChanged | CopyReason::NoTarget) => {
-            "pill-copied-app-changed"
+        DictationNotice::Pasted => (age < DONE_MS).then_some(PillState::Done),
+        _ if age >= NOTICE_MS => None,
+        DictationNotice::CopiedOnly(CopyReason::NoAccessibility) => {
+            Some(msg("pill-copied-no-accessibility", true, false))
         }
-        DictationNotice::CopiedOnly(CopyReason::PasteboardBusy) => "pill-copied",
-        DictationNotice::Cancelled => "pill-cancelled",
-        DictationNotice::NothingHeard => "pill-nothing-heard",
-        DictationNotice::Failed(k) => failure_key(*k),
+        DictationNotice::CopiedOnly(CopyReason::AppChanged | CopyReason::NoTarget) => {
+            Some(msg("pill-copied-app-changed", false, false))
+        }
+        DictationNotice::CopiedOnly(_) => Some(msg("pill-copied", false, false)),
+        DictationNotice::Cancelled => Some(msg("pill-cancelled", false, false)),
+        DictationNotice::NothingHeard => Some(msg("pill-nothing-heard", false, true)),
+        DictationNotice::Failed(k) => Some(msg(failure_key(*k), true, false)),
     }
 }
 
@@ -55,52 +66,63 @@ fn elapsed(since_ms: u64, now: u64) -> String {
     }
 }
 
-/// What the pill should show for a given state.
-pub fn content(sv: &Services, s: &LiveState, now: u64) -> PillContent {
+fn resting_hint(sv: &Services) -> String {
+    let hotkey = sv.settings().dictation.hotkey;
+    let shortcut = sv
+        .i18n
+        .read()
+        .map(|i| cv_ui::format::format_hotkey(&i, &hotkey))
+        .unwrap_or_default();
+    sv.t_args("pill-resting-hint", &[("shortcut", Arg::from(shortcut))])
+}
+
+/// What the pill should show for a given state. Dictation wins over everything (it also works
+/// during a meeting), then recent messages, then the meeting, then the resting bar.
+pub fn content(sv: &Services, s: &LiveState, now: u64) -> PillState {
     match s.dictation {
         DictationPhase::Recording { .. } => {
-            return PillContent::Recording {
+            return PillState::Recording {
                 level: s.input_level,
-                label: sv.t("pill-recording"),
             };
         }
-        DictationPhase::Transcribing => {
-            return PillContent::Text {
-                label: sv.t("pill-transcribing"),
-            };
-        }
+        DictationPhase::Transcribing => return PillState::Transcribing,
         DictationPhase::Idle => {}
     }
     if let Some((n, at)) = &s.notice
-        && now.saturating_sub(*at) < NOTICE_MS
-        && *n != DictationNotice::Pasted
+        && let Some(state) = notice_state(sv, n, now.saturating_sub(*at))
     {
-        return PillContent::Text {
-            label: sv.t(notice_key(n)),
-        };
+        return state;
     }
     if let Some(m) = &s.meeting {
-        let time = elapsed(m.started_at_ms, now);
-        return PillContent::Meeting {
-            label: sv.t_args("pill-meeting", &[("time", Arg::from(time))]),
+        return PillState::Meeting {
+            label: sv.t_args(
+                "pill-meeting",
+                &[("time", Arg::from(elapsed(m.started_at_ms, now)))],
+            ),
             hint: sv.t("pill-meeting-hint"),
         };
     }
-    PillContent::Hidden
+    if sv.settings().dictation.show_resting_pill {
+        PillState::Resting {
+            hint: resting_hint(sv),
+        }
+    } else {
+        PillState::Hidden
+    }
 }
 
 /// Installs the pill and starts its refresh thread.
 pub fn spawn(sv: Services) -> anyhow::Result<()> {
     let click_sv = sv.clone();
-    shell::pill_install(move |click| on_click(&click_sv, click));
+    pill::install(move |click| on_click(&click_sv, click));
     thread::Builder::new()
-        .name("cv-pill".into())
+        .name("vc-pill".into())
         .spawn(move || {
-            let mut last = PillContent::Hidden;
+            let mut last = PillState::Hidden;
             loop {
                 let next = content(&sv, &sv.state.get(), now_ms());
                 if next != last {
-                    shell::pill_set(next.clone());
+                    pill::set(next.clone());
                     last = next;
                 }
                 thread::sleep(TICK);
@@ -109,12 +131,30 @@ pub fn spawn(sv: Services) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Any activation of the pill during a meeting opens (or raises) the meeting window.
-/// It never stops the recording.
-fn on_click(sv: &Services, _click: PillClick) {
-    if let Some(m) = sv.state.get().meeting {
-        sv.set_state(|s| s.focus_request = Some((FocusTarget::MeetingWindow(m.id), now_ms())));
-        shell::activate_app();
+/// Clicks: ✕ cancels and ✓ finishes a dictation; the capsule starts a dictation when resting.
+/// During a meeting (and no dictation) any click opens the meeting window — it never stops
+/// the recording.
+fn on_click(sv: &Services, click: PillClick) {
+    let state = sv.state.get();
+    let dictating = !matches!(state.dictation, DictationPhase::Idle);
+    match click {
+        PillClick::Cancel if dictating => {
+            let _ = sv.commands.send(Command::CancelDictation);
+        }
+        PillClick::Confirm if dictating => {
+            let _ = sv.commands.send(Command::StopDictation);
+        }
+        _ if dictating => {}
+        _ => {
+            if let Some(m) = state.meeting {
+                sv.set_state(|s| {
+                    s.focus_request = Some((FocusTarget::MeetingWindow(m.id), now_ms()))
+                });
+                shell::activate_app();
+            } else {
+                let _ = sv.commands.send(Command::ToggleDictation);
+            }
+        }
     }
 }
 

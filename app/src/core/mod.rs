@@ -214,6 +214,18 @@ impl Core {
             Command::ToggleDictation => {
                 let _ = self.dictation.send(dictation::Input::Toggle);
             }
+            Command::StopDictation | Command::CancelDictation => {
+                // The shortcut may be latched (tap mode): clear it so the next press starts fresh.
+                if let Ok(mut h) = self.hotkey.lock() {
+                    h.reset();
+                }
+                let action = if cmd == Command::StopDictation {
+                    cv_dictation::Action::Stop
+                } else {
+                    cv_dictation::Action::Cancel
+                };
+                let _ = self.dictation.send(dictation::Input::Action(action));
+            }
             Command::SettingsChanged(new) => {
                 if let Ok(mut h) = self.hotkey.lock() {
                     h.set_config(new.dictation.hotkey, new.dictation.mode);

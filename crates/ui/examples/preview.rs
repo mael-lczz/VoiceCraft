@@ -15,6 +15,12 @@ use cv_storage::{
 };
 use cv_ui::UiContext;
 
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0))
+}
+
 fn main() -> anyhow_free::Result {
     let dir = tempfile::tempdir()?;
     let paths = AppPaths::new(dir.path());
@@ -38,7 +44,7 @@ fn main() -> anyhow_free::Result {
     for i in 0..30_i64 {
         let (text, raw) = samples[(i % 3) as usize];
         storage.add_history(NewHistoryEntry {
-            created_at_ms: 1_760_000_000_000 + i * 3_600_000,
+            created_at_ms: now_ms() - (30 - i) * 3_600_000 * 3,
             text: text.to_owned(),
             raw_text: raw.to_owned(),
             engine: "parakeet".to_owned(),
@@ -110,7 +116,7 @@ fn seed_prompts(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
 
 /// Two finished meetings: one with a transcript and a summary, one still empty.
 fn seed_meetings(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
-    let now = 1_760_000_000_000_i64;
+    let now = now_ms();
     let first = storage.create_meeting(NewMeeting {
         title: "Weekly product sync".to_owned(),
         started_at_ms: now - 90_000_000,

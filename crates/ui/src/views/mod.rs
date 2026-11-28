@@ -11,6 +11,7 @@ use cv_domain::app::{FailureKind, ModelFailure, ModelState, Permission};
 
 use crate::app::CraftApp;
 use crate::format::{megabytes, num};
+use crate::widgets::TagKind;
 
 /// One-line, user-facing description of the model state.
 pub fn model_status_text(app: &CraftApp, model: &ModelState) -> String {
@@ -28,6 +29,28 @@ pub fn model_status_text(app: &CraftApp, model: &ModelState) -> String {
         ModelState::Loading => app.t("model-loading"),
         ModelState::Ready => app.t("model-ready"),
         ModelState::Failed(failure) => model_failure_text(app, failure),
+    }
+}
+
+/// Colour of the badge showing a permission state.
+pub fn permission_tag(permission: Permission) -> TagKind {
+    match permission {
+        Permission::Granted => TagKind::Mint,
+        Permission::Denied => TagKind::Coral,
+        Permission::NotAsked => TagKind::Sun,
+        Permission::Unknown => TagKind::Lilac,
+    }
+}
+
+/// Short label key and colour of the model state tag (sidebar footer, Home).
+pub fn model_tag(model: &ModelState) -> (&'static str, TagKind) {
+    match model {
+        ModelState::Ready => ("model-tag-ready", TagKind::Mint),
+        ModelState::Missing => ("model-tag-missing", TagKind::Sun),
+        ModelState::Downloading { .. } => ("model-tag-downloading", TagKind::Sun),
+        ModelState::Verifying | ModelState::Loading => ("model-tag-loading", TagKind::Sun),
+        ModelState::Failed(_) => ("model-tag-failed", TagKind::Coral),
+        ModelState::Unknown => ("model-tag-unknown", TagKind::Lilac),
     }
 }
 
@@ -88,5 +111,39 @@ pub fn accessibility_denied_help(ui: &mut egui::Ui, app: &CraftApp, t: &crate::t
         .clicked()
     {
         app.send(cv_domain::app::Command::Relaunch);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cv_domain::app::ModelFailure;
+
+    #[test]
+    fn permission_tags_follow_the_state() {
+        assert_eq!(permission_tag(Permission::Granted), TagKind::Mint);
+        assert_eq!(permission_tag(Permission::Denied), TagKind::Coral);
+        assert_eq!(permission_tag(Permission::NotAsked), TagKind::Sun);
+        assert_eq!(permission_tag(Permission::Unknown), TagKind::Lilac);
+    }
+
+    #[test]
+    fn model_tags_follow_the_state() {
+        assert_eq!(model_tag(&ModelState::Ready).1, TagKind::Mint);
+        assert_eq!(model_tag(&ModelState::Missing).1, TagKind::Sun);
+        assert_eq!(
+            model_tag(&ModelState::Downloading {
+                downloaded: 1,
+                total: 2
+            })
+            .0,
+            "model-tag-downloading"
+        );
+        assert_eq!(model_tag(&ModelState::Loading).0, "model-tag-loading");
+        assert_eq!(
+            model_tag(&ModelState::Failed(ModelFailure::Offline)).1,
+            TagKind::Coral
+        );
+        assert_eq!(model_tag(&ModelState::Unknown).1, TagKind::Lilac);
     }
 }

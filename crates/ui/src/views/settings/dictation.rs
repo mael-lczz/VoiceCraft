@@ -5,7 +5,7 @@ use cv_transcription::registry::{EngineId, EngineRegistry, EngineRole};
 use egui::{DragValue, RichText, Slider, Ui};
 
 use super::choices::{ShortcutPreset, toggle_language};
-use super::{SettingsView, toggle};
+use super::{SettingsView, switch_hint, toggle};
 use crate::app::CraftApp;
 use crate::format::format_hotkey;
 use crate::theme::{self, Tokens, size, space};
@@ -203,6 +203,7 @@ fn sounds(
     let enabled = app.settings.dictation.sounds_enabled;
     let stored = app.settings.dictation.sound_volume;
     let label = app.t("settings-sounds");
+    ui.add_space(space::M);
     toggle(
         ui,
         app,
@@ -294,6 +295,17 @@ fn behaviour(ui: &mut Ui, app: &mut CraftApp) {
             s.dictation.voice_commands = v;
         },
     );
+    let label = app.t("settings-show-pill");
+    toggle(
+        ui,
+        app,
+        &label,
+        |s| s.dictation.show_resting_pill,
+        |s, v| {
+            s.dictation.show_resting_pill = v;
+        },
+    );
+    switch_hint(ui, &app.t("settings-show-pill-hint"));
 }
 
 fn languages(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
@@ -308,8 +320,11 @@ fn languages(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
         let locked = on && selected.len() <= 1;
         let label = app.t(key);
         let changed = ui
-            .add_enabled(!locked, egui::Checkbox::new(&mut on, label))
-            .changed();
+            .add_enabled_ui(!locked, |ui| {
+                widgets::switch(ui, t, &mut on, &label).changed()
+            })
+            .inner;
+        ui.add_space(space::XS);
         if changed {
             app.edit_settings(|s| {
                 toggle_language(&mut s.dictation.dictation_languages, code, on);
@@ -330,7 +345,7 @@ fn engine(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
                 RichText::new(app.t("settings-engine-parakeet"))
                     .size(size::HEADING)
                     .family(theme::semibold())
-                    .color(t.text),
+                    .color(t.ink),
             );
         }
         ui.label(model_status_text(app, &app.state.model));

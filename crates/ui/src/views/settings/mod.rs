@@ -99,7 +99,7 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp) {
 impl SettingsView {
     fn ui(&mut self, ui: &mut Ui, app: &mut CraftApp) {
         let t = theme::tokens(ui.ctx());
-        widgets::page_title(ui, &t, &app.t("nav-settings"));
+        widgets::page_title(ui, &t, &app.t("title-settings"));
         ui.add_space(space::XS);
         let labels: Vec<String> = SettingsTab::ALL
             .iter()
@@ -150,7 +150,7 @@ pub fn prompt_option_label(app: &CraftApp, prompt: &Prompt) -> String {
     }
 }
 
-/// Checkbox bound to a boolean setting.
+/// Pill switch bound to a boolean setting.
 fn toggle(
     ui: &mut Ui,
     app: &mut CraftApp,
@@ -158,10 +158,25 @@ fn toggle(
     get: impl Fn(&Settings) -> bool,
     set: impl FnOnce(&mut Settings, bool),
 ) {
+    let t = theme::tokens(ui.ctx());
     let mut value = get(&app.settings);
-    if ui.checkbox(&mut value, label).changed() {
+    if widgets::switch(ui, &t, &mut value, label).changed() {
         app.edit_settings(|s| set(s, value));
     }
+    ui.add_space(space::XS);
+}
+
+/// Width taken by a switch, to indent the hint under it.
+const SWITCH_INDENT: f32 = theme::TOGGLE_SIZE.0 + space::M - 2.0;
+
+/// One-line hint under a switch, aligned with its label.
+fn switch_hint(ui: &mut Ui, text: &str) {
+    let t = theme::tokens(ui.ctx());
+    ui.horizontal(|ui| {
+        ui.add_space(SWITCH_INDENT);
+        ui.add(egui::Label::new(widgets::small_muted(&t, text)).wrap());
+    });
+    ui.add_space(space::XS);
 }
 
 /// Single-line field kept in `buffers`; returns the new text when the user finished editing.

@@ -83,11 +83,11 @@ pub fn show_lines(ui: &mut Ui, t: &Tokens, lines: &[NoticeLine]) {
                             RichText::new(text)
                                 .size(size)
                                 .family(theme::semibold())
-                                .color(t.text),
+                                .color(t.ink),
                         );
                     }
                     NoticeLine::Row { text, header } => {
-                        let rich = RichText::new(text).color(t.text);
+                        let rich = RichText::new(text).color(t.ink);
                         let rich = if *header {
                             rich.family(theme::semibold())
                         } else {
@@ -96,7 +96,7 @@ pub fn show_lines(ui: &mut Ui, t: &Tokens, lines: &[NoticeLine]) {
                         ui.label(rich);
                     }
                     NoticeLine::Text(text) => {
-                        ui.label(RichText::new(text).color(t.text));
+                        ui.label(RichText::new(text).color(t.ink));
                     }
                     NoticeLine::Blank => {
                         ui.add_space(space::XS);

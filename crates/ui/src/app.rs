@@ -7,10 +7,13 @@ use cv_domain::Settings;
 use cv_domain::app::{Command, FocusTarget, LiveState};
 use cv_domain::settings::UiLanguage;
 use cv_i18n::{Arg, I18n, Lang};
-use egui::{Context, Frame, Key, Margin, Modifiers, Panel, Stroke, Ui, ViewportCommand};
+use egui::{
+    Align, Context, FontId, Frame, Key, Layout, Margin, Modifiers, Panel, RichText, TextureHandle,
+    Ui, ViewportCommand, vec2,
+};
 
 use crate::panel::PanelState;
-use crate::theme::{self, SIDEBAR_WIDTH, space};
+use crate::theme::{self, SIDEBAR_WIDTH, size, space};
 use crate::views::history::HistoryView;
 use crate::views::home::HomeView;
 use crate::views::meetings::MeetingsView;
@@ -74,6 +77,9 @@ pub struct CraftApp {
     pub meetings: MeetingsView,
     pub settings_view: SettingsView,
     pub panel: PanelState,
+    /// Application icon, uploaded on the first frame.
+    icon: Option<TextureHandle>,
+    icon_loaded: bool,
     copied: Option<(i64, Instant)>,
     seen_focus: Option<(FocusTarget, u64)>,
     applied_theme: Option<cv_domain::settings::Theme>,
@@ -100,6 +106,8 @@ impl CraftApp {
             meetings: MeetingsView::default(),
             settings_view: SettingsView::default(),
             panel: PanelState::default(),
+            icon: None,
+            icon_loaded: false,
             copied: None,
             seen_focus: None,
             applied_theme: None,
@@ -234,24 +242,55 @@ impl CraftApp {
 
     fn sidebar(&mut self, ui: &mut Ui) {
         let t = theme::tokens(ui.ctx());
+        if !self.icon_loaded {
+            self.icon = theme::load_icon(ui.ctx());
+            self.icon_loaded = true;
+        }
         let frame = Frame::new()
-            .fill(t.surface)
-            .stroke(Stroke::new(theme::BORDER_WIDTH, t.border))
-            .inner_margin(Margin::same(space::M as i8));
+            .fill(t.surface_alt)
+            .inner_margin(Margin::same(space::L as i8));
         Panel::left("sidebar")
             .exact_size(SIDEBAR_WIDTH)
             .resizable(false)
+            .show_separator_line(false)
             .frame(frame)
             .show(ui, |ui| {
+                self.brand(ui, &t);
+                ui.add_space(space::L);
                 ui.spacing_mut().item_spacing.y = space::XS;
-                ui.add_space(space::S);
                 for section in Section::ALL {
                     let label = self.section_label(section);
                     if widgets::nav_item(ui, &t, &label, self.section == section).clicked() {
                         self.section = section;
                     }
                 }
+                ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                    let (key, kind) = views::model_tag(&self.state.model);
+                    let label = self.t(key);
+                    ui.add_space(space::XS);
+                    widgets::tag(ui, &t, &label, kind);
+                });
             });
+    }
+
+    /// Application icon and name at the top of the sidebar.
+    fn brand(&self, ui: &mut Ui, t: &theme::Tokens) {
+        let name = self.t("app-name");
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = space::S + 2.0;
+            if let Some(icon) = &self.icon {
+                ui.add(
+                    egui::Image::new(icon)
+                        .fit_to_exact_size(vec2(theme::ICON_SIZE, theme::ICON_SIZE))
+                        .alt_text(name.clone()),
+                );
+            }
+            ui.add(egui::Label::new(
+                RichText::new(&name)
+                    .font(FontId::new(size::BRAND, theme::serif()))
+                    .color(t.ink),
+            ));
+        });
     }
 
     fn notice_banner(&mut self, ui: &mut Ui) {
@@ -262,7 +301,7 @@ impl CraftApp {
         ui.horizontal(|ui| {
             ui.label(widgets::error_text(&t, text));
             if ui
-                .add(widgets::secondary_button(&t, &self.t("common-close")))
+                .add(widgets::secondary_button(&t, &self.t("common-close")).small())
                 .clicked()
             {
                 self.notice = None;
@@ -304,7 +343,7 @@ impl eframe::App for CraftApp {
             self.sidebar(ui);
         }
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(t.bg))
+            .frame(Frame::new().fill(t.canvas))
             .show(ui, |ui| {
                 widgets::content_column(ui, |ui| {
                     self.notice_banner(ui);

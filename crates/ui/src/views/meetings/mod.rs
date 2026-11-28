@@ -8,8 +8,8 @@ use chrono::{Local, NaiveDate};
 use cv_domain::MeetingId;
 use cv_domain::app::Command;
 use cv_storage::{Meeting, MeetingStatus};
-use egui::{Align, Checkbox, Frame, Id, Layout, Margin, RichText, ScrollArea, Sense, Stroke};
-use egui::{Role, TextEdit, Ui, WidgetInfo};
+use egui::{Align, Id, Layout, RichText, ScrollArea, Sense};
+use egui::{TextEdit, Ui};
 
 use self::detail::DetailState;
 use self::export::{DayLabel, day_label, duration_secs, elapsed_secs, format_clock, group_by_day};
@@ -17,7 +17,7 @@ use self::merge::MergeDialog;
 use crate::app::CraftApp;
 use crate::format::{format_local, num};
 use crate::selection::{MultiSelect, fetch_limit, split_page};
-use crate::theme::{self, CONTROL_HEIGHT, Tokens, radius, size, space};
+use crate::theme::{self, CONTROL_HEIGHT, Tokens, size, space};
 use crate::widgets::{self, ConfirmText};
 
 /// Rows per page.
@@ -149,8 +149,13 @@ impl MeetingsView {
                         self.reload = true;
                     }
                 }
-                ui.add_space(space::L);
+                ui.add_space(if self.select.is_empty() {
+                    space::L
+                } else {
+                    space::XXL * 2.0
+                });
             });
+        self.floating_selection(ui, app, &t);
         if open.is_some() {
             self.open = open;
         }
@@ -162,7 +167,7 @@ impl MeetingsView {
     fn header(&mut self, ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
         ui.horizontal(|ui| {
             ui.set_min_height(CONTROL_HEIGHT);
-            widgets::page_title(ui, t, &app.t("nav-meetings"));
+            widgets::page_title(ui, t, &app.t("title-meetings"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if let Some(live) = app.state.meeting.clone() {
                     if ui
@@ -176,9 +181,10 @@ impl MeetingsView {
                         app.t_args("meetings-recording", &[("time", format_clock(secs).into())]);
                     ui.label(
                         RichText::new(text)
-                            .color(t.danger)
+                            .color(t.danger_text)
                             .family(theme::semibold()),
                     );
+                    widgets::pulse_dot(ui, t);
                 } else if ui
                     .add(widgets::primary_button(t, &app.t("meetings-start")))
                     .clicked()
@@ -203,25 +209,21 @@ impl MeetingsView {
         )
     }
 
+    /// Count line above the list; clear button and note while rows are selected.
     fn selection_bar(&mut self, ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
         ui.horizontal(|ui| {
             ui.set_min_height(CONTROL_HEIGHT);
-            let selected = self.select.len();
-            if selected == 0 {
-                let count = num(self.meetings.len() as u64);
-                ui.label(widgets::muted(
-                    t,
-                    app.t_args("meetings-count", &[("count", count)]),
-                ));
+            let count = num(self.meetings.len() as u64);
+            ui.label(widgets::muted(
+                t,
+                app.t_args("meetings-count", &[("count", count)]),
+            ));
+            if self.select.is_empty() {
                 return;
             }
-            let (ids, excluded) = self.actionable(app);
-            ui.label(app.t_args("meetings-selected", &[("count", num(selected as u64))]));
+            let (_, excluded) = self.actionable(app);
             if ui
-                .add(widgets::secondary_button(
-                    t,
-                    &app.t("history-clear-selection"),
-                ))
+                .add(widgets::ghost_button(t, &app.t("history-clear-selection")).small())
                 .clicked()
             {
                 self.select.clear();
@@ -229,29 +231,55 @@ impl MeetingsView {
             if excluded {
                 ui.label(widgets::small_muted(t, app.t("meetings-live-excluded")));
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let delete = app.t_args(
-                    "meetings-delete-selected",
-                    &[("count", num(ids.len() as u64))],
-                );
-                if ui
-                    .add_enabled(!ids.is_empty(), widgets::danger_button(t, &delete))
-                    .clicked()
-                {
-                    self.confirm_delete = true;
-                }
+        });
+    }
+
+    /// Floating ink pill at the bottom of the list while rows are selected.
+    fn floating_selection(&mut self, ui: &Ui, app: &mut CraftApp, t: &Tokens) {
+        let selected = self.select.len();
+        if selected == 0 {
+            return;
+        }
+        let (ids, _) = self.actionable(app);
+        let mut merge = false;
+        let mut delete = false;
+        widgets::floating_bar(
+            ui.ctx(),
+            t,
+            Id::unique("meetings-selection-bar"),
+            ui.max_rect(),
+            |ui| {
+                ui.label(app.t_args("selection-count", &[("count", num(selected as u64))]));
                 let merge_label = app.t_args(
                     "meetings-merge-selected",
                     &[("count", num(ids.len() as u64))],
                 );
                 if ui
-                    .add_enabled(ids.len() >= 2, widgets::secondary_button(t, &merge_label))
+                    .add_enabled(ids.len() >= 2, widgets::bar_button(t, &merge_label))
                     .clicked()
                 {
-                    self.merge = Some(MergeDialog::new(app, ids));
+                    merge = true;
                 }
-            });
-        });
+                let delete_label = app.t_args(
+                    "meetings-delete-selected",
+                    &[("count", num(ids.len() as u64))],
+                );
+                if ui
+                    .add_enabled(
+                        !ids.is_empty(),
+                        widgets::danger_button(t, &delete_label).small(),
+                    )
+                    .clicked()
+                {
+                    delete = true;
+                }
+            },
+        );
+        if merge {
+            self.merge = Some(MergeDialog::new(app, ids));
+        } else if delete {
+            self.confirm_delete = true;
+        }
     }
 
     /// Draws the grouped rows; returns the meeting to open, if a row asked for it.
@@ -276,7 +304,7 @@ impl MeetingsView {
                 RichText::new(heading)
                     .size(size::SMALL)
                     .family(theme::semibold())
-                    .color(t.text_muted),
+                    .color(t.muted),
             );
             ui.add_space(space::XS);
             for index in range {
@@ -383,85 +411,88 @@ fn draw_row(
     select: &mut MultiSelect<MeetingId>,
 ) -> bool {
     let selected = select.contains(&meeting.id);
-    let fill = if selected { t.selection() } else { t.surface };
     let title = display_title(app, meeting);
     let meta = meta_line(app, meeting, live == Some(meeting.id));
     let mut open = false;
     ui.push_id(meeting.id.0, |ui| {
-        Frame::new()
-            .fill(fill)
-            .stroke(Stroke::new(theme::BORDER_WIDTH, t.border))
-            .corner_radius(radius::CARD)
-            .inner_margin(Margin::same(space::M as i8))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.set_min_height(CONTROL_HEIGHT);
-                    let mut checked = selected;
-                    let label =
-                        app.t_args("meetings-select-row", &[("title", title.clone().into())]);
-                    let cb = ui.add(Checkbox::without_text(&mut checked));
-                    cb.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, selected, &label));
-                    if cb.clicked() {
-                        if ui.input(|i| i.modifiers.shift) {
-                            select.select_range(ids, index);
-                        } else {
-                            select.toggle(ids, index);
-                        }
+        widgets::row_frame(t, selected).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.set_min_height(CONTROL_HEIGHT);
+                let label = app.t_args("meetings-select-row", &[("title", title.clone().into())]);
+                let cb = widgets::check_box(ui, t, selected, &label);
+                if cb.clicked() {
+                    if ui.input(|i| i.modifiers.shift) {
+                        select.select_range(ids, index);
+                    } else {
+                        select.toggle(ids, index);
                     }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui
-                            .add(widgets::secondary_button(t, &app.t("meetings-open")))
-                            .clicked()
-                        {
-                            open = true;
-                        }
-                        let width = ui.available_width();
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(width, CONTROL_HEIGHT),
-                            Layout::top_down(Align::Min),
-                            |ui| {
-                                ui.spacing_mut().item_spacing.y = 0.0;
-                                let title_response = ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&title)
-                                            .family(theme::semibold())
-                                            .color(t.text),
-                                    )
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui
+                        .add(widgets::secondary_button(t, &app.t("meetings-open")).small())
+                        .clicked()
+                    {
+                        open = true;
+                    }
+                    let width = ui.available_width();
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(width, CONTROL_HEIGHT),
+                        Layout::top_down(Align::Min),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            let title_response = ui.add(
+                                egui::Label::new(
+                                    RichText::new(&title).family(theme::semibold()).color(t.ink),
+                                )
+                                .truncate()
+                                .selectable(false)
+                                .sense(Sense::click()),
+                            );
+                            let meta_response = ui.add(
+                                egui::Label::new(widgets::small_muted(t, &meta))
                                     .truncate()
                                     .selectable(false)
                                     .sense(Sense::click()),
-                                );
-                                let meta_response = ui.add(
-                                    egui::Label::new(widgets::small_muted(t, &meta))
-                                        .truncate()
-                                        .selectable(false)
-                                        .sense(Sense::click()),
-                                );
-                                for response in [title_response, meta_response] {
-                                    if !response.clicked() {
-                                        continue;
-                                    }
-                                    let modifiers = ui.input(|i| i.modifiers);
-                                    if modifiers.command {
-                                        select.toggle(ids, index);
-                                    } else if modifiers.shift {
-                                        select.select_range(ids, index);
-                                    } else {
-                                        open = true;
-                                    }
+                            );
+                            for response in [title_response, meta_response] {
+                                if !response.clicked() {
+                                    continue;
                                 }
-                            },
-                        );
-                    });
+                                let modifiers = ui.input(|i| i.modifiers);
+                                if modifiers.command {
+                                    select.toggle(ids, index);
+                                } else if modifiers.shift {
+                                    select.select_range(ids, index);
+                                } else {
+                                    open = true;
+                                }
+                            }
+                        },
+                    );
                 });
             });
+        });
     });
     ui.add_space(space::S);
     open
 }
 
 impl MeetingsView {
+    /// Last loaded meeting (used by the development snapshot tour).
+    pub fn last_meeting_id(&self) -> Option<MeetingId> {
+        self.meetings.last().map(|m| m.id)
+    }
+
+    /// Selects every row and optionally opens the merge dialog (development snapshot tour).
+    pub fn tour_select_all(&mut self, app: &mut CraftApp, merge: bool) {
+        let ids = self.ids();
+        self.select.select_all(&ids);
+        if merge {
+            self.merge = Some(MergeDialog::new(app, ids));
+        }
+    }
+
     /// First loaded meeting (used by the development snapshot tour).
     pub fn first_meeting_id(&self) -> Option<MeetingId> {
         self.meetings.first().map(|m| m.id)

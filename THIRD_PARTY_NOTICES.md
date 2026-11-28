@@ -20,7 +20,8 @@ Licence text: https://creativecommons.org/licenses/by/4.0/
 | Component | Author | Licence | Link |
 |---|---|---|---|
 | Sparkle 2.10.1 (update framework) | Andy Matuschak, Elgato Systems, Kornel Lesiński, Mayur Pawashe and contributors | MIT (with the external licences listed in its LICENSE file) | https://sparkle-project.org |
-| Inter (typeface) | The Inter Project Authors | SIL Open Font License 1.1 | https://github.com/rsms/inter |
+| Instrument Serif (typeface) | The Instrument Serif Project Authors | SIL Open Font License 1.1 | https://github.com/Instrument/instrument-serif |
+| DM Sans (typeface) | The DM Sans Project Authors | SIL Open Font License 1.1 | https://github.com/googlefonts/dm-fonts |
 | SQLite (bundled by rusqlite) | D. Richard Hipp and contributors | Public domain | https://sqlite.org |
 
 ### Sparkle licence (MIT)
@@ -33,9 +34,11 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Inter licence
+### Instrument Serif and DM Sans licences
 
-Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter). Licensed under the SIL Open Font License, Version 1.1 (full text in `crates/ui/assets/fonts/OFL.txt`, also available at https://openfontlicense.org).
+Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif). Licensed under the SIL Open Font License, Version 1.1 (full text in `crates/ui/assets/fonts/OFL-InstrumentSerif.txt`, also available at https://openfontlicense.org).
+
+Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts). Licensed under the SIL Open Font License, Version 1.1 (full text in `crates/ui/assets/fonts/OFL-DMSans.txt`, also available at https://openfontlicense.org).
 
 ## Rust libraries
 

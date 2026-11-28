@@ -16,6 +16,10 @@ enum Screen {
     Onboarding(usize),
     Section(Section),
     MeetingDetail,
+    MeetingTranscript,
+    HistorySelected,
+    MeetingsSelected,
+    MergeDialog,
     Settings(SettingsTab),
 }
 
@@ -65,6 +69,16 @@ const STEPS: &[(&str, Screen, bool)] = &[
         Screen::Settings(SettingsTab::General),
         true,
     ),
+    ("18-history-selected", Screen::HistorySelected, false),
+    ("19-meetings-selected", Screen::MeetingsSelected, false),
+    ("20-merge-dialog", Screen::MergeDialog, false),
+    ("21-meeting-transcript", Screen::MeetingTranscript, false),
+    ("22-history-selected-dark", Screen::HistorySelected, true),
+    (
+        "23-meeting-transcript-dark",
+        Screen::MeetingTranscript,
+        true,
+    ),
 ];
 
 /// Frames to wait after switching screens before capturing (layout settles, lists load).
@@ -111,6 +125,24 @@ impl Tour {
                 app.onboarding_forced = false;
                 app.section = Section::Meetings;
                 app.requested_meeting = app.meetings.first_meeting_id();
+            }
+            Screen::MeetingTranscript => {
+                app.onboarding_forced = false;
+                app.section = Section::Meetings;
+                app.requested_meeting = app.meetings.last_meeting_id();
+            }
+            Screen::HistorySelected => {
+                app.onboarding_forced = false;
+                app.section = Section::History;
+                app.history.tour_select(2);
+            }
+            Screen::MeetingsSelected | Screen::MergeDialog => {
+                app.onboarding_forced = false;
+                app.section = Section::Meetings;
+                app.meetings.open = None;
+                let mut view = std::mem::take(&mut app.meetings);
+                view.tour_select_all(app, matches!(screen, Screen::MergeDialog));
+                app.meetings = view;
             }
             Screen::Settings(tab) => {
                 app.onboarding_forced = false;

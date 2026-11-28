@@ -131,7 +131,7 @@ pill-copied = Copié dans le presse-papiers
 pill-copied-no-accessibility = Copié — autorisez l'accessibilité pour coller
 pill-copied-app-changed = Copié — l'app active a changé
 pill-cancelled = Annulé
-pill-nothing-heard = Rien entendu
+pill-nothing-heard = Rien entendu… rapprochez-vous un peu
 pill-error-microphone = Micro indisponible
 pill-error-microphone-permission = Accès au micro nécessaire
 pill-error-model-not-ready = Le modèle vocal n'est pas encore prêt
@@ -218,8 +218,8 @@ meetings-confirm-delete-body = Leurs transcriptions et leurs résumés seront su
 ## Merge dialog
 meetings-merge-title =
     { $count ->
-        [one] Fusionner { $count } réunion
-       *[other] Fusionner { $count } réunions
+        [one] Fusionner { $count } *réunion*
+       *[other] Fusionner { $count } *réunions*
     }
 meetings-merge-keeps-originals = Les réunions d’origine sont conservées.
 meetings-merge-name = Titre
@@ -384,3 +384,37 @@ permission-relaunch = Relancer VoiceCraft
 panel-transcript-waiting = La transcription apparaît ici au fil de la réunion, quelques secondes après chaque pause.
 
 prompt-name-lecture = Cours
+
+pill-resting-hint = Maintenez { $shortcut } pour dicter
+
+# Titres de page : la partie entre astérisques est mise en italique.
+title-home = Bonjour, *on dicte ?*
+title-meetings = Vos *réunions*
+title-history = Votre *historique*
+title-vocabulary = Votre *vocabulaire*
+title-settings = Vos *réglages*
+title-onboarding-permissions = Quelques *autorisations*
+title-onboarding-model = Le *modèle vocal*
+title-onboarding-try = À vous de *parler*
+
+home-hero = Maintenez { $shortcut } et *parlez.*
+home-hero-sub = Votre voix reste sur ce Mac : tout est transcrit en local.
+home-week = Cette semaine
+home-stat-words = mots dictés
+home-stat-dictations = dictées
+home-stat-saved = minutes gagnées
+
+model-tag-ready = Prêt
+model-tag-missing = À télécharger
+model-tag-downloading = Téléchargement…
+model-tag-loading = Chargement…
+model-tag-failed = Erreur
+model-tag-unknown = Vérification…
+
+settings-show-pill = Afficher la pilule au repos
+settings-show-pill-hint = Une petite barre en bas de l'écran : survolez-la pour voir le raccourci, cliquez dessus pour dicter.
+selection-count =
+    { $count ->
+        [one] { $count } sélectionnée
+       *[other] { $count } sélectionnées
+    }

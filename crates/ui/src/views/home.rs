@@ -1,20 +1,76 @@
-//! Home: status card and recent dictations.
+//! Home: greeting, hero card with the shortcut, weekly stats and recent dictations.
 
 use cv_domain::app::{Command, ModelState, Permission, PrivacyPaneId};
 use cv_storage::HistoryEntry;
-use egui::{Align, Layout, ScrollArea, Ui};
+use egui::{Align, Frame, Layout, Margin, RichText, ScrollArea, Ui};
 
-use super::{model_status_text, permission_text};
+use super::{model_status_text, model_tag, permission_text};
 use crate::app::CraftApp;
-use crate::format::{format_hotkey, format_local};
-use crate::theme::{self, CONTROL_HEIGHT, Tokens, space};
-use crate::widgets;
+use crate::format::{format_local, hotkey_keys};
+use crate::theme::{self, CONTROL_HEIGHT, Tokens, radius, size, space};
+use crate::widgets::{self, SHORTCUT_MARK};
 
 const RECENT_COUNT: usize = 5;
+/// Rows read per query when computing the weekly stats.
+const STATS_PAGE: usize = 500;
+/// Safety bound on the number of pages read for the stats.
+const STATS_MAX_PAGES: usize = 20;
+const WEEK_MS: i64 = 7 * 24 * 3_600_000;
+/// Typing speed the minutes saved are computed against.
+const TYPING_WPM: f64 = 40.0;
+/// Shown instead of a number when the week has no dictation.
+const NO_DATA: &str = "—";
+
+/// What was dictated during the last seven days.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WeekStats {
+    pub dictations: usize,
+    pub words: usize,
+    pub speaking_ms: u64,
+}
+
+/// Number of words in a text (runs of non-blank characters).
+pub fn count_words(text: &str) -> usize {
+    text.split_whitespace().count()
+}
+
+/// Sums the entries created during the 7 days before `now_ms`.
+pub fn week_stats(entries: &[HistoryEntry], now_ms: i64) -> WeekStats {
+    let since = now_ms.saturating_sub(WEEK_MS);
+    let mut stats = WeekStats::default();
+    for entry in entries.iter().filter(|e| e.created_at_ms >= since) {
+        stats.dictations += 1;
+        stats.words += count_words(&entry.text);
+        stats.speaking_ms += u64::try_from(entry.duration_ms).unwrap_or(0);
+    }
+    stats
+}
+
+/// Minutes saved against typing at 40 words per minute, never negative, rounded.
+pub fn minutes_saved(words: usize, speaking_ms: u64) -> u64 {
+    let typing = words as f64 / TYPING_WPM;
+    let speaking = speaking_ms as f64 / 60_000.0;
+    (typing - speaking).max(0.0).round() as u64
+}
+
+impl WeekStats {
+    /// Texts of the three tiles: words, dictations, minutes saved ("—" without data).
+    pub fn tiles(&self) -> [String; 3] {
+        if self.dictations == 0 {
+            return [NO_DATA.to_owned(), NO_DATA.to_owned(), NO_DATA.to_owned()];
+        }
+        [
+            self.words.to_string(),
+            self.dictations.to_string(),
+            minutes_saved(self.words, self.speaking_ms).to_string(),
+        ]
+    }
+}
 
 #[derive(Default)]
 pub struct HomeView {
     recent: Vec<HistoryEntry>,
+    stats: WeekStats,
     loaded_version: Option<u64>,
 }
 
@@ -24,12 +80,42 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp) {
     app.home = view;
 }
 
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
 impl HomeView {
     fn reload(&mut self, app: &mut CraftApp) {
-        match app.shared.storage.list_history(None, RECENT_COUNT, 0) {
-            Ok(rows) => self.recent = rows,
-            Err(_) => app.notice = Some(app.t("common-error-generic")),
+        let now = now_ms();
+        let since = now.saturating_sub(WEEK_MS);
+        let mut week: Vec<HistoryEntry> = Vec::new();
+        let mut failed = false;
+        for page in 0..STATS_MAX_PAGES {
+            match app
+                .shared
+                .storage
+                .list_history(None, STATS_PAGE, page * STATS_PAGE)
+            {
+                Ok(rows) => {
+                    let done = rows.len() < STATS_PAGE
+                        || rows.last().is_some_and(|row| row.created_at_ms < since);
+                    week.extend(rows);
+                    if done {
+                        break;
+                    }
+                }
+                Err(_) => {
+                    failed = true;
+                    break;
+                }
+            }
         }
+        if failed {
+            app.notice = Some(app.t("common-error-generic"));
+        }
+        self.stats = week_stats(&week, now);
+        week.truncate(RECENT_COUNT);
+        self.recent = week;
         self.loaded_version = Some(app.state.data_version);
     }
 
@@ -38,13 +124,16 @@ impl HomeView {
         if self.loaded_version != Some(app.state.data_version) {
             self.reload(app);
         }
-        widgets::page_title(ui, &t, &app.t("nav-home"));
+        widgets::page_title(ui, &t, &app.t("title-home"));
         ScrollArea::vertical()
             .id_salt("home-scroll")
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_space(space::S);
-                status_card(ui, app, &t);
+                permission_banner(ui, app, &t);
+                hero_card(ui, app, &t);
+                ui.add_space(space::L);
+                stat_tiles(ui, app, &t, &self.stats);
                 widgets::section_header(ui, &t, &app.t("home-recent"));
                 if self.recent.is_empty() {
                     widgets::empty_state(ui, &t, &app.t("home-recent-empty"), None);
@@ -52,6 +141,7 @@ impl HomeView {
                 for entry in &self.recent {
                     recent_row(ui, app, &t, entry);
                 }
+                ui.add_space(space::L);
             });
     }
 }
@@ -64,42 +154,67 @@ fn row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     .inner
 }
 
-fn status_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
+/// The big lilac card: the sentence with the shortcut, a line of reassurance and the model state.
+fn hero_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
     let model = app.state.model.clone();
+    let keys = hotkey_keys(&app.i18n, &app.settings.dictation.hotkey);
+    let line = app.t_args("home-hero", &[("shortcut", SHORTCUT_MARK.into())]);
+    Frame::new()
+        .fill(t.lilac)
+        .stroke(t.hairline())
+        .corner_radius(radius::HERO)
+        .inner_margin(Margin::same(space::XL as i8 + 4))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            widgets::hero_line(ui, t, &line, &keys);
+            ui.add_space(space::S);
+            ui.add(egui::Label::new(RichText::new(app.t("home-hero-sub")).color(t.ink)).wrap());
+            ui.add_space(space::M);
+            let action = match &model {
+                ModelState::Missing => {
+                    Some((app.t("model-download"), Command::StartModelDownload, true))
+                }
+                ModelState::Failed(_) => {
+                    Some((app.t("common-retry"), Command::StartModelDownload, true))
+                }
+                ModelState::Downloading { .. } => {
+                    Some((app.t("common-cancel"), Command::CancelModelDownload, false))
+                }
+                _ => None,
+            };
+            row(ui, |ui| {
+                let (key, kind) = model_tag(&model);
+                widgets::tag(ui, t, &app.t(key), kind);
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(model_status_text(app, &model))
+                            .size(size::SMALL)
+                            .color(t.ink),
+                    )
+                    .wrap(),
+                );
+                if let Some((label, command, primary)) = action {
+                    let button = if primary {
+                        widgets::primary_button(t, &label)
+                    } else {
+                        widgets::secondary_button(t, &label)
+                    };
+                    if ui.add(button.small()).clicked() {
+                        app.send(command);
+                    }
+                }
+            });
+        });
+}
+
+/// Permission problems as a sun-coloured banner with the fix buttons.
+fn permission_banner(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
     let mic = app.state.mic_permission;
     let accessibility = app.state.accessibility_permission;
-    let shortcut = format_hotkey(&app.i18n, &app.settings.dictation.hotkey);
-    widgets::card(ui, t, |ui| {
-        row(ui, |ui| {
-            ui.label(widgets::muted(t, app.t("home-model")));
-            ui.add(egui::Label::new(model_status_text(app, &model)).wrap());
-        });
-        let action = match &model {
-            ModelState::Missing => {
-                Some((app.t("model-download"), Command::StartModelDownload, true))
-            }
-            ModelState::Failed(_) => {
-                Some((app.t("common-retry"), Command::StartModelDownload, true))
-            }
-            ModelState::Downloading { .. } => {
-                Some((app.t("common-cancel"), Command::CancelModelDownload, false))
-            }
-            _ => None,
-        };
-        if let Some((label, command, primary)) = action {
-            let button = if primary {
-                widgets::primary_button(t, &label)
-            } else {
-                widgets::secondary_button(t, &label)
-            };
-            if ui.add(button).clicked() {
-                app.send(command);
-            }
-        }
-        row(ui, |ui| {
-            ui.label(widgets::muted(t, app.t("home-shortcut")));
-            ui.label(egui::RichText::new(shortcut).family(theme::semibold()));
-        });
+    if mic == Permission::Granted && accessibility == Permission::Granted {
+        return;
+    }
+    widgets::card_filled(ui, t, t.sun, |ui| {
         if mic != Permission::Granted {
             permission_problem(
                 ui,
@@ -112,6 +227,9 @@ fn status_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
             );
         }
         if accessibility != Permission::Granted {
+            if mic != Permission::Granted {
+                ui.add_space(space::M);
+            }
             permission_problem(
                 ui,
                 app,
@@ -126,6 +244,7 @@ fn status_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
             }
         }
     });
+    ui.add_space(space::L);
 }
 
 /// A permission problem with its fix button (request first, System Settings once denied).
@@ -138,25 +257,65 @@ fn permission_problem(
     request: Command,
     pane: PrivacyPaneId,
 ) {
-    ui.add_space(space::S);
-    ui.add(egui::Label::new(widgets::error_text(t, text)).wrap());
-    ui.label(widgets::small_muted(t, permission_text(app, permission)));
+    ui.add(egui::Label::new(RichText::new(text).family(theme::semibold()).color(t.ink)).wrap());
+    ui.label(
+        RichText::new(permission_text(app, permission))
+            .size(size::SMALL)
+            .color(t.ink),
+    );
+    ui.add_space(space::XS);
     ui.horizontal_wrapped(|ui| {
         if permission == Permission::Denied {
             if ui
-                .add(widgets::secondary_button(
-                    t,
-                    &app.t("permission-open-settings"),
-                ))
+                .add(widgets::secondary_button(t, &app.t("permission-open-settings")).small())
                 .clicked()
             {
                 app.send(Command::OpenPrivacyPane(pane));
             }
         } else if ui
-            .add(widgets::primary_button(t, &app.t("permission-allow")))
+            .add(widgets::primary_button(t, &app.t("permission-allow")).small())
             .clicked()
         {
             app.send(request);
+        }
+    });
+}
+
+/// Three pastel tiles: words, dictations and minutes saved over the last seven days.
+fn stat_tiles(ui: &mut Ui, app: &CraftApp, t: &Tokens, stats: &WeekStats) {
+    ui.label(widgets::muted(t, app.t("home-week")));
+    ui.add_space(space::XS);
+    let values = stats.tiles();
+    let tiles = [
+        (t.pink, values[0].as_str(), app.t("home-stat-words")),
+        (t.sun, values[1].as_str(), app.t("home-stat-dictations")),
+        (t.mint, values[2].as_str(), app.t("home-stat-saved")),
+    ];
+    ui.columns(tiles.len(), |columns| {
+        for (column, (fill, value, label)) in columns.iter_mut().zip(tiles) {
+            Frame::new()
+                .fill(fill)
+                .stroke(t.hairline())
+                .corner_radius(radius::CARD)
+                .inner_margin(Margin::same(space::L as i8 + 2))
+                .show(column, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.set_min_height(86.0);
+                    ui.add(egui::Label::new(
+                        RichText::new(value)
+                            .font(egui::FontId::new(size::STAT, theme::serif()))
+                            .color(t.ink),
+                    ));
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(label)
+                                .size(size::SMALL)
+                                .family(theme::semibold())
+                                .color(t.ink),
+                        )
+                        .wrap(),
+                    );
+                });
         }
     });
 }
@@ -175,12 +334,92 @@ fn recent_row(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, entry: &HistoryEntry)
                     } else {
                         app.t("common-copy")
                     };
-                    if ui.add(widgets::secondary_button(t, &label)).clicked() {
+                    if ui
+                        .add(widgets::secondary_button(t, &label).small())
+                        .clicked()
+                    {
                         app.copy_text(ui.ctx(), entry.id.0, &entry.text);
                     }
                 });
             });
-            ui.add(egui::Label::new(widgets::two_lines(&entry.text, t.text)).selectable(false));
+            ui.add(egui::Label::new(widgets::two_lines(&entry.text, t.ink)).selectable(false));
         });
     });
+    ui.add_space(space::S);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cv_domain::HistoryId;
+
+    fn entry(created_at_ms: i64, text: &str, duration_ms: i64) -> HistoryEntry {
+        HistoryEntry {
+            id: HistoryId(1),
+            created_at_ms,
+            text: text.to_owned(),
+            raw_text: text.to_owned(),
+            engine: "parakeet".to_owned(),
+            language: None,
+            duration_ms,
+            target_app: None,
+            pasted: true,
+        }
+    }
+
+    #[test]
+    fn words_are_counted_across_whitespace() {
+        assert_eq!(count_words(""), 0);
+        assert_eq!(count_words("  bonjour   le\nmonde "), 3);
+    }
+
+    #[test]
+    fn minutes_saved_rounds_and_never_goes_negative() {
+        // 400 words = 10 min of typing, 2 min of speaking.
+        assert_eq!(minutes_saved(400, 120_000), 8);
+        // 20 words = 0.5 min of typing, 10 s of speaking: 0.33, rounds to 0.
+        assert_eq!(minutes_saved(20, 10_000), 0);
+        // Speaking longer than typing would take.
+        assert_eq!(minutes_saved(10, 600_000), 0);
+        assert_eq!(minutes_saved(0, 0), 0);
+        // 100 words = 2.5 min of typing, 1 min of speaking: 1.5 rounds to 2.
+        assert_eq!(minutes_saved(100, 60_000), 2);
+    }
+
+    #[test]
+    fn week_stats_only_counts_the_last_seven_days() {
+        let now = 1_800_000_000_000;
+        let entries = [
+            entry(now - 1_000, "un deux trois", 3_000),
+            entry(now - WEEK_MS + 1, "quatre cinq", 2_000),
+            entry(now - WEEK_MS - 1, "trop vieux pour compter", 9_000),
+        ];
+        let stats = week_stats(&entries, now);
+        assert_eq!(
+            stats,
+            WeekStats {
+                dictations: 2,
+                words: 5,
+                speaking_ms: 5_000
+            }
+        );
+    }
+
+    #[test]
+    fn negative_durations_count_as_zero() {
+        let stats = week_stats(&[entry(10, "a b", -5)], 20);
+        assert_eq!(stats.speaking_ms, 0);
+        assert_eq!(stats.words, 2);
+    }
+
+    #[test]
+    fn tiles_show_a_dash_without_data() {
+        assert_eq!(WeekStats::default().tiles(), ["—", "—", "—"]);
+        let stats = WeekStats {
+            dictations: 2,
+            words: 400,
+            speaking_ms: 120_000,
+        };
+        assert_eq!(stats.tiles(), ["400", "2", "8"]);
+    }
 }

@@ -1,12 +1,12 @@
 //! Onboarding: permissions, model download, first dictation.
 
 use cv_domain::app::{Command, ModelState, Permission, PrivacyPaneId};
-use egui::{Align, Layout, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Align, CornerRadius, Layout, RichText, ScrollArea, Sense, TextEdit, Ui, vec2};
 
-use super::{model_failure_text, model_status_text, permission_text};
+use super::{model_failure_text, model_status_text, permission_tag, permission_text};
 use crate::app::{CraftApp, Section};
-use crate::format::{format_hotkey, progress_fraction};
-use crate::theme::{self, CONTROL_HEIGHT, Tokens, size, space};
+use crate::format::{hotkey_keys, progress_fraction};
+use crate::theme::{self, Tokens, radius, size, space};
 use crate::widgets;
 
 const STEPS: usize = 3;
@@ -40,8 +40,14 @@ fn can_advance(step: usize, model: &ModelState) -> bool {
 impl OnboardingView {
     fn ui(&mut self, ui: &mut Ui, app: &mut CraftApp) {
         let t = theme::tokens(ui.ctx());
-        widgets::page_title(ui, &t, &app.t("onboarding-title"));
         self.step_indicator(ui, app, &t);
+        ui.add_space(space::S);
+        let title_key = match self.step {
+            0 => app.t("title-onboarding-permissions"),
+            1 => app.t("title-onboarding-model"),
+            _ => app.t("title-onboarding-try"),
+        };
+        widgets::page_title(ui, &t, &title_key);
         ui.add_space(space::S);
 
         // Start the download when the model step is reached and the model is missing.
@@ -66,41 +72,47 @@ impl OnboardingView {
         });
     }
 
+    /// Three small pills (the current one is violet and longer) and the step counter.
     fn step_indicator(&self, ui: &mut Ui, app: &CraftApp, t: &Tokens) {
-        ui.label(widgets::small_muted(
-            t,
-            app.t_args(
-                "onboarding-step-of",
-                &[("current", (self.step + 1).into()), ("total", STEPS.into())],
-            ),
-        ));
         let names = [
             app.t("onboarding-step-permissions"),
             app.t("onboarding-step-model"),
             app.t("onboarding-step-try"),
         ];
-        ui.horizontal_wrapped(|ui| {
-            for (index, name) in names.into_iter().enumerate() {
-                let text = if index == self.step {
-                    RichText::new(name)
-                        .family(theme::semibold())
-                        .color(t.accent)
-                } else {
-                    widgets::muted(t, name)
-                };
-                ui.label(text);
-                ui.add_space(space::M);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = space::XS + 2.0;
+            for (index, name) in names.iter().enumerate() {
+                let current = index == self.step;
+                let width = if current { 36.0 } else { 18.0 };
+                let (rect, response) = ui.allocate_exact_size(vec2(width, 8.0), Sense::hover());
+                let label = format!("{} {}", index + 1, name);
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::Tab, true, current, &label)
+                });
+                let fill = if current { t.violet } else { t.line };
+                ui.painter()
+                    .rect_filled(rect, CornerRadius::same(radius::PILL), fill);
             }
+            ui.add_space(space::S);
+            ui.label(widgets::small_muted(
+                t,
+                app.t_args(
+                    "onboarding-step-of",
+                    &[("current", (self.step + 1).into()), ("total", STEPS.into())],
+                ),
+            ));
+            ui.label(widgets::small_muted(t, "·"));
+            ui.label(widgets::small_muted(t, &names[self.step.min(STEPS - 1)]));
         });
     }
 
     fn footer(&mut self, ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
         ui.horizontal(|ui| {
-            ui.set_min_height(CONTROL_HEIGHT);
+            ui.set_min_height(theme::LARGE_CONTROL_HEIGHT);
             if ui
                 .add_enabled(
                     self.step > 0,
-                    widgets::secondary_button(t, &app.t("onboarding-back")),
+                    widgets::secondary_button(t, &app.t("onboarding-back")).large(),
                 )
                 .clicked()
             {
@@ -112,7 +124,7 @@ impl OnboardingView {
                     if ui
                         .add_enabled(
                             enabled,
-                            widgets::primary_button(t, &app.t("onboarding-next")),
+                            widgets::primary_button(t, &app.t("onboarding-next")).large(),
                         )
                         .clicked()
                     {
@@ -120,7 +132,7 @@ impl OnboardingView {
                         self.focus_try = self.step + 1 == STEPS;
                     }
                 } else if ui
-                    .add(widgets::primary_button(t, &app.t("onboarding-finish")))
+                    .add(widgets::primary_button(t, &app.t("onboarding-finish")).large())
                     .clicked()
                 {
                     app.edit_settings(|s| s.onboarding_done = true);
@@ -133,12 +145,9 @@ impl OnboardingView {
 
     fn try_step(&mut self, ui: &mut Ui, app: &CraftApp, t: &Tokens) {
         widgets::card(ui, t, |ui| {
-            let shortcut = format_hotkey(&app.i18n, &app.settings.dictation.hotkey);
-            ui.label(
-                RichText::new(shortcut)
-                    .size(size::TITLE)
-                    .family(theme::semibold()),
-            );
+            let keys = hotkey_keys(&app.i18n, &app.settings.dictation.hotkey);
+            widgets::keycaps(ui, t, &keys, widgets::KeycapSize::Large);
+            ui.add_space(space::XS);
             ui.label(app.t("onboarding-try-intro"));
             ui.add_space(space::S);
             let response = ui.add(
@@ -183,10 +192,15 @@ fn permissions_step(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
         },
     );
     if mic != Permission::Granted || accessibility != Permission::Granted {
-        ui.label(widgets::error_text(
-            t,
-            app.t("onboarding-permissions-warning"),
-        ));
+        ui.add_space(space::S);
+        widgets::card_filled(ui, t, t.sun, |ui| {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(app.t("onboarding-permissions-warning")).color(t.ink),
+                )
+                .wrap(),
+            );
+        });
     }
 }
 
@@ -205,10 +219,14 @@ fn permission_row(ui: &mut Ui, app: &CraftApp, t: &Tokens, row: &PermissionRow) 
                 .size(size::HEADING)
                 .family(theme::semibold()),
         );
-        ui.label(widgets::small_muted(
+        ui.add_space(space::XS);
+        widgets::tag(
+            ui,
             t,
-            permission_text(app, row.permission),
-        ));
+            &permission_text(app, row.permission),
+            permission_tag(row.permission),
+        );
+        ui.add_space(space::XS);
         ui.label(widgets::muted(t, &row.why));
         if row.permission != Permission::Granted {
             ui.add_space(space::XS);
@@ -260,7 +278,7 @@ fn model_step(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
                 ui.label(
                     RichText::new(model_status_text(app, &model))
                         .size(size::SMALL)
-                        .color(t.text_muted),
+                        .color(t.muted),
                 );
                 if ui
                     .add(widgets::secondary_button(t, &app.t("common-cancel")))

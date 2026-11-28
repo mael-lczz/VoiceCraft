@@ -186,6 +186,10 @@ pub enum Command {
     OpenPrivacyPane(PrivacyPaneId),
     /// Start or stop a dictation from a button (same as the shortcut in toggle mode).
     ToggleDictation,
+    /// Finish the current dictation (the pill's ✓).
+    StopDictation,
+    /// Cancel the current dictation (the pill's ✕).
+    CancelDictation,
     StartMeeting,
     /// Only sent by the Stop button of a meeting view.
     StopMeeting,

@@ -5,7 +5,7 @@ use egui::Ui;
 
 use crate::app::CraftApp;
 use crate::theme::{Tokens, space};
-use crate::views::permission_text;
+use crate::views::{permission_tag, permission_text};
 use crate::widgets;
 
 pub fn show(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
@@ -60,9 +60,15 @@ fn row(
     pane: PrivacyPaneId,
 ) {
     widgets::card(ui, t, |ui| {
-        ui.label(egui::RichText::new(name).family(crate::theme::semibold()));
+        ui.label(
+            egui::RichText::new(name)
+                .size(crate::theme::size::HEADING)
+                .family(crate::theme::semibold()),
+        );
         if let Some(state) = state {
-            ui.label(widgets::small_muted(t, permission_text(app, state)));
+            ui.add_space(space::XS);
+            widgets::tag(ui, t, &permission_text(app, state), permission_tag(state));
+            ui.add_space(space::XS);
         }
         ui.label(widgets::muted(t, why));
         ui.add_space(space::XS);

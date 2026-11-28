@@ -89,6 +89,8 @@ pub struct DictationSettings {
     pub voice_commands: bool,
     pub max_duration_secs: u32,
     pub dictation_languages: Vec<String>,
+    /// Show the small resting pill at the bottom of the screen when nothing is recording.
+    pub show_resting_pill: bool,
 }
 
 impl Default for DictationSettings {
@@ -106,6 +108,7 @@ impl Default for DictationSettings {
             voice_commands: true,
             max_duration_secs: 600,
             dictation_languages: vec!["fr".to_owned(), "en".to_owned()],
+            show_resting_pill: true,
         }
     }
 }
@@ -282,6 +285,7 @@ mod tests {
         assert_eq!(d.sound_volume, 0.6);
         assert_eq!(d.max_duration_secs, 600);
         assert_eq!(d.dictation_languages, ["fr", "en"]);
+        assert!(d.show_resting_pill);
         assert!(s.meetings.capture_system_audio);
         assert_eq!(s.meetings.summary_language, SummaryLanguage::SameAsMeeting);
         assert_eq!(s.ai.provider, ProviderKind::Ollama);

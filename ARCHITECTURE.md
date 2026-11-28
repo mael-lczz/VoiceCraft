@@ -138,7 +138,7 @@ No telemetry, no analytics, no crash reporting. A workspace test fails if any ot
 
 ## 11. Interface (`cv-ui`)
 
-- eframe with the **wgpu** (Metal) renderer and AccessKit (VoiceOver). Font: Inter (OFL-1.1), embedded.
+- eframe with the **wgpu** (Metal) renderer and AccessKit (VoiceOver). Fonts: Instrument Serif and DM Sans (OFL-1.1), embedded; see docs/design.md.
 - `theme.rs` holds every design token: colours for light and dark (warm paper tones, one accent), spacing scale, radii, type scale. No colour or size literal outside it.
 - Main window: short sidebar (Home, Meetings, History, Vocabulary, Settings). All views keep a fixed frame and reserve space for their content, so switching tabs never flickers or jumps.
 - Settings sub-tabs: General (incl. updates and About), Dictation, Meetings, Prompts (incl. Ask templates), History, Permissions.

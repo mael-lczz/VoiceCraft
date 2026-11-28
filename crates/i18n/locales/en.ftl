@@ -131,7 +131,7 @@ pill-copied = Copied to the clipboard
 pill-copied-no-accessibility = Copied — allow Accessibility to paste
 pill-copied-app-changed = Copied — the app changed
 pill-cancelled = Cancelled
-pill-nothing-heard = Nothing heard
+pill-nothing-heard = Didn’t catch that — try a bit closer
 pill-error-microphone = Microphone unavailable
 pill-error-microphone-permission = Microphone access needed
 pill-error-model-not-ready = The voice model is not ready yet
@@ -218,8 +218,8 @@ meetings-confirm-delete-body = Their transcripts and summaries will be deleted p
 ## Merge dialog
 meetings-merge-title =
     { $count ->
-        [one] Merge { $count } meeting
-       *[other] Merge { $count } meetings
+        [one] Merge { $count } *meeting*
+       *[other] Merge { $count } *meetings*
     }
 meetings-merge-keeps-originals = The original meetings are kept.
 meetings-merge-name = Title
@@ -384,3 +384,33 @@ permission-relaunch = Relaunch VoiceCraft
 panel-transcript-waiting = The transcript appears here as the meeting goes on, a few seconds after each pause.
 
 prompt-name-lecture = Lecture notes
+
+pill-resting-hint = Hold { $shortcut } to dictate
+
+# Page titles: the part between asterisks is set in italics.
+title-home = Hello, *shall we dictate?*
+title-meetings = Your *meetings*
+title-history = Your *history*
+title-vocabulary = Your *vocabulary*
+title-settings = Your *settings*
+title-onboarding-permissions = A few *permissions*
+title-onboarding-model = The *speech model*
+title-onboarding-try = Your turn to *speak*
+
+home-hero = Hold { $shortcut } and *speak.*
+home-hero-sub = Your voice stays on this Mac: everything is transcribed locally.
+home-week = This week
+home-stat-words = words dictated
+home-stat-dictations = dictations
+home-stat-saved = minutes saved
+
+model-tag-ready = Ready
+model-tag-missing = To download
+model-tag-downloading = Downloading…
+model-tag-loading = Loading…
+model-tag-failed = Error
+model-tag-unknown = Checking…
+
+settings-show-pill = Show the resting pill
+settings-show-pill-hint = A small bar at the bottom of the screen: hover it to see the shortcut, click it to dictate.
+selection-count = { $count } selected

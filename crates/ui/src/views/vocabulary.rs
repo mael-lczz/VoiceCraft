@@ -2,11 +2,11 @@
 
 use cv_domain::VocabId;
 use cv_storage::{MAX_VOCABULARY, StorageError, VocabEntry};
-use egui::{Align, Frame, Id, Key, Layout, Margin, RichText, ScrollArea, Stroke, TextEdit, Ui};
+use egui::{Align, Id, Key, Layout, RichText, ScrollArea, TextEdit, Ui};
 
 use crate::app::CraftApp;
 use crate::format::num;
-use crate::theme::{self, CONTROL_HEIGHT, Tokens, radius, space};
+use crate::theme::{self, CONTROL_HEIGHT, Tokens, space};
 use crate::widgets::{self, ConfirmText};
 
 /// User-facing category of a storage error.
@@ -35,6 +35,9 @@ fn error_message(app: &CraftApp, error: VocabError) -> String {
         VocabError::Other => app.t("common-error-generic"),
     }
 }
+
+/// Room taken by the arrow between the two fields.
+const ARROW_WIDTH: f32 = 4.0;
 
 #[derive(Default)]
 pub struct VocabView {
@@ -78,7 +81,7 @@ impl VocabView {
         }
         ui.horizontal(|ui| {
             ui.set_min_height(CONTROL_HEIGHT);
-            widgets::page_title(ui, &t, &app.t("nav-vocabulary"));
+            widgets::page_title(ui, &t, &app.t("title-vocabulary"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(widgets::muted(
                     &t,
@@ -132,11 +135,13 @@ impl VocabView {
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let add = ui.add(widgets::primary_button(t, &app.t("vocab-add")));
-                let field_width = ((ui.available_width() - space::XL) / 2.0 - space::S).max(0.0);
+                let field_width =
+                    ((ui.available_width() - ARROW_WIDTH - 3.0 * space::S) / 2.0).max(0.0);
                 let replacement = ui.add(
                     TextEdit::singleline(&mut self.new_replacement)
                         .hint_text(app.t("vocab-replacement-hint"))
                         .desired_width(field_width)
+                        .align(egui::Align2::LEFT_CENTER)
                         .min_size(egui::vec2(0.0, CONTROL_HEIGHT)),
                 );
                 ui.label(widgets::muted(t, "→"));
@@ -145,6 +150,7 @@ impl VocabView {
                         .id(Id::unique("vocab-new-phrase"))
                         .hint_text(app.t("vocab-phrase-hint"))
                         .desired_width(field_width)
+                        .align(egui::Align2::LEFT_CENTER)
                         .min_size(egui::vec2(0.0, CONTROL_HEIGHT)),
                 );
                 if self.focus_phrase {
@@ -231,11 +237,8 @@ fn row(
     let mut action = None;
     let is_editing = editing.as_ref().is_some_and(|(id, ..)| *id == entry.id);
     ui.push_id(entry.id.0, |ui| {
-        Frame::new()
-            .fill(t.surface)
-            .stroke(Stroke::new(theme::BORDER_WIDTH, t.border))
-            .corner_radius(radius::CARD)
-            .inner_margin(Margin::symmetric(space::M as i8, space::S as i8))
+        widgets::row_frame(t, false)
+            .inner_margin(egui::Margin::symmetric(space::L as i8, space::S as i8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
@@ -245,13 +248,13 @@ fn row(
                             action = edit_controls(ui, app, t, editing);
                         } else {
                             if ui
-                                .add(widgets::danger_button(t, &app.t("common-delete")))
+                                .add(widgets::danger_button(t, &app.t("common-delete")).small())
                                 .clicked()
                             {
                                 action = Some(Action::Delete(entry.id, entry.phrase.clone()));
                             }
                             if ui
-                                .add(widgets::secondary_button(t, &app.t("common-edit")))
+                                .add(widgets::secondary_button(t, &app.t("common-edit")).small())
                                 .clicked()
                             {
                                 *editing = Some((
@@ -292,27 +295,29 @@ fn edit_controls(
     let mut cancel = false;
     if let Some((_, phrase, replacement)) = editing.as_mut() {
         if ui
-            .add(widgets::secondary_button(t, &app.t("common-cancel")))
+            .add(widgets::secondary_button(t, &app.t("common-cancel")).small())
             .clicked()
         {
             cancel = true;
         }
         if ui
-            .add(widgets::primary_button(t, &app.t("common-save")))
+            .add(widgets::primary_button(t, &app.t("common-save")).small())
             .clicked()
         {
             action = Some(Action::SaveEdit);
         }
-        let width = ((ui.available_width() - space::XL) / 2.0 - space::S).max(0.0);
+        let width = ((ui.available_width() - ARROW_WIDTH - 3.0 * space::S) / 2.0).max(0.0);
         ui.add(
             TextEdit::singleline(replacement)
                 .desired_width(width)
+                .align(egui::Align2::LEFT_CENTER)
                 .min_size(egui::vec2(0.0, CONTROL_HEIGHT)),
         );
         ui.label(widgets::muted(t, "→"));
         ui.add(
             TextEdit::singleline(phrase)
                 .desired_width(width)
+                .align(egui::Align2::LEFT_CENTER)
                 .min_size(egui::vec2(0.0, CONTROL_HEIGHT)),
         );
     }

@@ -4,11 +4,11 @@ use chrono::Local;
 use cv_domain::app::{AiTask, Command, FailureKind};
 use cv_domain::{MeetingId, PromptId};
 use cv_storage::{Prompt, PromptKind};
-use egui::{Align, Frame, Id, Layout, Margin, Modal, RichText, ScrollArea, Stroke, TextEdit, Ui};
+use egui::{Align, Id, Layout, Modal, ScrollArea, TextEdit, Ui};
 
 use super::MeetingsView;
 use crate::app::{CraftApp, Section};
-use crate::theme::{self, Tokens, radius, size, space};
+use crate::theme::{self, Tokens, space};
 use crate::views::ai_failure_text;
 use crate::views::settings::prompt_option_label;
 use crate::widgets;
@@ -127,25 +127,20 @@ pub fn show(ui: &Ui, app: &mut CraftApp, view: &mut MeetingsView, t: &Tokens) {
 }
 
 fn draw(ui: &Ui, app: &CraftApp, dialog: &mut MergeDialog, t: &Tokens) -> Option<Action> {
-    let frame = Frame::new()
-        .fill(t.surface)
-        .stroke(Stroke::new(theme::BORDER_WIDTH, t.border))
-        .corner_radius(radius::CARD)
-        .inner_margin(Margin::same(space::XL as i8));
+    let frame = widgets::modal_frame(t);
     let busy = dialog.waiting.is_some();
     let mut action = None;
     let response = Modal::new(Id::unique("meetings-merge-dialog"))
         .frame(frame)
         .show(ui.ctx(), |ui| {
             ui.set_width(theme::MODAL_WIDTH + 120.0);
-            ui.label(
-                RichText::new(app.t_args(
+            widgets::dialog_title(
+                ui,
+                t,
+                &app.t_args(
                     "meetings-merge-title",
                     &[("count", dialog.ids.len().into())],
-                ))
-                .size(size::HEADING)
-                .family(theme::semibold())
-                .color(t.text),
+                ),
             );
             ui.add_space(space::S);
             ui.label(widgets::muted(t, app.t("meetings-merge-keeps-originals")));

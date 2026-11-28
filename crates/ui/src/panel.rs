@@ -109,7 +109,7 @@ impl CraftApp {
                 egui::CentralPanel::default()
                     .frame(
                         Frame::new()
-                            .fill(t.bg)
+                            .fill(t.canvas)
                             .inner_margin(Margin::same(space::M as i8)),
                     )
                     .show(ui, |ui| draw(ui, view, &t, &live, &mut actions));
@@ -157,11 +157,11 @@ fn draw(
     ui.spacing_mut().item_spacing.y = space::S;
     ui.horizontal(|ui| {
         let secs = elapsed_secs(live.started_at_ms, now_unix_ms());
+        widgets::pulse_dot(ui, t);
         ui.label(
             RichText::new(format_clock(secs))
-                .size(size::TITLE)
-                .family(theme::semibold())
-                .color(t.danger),
+                .font(egui::FontId::new(size::DISPLAY + 4.0, theme::serif()))
+                .color(t.danger_text),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.label(widgets::small_muted(
@@ -180,19 +180,25 @@ fn draw(
         } else {
             app.t("meetings-live-mute")
         };
-        if ui.add(widgets::secondary_button(t, &toggle)).clicked() {
+        if ui
+            .add(widgets::secondary_button(t, &toggle).small())
+            .clicked()
+        {
             actions.push(PanelAction::SetMuted(!live.mic_muted));
         }
         if ui
-            .add(widgets::danger_button(t, &app.t("meetings-live-stop")))
+            .add(widgets::danger_button(t, &app.t("meetings-live-stop")).small())
             .clicked()
         {
             actions.push(PanelAction::Stop);
         }
     });
-    let full = egui::vec2(ui.available_width(), theme::CONTROL_HEIGHT);
+    let full = egui::vec2(ui.available_width(), theme::SMALL_CONTROL_HEIGHT);
     if ui
-        .add_sized(full, widgets::primary_button(t, &app.t("panel-open")))
+        .add_sized(
+            full,
+            widgets::primary_button(t, &app.t("panel-open")).small(),
+        )
         .clicked()
     {
         actions.push(PanelAction::OpenMeeting);
@@ -200,7 +206,7 @@ fn draw(
     if ui
         .add_sized(
             full,
-            widgets::secondary_button(t, &app.t("panel-all-meetings")),
+            widgets::secondary_button(t, &app.t("panel-all-meetings")).small(),
         )
         .clicked()
     {
@@ -231,9 +237,9 @@ fn transcript(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
                         RichText::new(who)
                             .size(size::SMALL)
                             .family(theme::semibold())
-                            .color(t.text_muted),
+                            .color(t.muted),
                     );
-                    ui.label(RichText::new(text).size(size::SMALL).color(t.text));
+                    ui.label(RichText::new(text).size(size::SMALL).color(t.ink));
                 }
             });
     });

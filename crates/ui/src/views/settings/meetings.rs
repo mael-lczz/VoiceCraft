@@ -70,7 +70,15 @@ fn provider_choice(ui: &mut Ui, app: &mut CraftApp) {
         (ProviderKind::Ollama, "settings-provider-ollama"),
         (ProviderKind::OpenAiCompatible, "settings-provider-openai"),
     ] {
-        if ui.radio(current == kind, app.t(key)).clicked() && current != kind {
+        if widgets::radio(
+            ui,
+            &crate::theme::tokens(ui.ctx()),
+            current == kind,
+            &app.t(key),
+        )
+        .clicked()
+            && current != kind
+        {
             app.edit_settings(|s| s.ai.provider = kind);
         }
     }

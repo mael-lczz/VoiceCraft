@@ -133,9 +133,9 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, st: &mut DetailState, id: MeetingId
             TextEdit::singleline(&mut st.title)
                 .id(Id::unique(("meeting-title", id.0)))
                 .hint_text(app.t("meetings-title-hint"))
-                .font(FontId::new(size::TITLE, theme::semibold()))
+                .font(FontId::new(size::SECTION + 2.0, theme::serif()))
                 .desired_width(f32::INFINITY)
-                .min_size(egui::vec2(0.0, CONTROL_HEIGHT)),
+                .min_size(egui::vec2(0.0, CONTROL_HEIGHT + space::S)),
         );
         title_focus = response.has_focus();
     });
@@ -178,12 +178,14 @@ fn live_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &cv_domain::app:
     widgets::section_header(ui, t, &app.t("meetings-live-title"));
     widgets::card(ui, t, |ui| {
         let secs = elapsed_secs(live.started_at_ms, export::now_unix_ms());
-        ui.label(
-            RichText::new(format_clock(secs))
-                .size(size::DISPLAY)
-                .family(theme::semibold())
-                .color(t.danger),
-        );
+        ui.horizontal(|ui| {
+            widgets::pulse_dot(ui, t);
+            ui.label(
+                RichText::new(format_clock(secs))
+                    .font(FontId::new(size::DISPLAY + 8.0, theme::serif()))
+                    .color(t.danger_text),
+            );
+        });
         let mic = if live.mic_muted {
             app.t("meetings-live-mic-off")
         } else {
@@ -305,7 +307,9 @@ fn summary_section(
     }
     match meeting.summary.as_deref().filter(|s| !s.trim().is_empty()) {
         Some(summary) => {
-            ui.label(summary);
+            widgets::card(ui, t, |ui| {
+                ui.label(summary);
+            });
         }
         None => {
             ui.label(widgets::muted(t, app.t("meetings-summary-none")));
@@ -367,8 +371,8 @@ fn transcript_section(
     ui.add_space(space::XS);
     for segment in &st.segments {
         let (name, color) = match segment.source {
-            SegmentSource::Me => (&me, t.accent),
-            SegmentSource::Them => (&them, t.text_muted),
+            SegmentSource::Me => (&me, t.violet),
+            SegmentSource::Them => (&them, t.muted),
         };
         let clock = format_clock(u64::try_from(segment.start_ms).unwrap_or(0) / 1000);
         let body = |color| TextFormat {
@@ -377,7 +381,7 @@ fn transcript_section(
             ..Default::default()
         };
         let mut job = LayoutJob::default();
-        job.append(&format!("{clock}  "), 0.0, body(t.text_muted));
+        job.append(&format!("{clock}  "), 0.0, body(t.muted));
         job.append(
             &format!("{name}  "),
             0.0,
@@ -386,7 +390,7 @@ fn transcript_section(
                 ..body(color)
             },
         );
-        job.append(segment.text.trim(), 0.0, body(t.text));
+        job.append(segment.text.trim(), 0.0, body(t.ink));
         ui.add(egui::Label::new(job));
         ui.add_space(space::XS);
     }

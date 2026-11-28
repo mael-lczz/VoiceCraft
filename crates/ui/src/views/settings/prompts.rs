@@ -249,7 +249,7 @@ fn editor(
     };
     if let Some(key) = radio_key {
         let in_use = is_in_use(&app.settings, st.kind, &st.prompts, &prompt);
-        if ui.radio(in_use, app.t(key)).clicked() && !in_use {
+        if widgets::radio(ui, t, in_use, &app.t(key)).clicked() && !in_use {
             let value = if prompt.is_default {
                 None
             } else {
