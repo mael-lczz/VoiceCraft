@@ -13,7 +13,7 @@ use crate::theme::{self, Tokens, size, space};
 use crate::views::meetings::export::{elapsed_secs, format_clock, now_unix_ms};
 use crate::widgets;
 
-const PANEL_SIZE: [f32; 2] = [340.0, 560.0];
+const PANEL_SIZE: [f32; 2] = [430.0, 600.0];
 /// Font size of the timer.
 const TIMER_SIZE: f32 = 30.0;
 /// Most recent segments kept in the panel.
