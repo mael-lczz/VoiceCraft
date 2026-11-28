@@ -96,7 +96,8 @@ pub fn start(sv: &Services) -> Option<MeetingHandle> {
             pending_segments: 0,
             capturing_system_audio: false,
         });
-        s.focus_request = Some((FocusTarget::MeetingWindow(id), now_ms()));
+        // Only the floating panel shows up; the main window stays where it is.
+        s.focus_request = Some((FocusTarget::MeetingPanel(id), now_ms()));
     });
     sv.data_changed();
     menu::refresh(sv);

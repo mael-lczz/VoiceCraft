@@ -282,8 +282,23 @@ impl CraftApp {
                 self.onboarding = OnboardingView::default();
             }
         }
+        self.show_main_window(ctx);
+    }
+
+    /// Puts the main window away. It becomes invisible and click-through instead of hidden:
+    /// a hidden window gets no display cycles, which would freeze the floating meeting panel
+    /// (drawn from the main window's frames) and stop it from reopening.
+    pub fn hide_main_window(&self) {
+        cv_platform_macos::shell::set_window_ghost(&self.t("app-name"), true);
+        cv_platform_macos::shell::deactivate_app();
+    }
+
+    /// Brings the main window back and gives it the keyboard.
+    pub fn show_main_window(&self, ctx: &Context) {
+        cv_platform_macos::shell::set_window_ghost(&self.t("app-name"), false);
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(ViewportCommand::Focus);
+        cv_platform_macos::shell::activate_app();
     }
 
     fn handle_shortcuts(&mut self, ctx: &Context) {
@@ -413,7 +428,7 @@ impl eframe::App for CraftApp {
         // The window only hides; quitting goes through `Command::Quit`.
         if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+            self.hide_main_window();
             if self.state.shortcut_capture == ShortcutCapture::Listening {
                 self.send(Command::CancelShortcutCapture);
             }

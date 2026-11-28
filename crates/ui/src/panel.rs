@@ -5,8 +5,8 @@
 
 use cv_domain::MeetingId;
 use cv_domain::app::{Command, LiveMeeting, Permission, PrivacyPaneId};
+use egui::WindowLevel;
 use egui::{Context, Frame, Margin, RichText, Ui, ViewportBuilder, ViewportId};
-use egui::{ViewportCommand, WindowLevel};
 
 use crate::app::{CraftApp, Section};
 use crate::theme::{self, Tokens, size, space};
@@ -163,23 +163,17 @@ impl CraftApp {
             PanelAction::OpenMeeting => {
                 self.section = Section::Meetings;
                 self.requested_meeting = Some(id);
-                bring_main_window_forward(ctx);
+                self.show_main_window(ctx);
             }
             PanelAction::AllMeetings => {
                 self.panel.close_for(id);
                 self.section = Section::Meetings;
                 self.requested_meeting = None;
                 self.meetings.open = None;
-                bring_main_window_forward(ctx);
+                self.show_main_window(ctx);
             }
         }
     }
-}
-
-fn bring_main_window_forward(ctx: &Context) {
-    ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Visible(true));
-    ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
-    ctx.request_repaint_of(ViewportId::ROOT);
 }
 
 /// Fixed content of the panel: header on top, buttons at the bottom, transcript in between.

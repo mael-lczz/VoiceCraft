@@ -294,3 +294,42 @@ pub fn reveal_in_finder(path: &std::path::Path) -> bool {
     objc2_app_kit::NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&urls);
     true
 }
+
+/// Makes the window titled `title` invisible and click-through (`ghost = true`) or brings it
+/// back. Unlike hiding (`orderOut`), an invisible window keeps receiving display cycles, so the
+/// windows drawn from it (the floating meeting panel) keep updating and can reopen.
+pub fn set_window_ghost(title: &str, ghost: bool) {
+    let title = title.to_owned();
+    on_main(move |mtm| {
+        use objc2::ClassType;
+        use objc2_app_kit::{NSPanel, NSWindowCollectionBehavior};
+        use objc2_foundation::NSObjectProtocol;
+        let app = NSApplication::sharedApplication(mtm);
+        for window in app.windows().iter() {
+            if window.isKindOfClass(NSPanel::class()) || window.title().to_string() != title {
+                continue;
+            }
+            if ghost {
+                window.setAlphaValue(0.0);
+                window.setIgnoresMouseEvents(true);
+                window.setExcludedFromWindowsMenu(true);
+                window.setCollectionBehavior(
+                    NSWindowCollectionBehavior::Transient
+                        | NSWindowCollectionBehavior::IgnoresCycle,
+                );
+                window.orderBack(None);
+            } else {
+                window.setAlphaValue(1.0);
+                window.setIgnoresMouseEvents(false);
+                window.setExcludedFromWindowsMenu(false);
+                window.setCollectionBehavior(NSWindowCollectionBehavior::Managed);
+                window.makeKeyAndOrderFront(None);
+            }
+        }
+    });
+}
+
+/// Gives the keyboard back to the app used before (after the main window was put away).
+pub fn deactivate_app() {
+    on_main(|mtm| NSApplication::sharedApplication(mtm).deactivate());
+}
