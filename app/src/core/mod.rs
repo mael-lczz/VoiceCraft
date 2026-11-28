@@ -166,6 +166,7 @@ impl Core {
         let _ = thread::Builder::new()
             .name("cv-prune".into())
             .spawn(move || {
+                meeting::retitle_old_defaults(&prune_sv);
                 for gone in failed::prune(&paths.failed_dictations()) {
                     let _ = prune_sv
                         .storage

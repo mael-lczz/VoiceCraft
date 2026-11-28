@@ -1,5 +1,6 @@
 //! Screens of the main window.
 
+pub mod files;
 pub mod history;
 pub mod home;
 pub mod meetings;

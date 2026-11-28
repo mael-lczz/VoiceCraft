@@ -3,6 +3,7 @@ app-tagline = Dictée et notes de réunion, en local.
 
 nav-home = Accueil
 nav-meetings = Réunions
+nav-files = Fichiers
 nav-history = Historique
 nav-vocabulary = Vocabulaire
 nav-settings = Réglages
@@ -125,7 +126,20 @@ settings-smart-dictation = Dictée intelligente
 settings-numbers-to-digits = Écrire les nombres en chiffres
 settings-numbers-to-digits-hint = « vingt-cinq pour cent » devient « 25 % » (français et anglais).
 settings-ai-cleanup = Mettre au propre avec l’IA
-settings-ai-cleanup-hint = Retire les « euh », les répétitions et corrige la ponctuation, avec le fournisseur d’IA choisi dans Réglages › Réunions. Si l’IA ne répond pas à temps, le texte est collé tel quel.
+settings-ai-cleanup-hint = Après chaque dictée, l’IA relit le texte avant qu’il soit collé : elle retire les « euh » et les répétitions, corrige la ponctuation et adapte le ton à l’app.
+settings-ai-cleanup-how-title = Comment ça marche
+settings-ai-cleanup-how = 1. Vous dictez : le texte est d’abord transcrit sur votre Mac, comme d’habitude.
+    2. Ce texte est envoyé à { $provider } (le fournisseur choisi dans Réglages › Réunions), avec le ton prévu pour l’app où vous écrivez.
+    3. La version corrigée est collée. Cela ajoute en général une à trois secondes.
+    Si l’IA ne répond pas dans les 8 secondes, ou si sa réponse change trop le texte, c’est votre texte d’origine qui est collé.
+    Avec un service en ligne (Claude, ChatGPT, Mistral), le texte dicté quitte votre Mac ; avec Ollama, tout reste en local.
+settings-apps-email-list = Mail, Outlook, Spark, Superhuman, Airmail, Mimestream. Gmail dans le navigateur compte comme « autres apps ».
+settings-apps-chat-list = Messages, Slack, WhatsApp, Discord, Teams, Telegram, Signal, Messenger, Skype.
+settings-apps-notes-list = Notes, Pages, Word, Notion, Obsidian, Bear, Drafts, Ulysses, Craft, TextEdit.
+settings-apps-code-list = VS Code, Cursor, Zed, Xcode, JetBrains, Sublime Text, Terminal, iTerm, Warp, Ghostty, Claude.
+settings-apps-other-list = Toutes les autres, y compris les navigateurs (Safari, Chrome, Arc…) et les sites web.
+settings-lower-volume = Baisser le son du Mac pendant la dictée
+settings-lower-volume-hint = Le son descend tant que vous parlez, puis revient à son niveau. Jamais pendant une réunion, pour continuer à entendre les participants.
 settings-style-natural = Naturel
 settings-style-formal = Soutenu
 settings-style-casual = Décontracté
@@ -138,8 +152,6 @@ settings-press-enter = Appuyer sur Entrée après le collage
 settings-press-enter-never = Jamais
 settings-press-enter-chat = Dans les messageries (envoie le message)
 settings-press-enter-always = Toujours
-settings-pause-music = Mettre la musique en pause pendant la dictée
-settings-pause-music-hint = Musique et Spotify reprennent dès que vous arrêtez de parler. macOS demande l’autorisation la première fois.
 settings-open-at-login = Ouvrir VoiceCraft au démarrage du Mac
 settings-open-at-login-failed = macOS n’a pas accepté le changement. Réessayez depuis l’app installée dans Applications.
 settings-open-at-login-approve = À valider dans Réglages Système › Général › Ouverture.
@@ -191,6 +203,7 @@ menu-open-meeting = Ouvrir la réunion en cours
 menu-quit = Quitter VoiceCraft
 
 ## Meetings (services)
+meeting-title-format = %d/%m/%Y à %H:%M
 meeting-default-title = Réunion
 meeting-speaker-me = Moi
 meeting-speaker-file = Enregistrement
@@ -223,8 +236,6 @@ lang-name-nl = Néerlandais
 lang-name-pt = Portugais
 
 ## Meetings list
-meetings-file = Transcrire un fichier
-meetings-file-hint = Un fichier audio ou vidéo (mp3, m4a, wav, mp4, mov…) devient une réunion. Vous pouvez aussi le glisser sur la fenêtre.
 meetings-file-choose = Choisissez un fichier audio ou vidéo à transcrire
 meetings-file-running = Transcription de « { $name } » : { $percent } %
 meetings-file-failed = Impossible de lire « { $name } ». Essayez un autre format (mp3, m4a, wav, mp4, mov).
@@ -234,6 +245,23 @@ title-ask-all = Toutes vos *réunions*
 meetings-ask-all-empty-body = Posez une question sur l’ensemble de vos réunions : l’IA lit celles qui en parlent le plus et cite leur titre et leur date.
 meetings-ask-all-clear-body = Les questions et les réponses sur l’ensemble des réunions seront supprimées définitivement. Les réunions elles-mêmes sont conservées.
 meetings-ask-all-hint = Posez une question sur toutes vos réunions…
+title-files = Transcrire un *fichier*
+files-intro = Un enregistrement audio ou vidéo devient une réunion, transcrite sur votre Mac.
+files-drop = Glissez un fichier audio ou vidéo ici
+files-drop-or = ou
+files-model-needed = Le modèle vocal doit d’abord être téléchargé (voir l’Accueil).
+files-choose = Choisir un fichier
+files-done = « { $name } » est transcrit.
+files-open = Ouvrir la réunion
+files-formats-title = Fichiers compatibles
+files-formats-audio-label = Audio
+files-formats-audio = MP3, M4A, WAV, AIFF, CAF, AAC, FLAC
+files-formats-video-label = Vidéo
+files-formats-video = MP4, MOV, M4V, 3GP (seul le son est utilisé)
+files-formats-length-label = Durée
+files-formats-length = Pas de limite. La transcription va bien plus vite que la durée du fichier ; vous pouvez continuer à utiliser votre Mac.
+files-formats-result-label = Résultat
+files-formats-result = Une nouvelle réunion, avec résumé et chat. Les voix ne sont pas séparées : tout apparaît sous « Enregistrement ».
 meetings-start = Démarrer une réunion
 meetings-open = Ouvrir
 meetings-open-live = Ouvrir

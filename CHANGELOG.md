@@ -10,8 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Your first name: asked at the start of onboarding, editable in Settings › General; replaces "Me" in meetings and tells the AI who you are.
 - Icons in the sidebar and on the main buttons.
-- Smart dictation: numbers written as digits, optional tidy-up by the AI with a tone per kind of app (email, messaging, notes, code), Enter after pasting, music paused while you dictate.
-- Meetings: transcribe an audio or video file (button or drag and drop), ask questions about all your meetings at once, and an offer to record when a call starts.
+- Smart dictation: numbers written as digits, optional tidy-up by the AI with a tone per kind of app (email, messaging, notes, code), Enter after pasting, the Mac's volume lowered while you dictate (never during a meeting).
+- A Files page to transcribe an audio or video file (drop zone), meetings titled with their date and time; meetings: ask questions about all your meetings at once, and an offer to record when a call starts.
 - Open at login, all-time statistics on Home, history export (JSON, Markdown), and a toolbar on the resting pill (dictate, start a meeting, open VoiceCraft).
 
 ## [0.1.0] - 2026-11-27

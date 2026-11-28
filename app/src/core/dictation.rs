@@ -1,5 +1,6 @@
 //! Dictation service: shortcut actions → record → transcribe → clean up (numbers, optional AI
-//! clean-up) → paste (optionally Enter) → history. Music can be paused while recording.
+//! clean-up) → paste (optionally Enter) → history. The output volume can be lowered while
+//! recording.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -16,10 +17,10 @@ use cv_dictation::{
 use cv_domain::app::{CopyReason, DictationNotice, DictationPhase, FailureKind, ModelState};
 use cv_domain::settings::AppCategory;
 use cv_domain::{ActivityGuard, ActivityKind};
-use cv_platform_macos::media_control::{self, MusicApp};
 use cv_platform_macos::paste;
 use cv_platform_macos::permissions::{self, PermissionState};
 use cv_platform_macos::shell;
+use cv_platform_macos::system_volume;
 use cv_storage::NewHistoryEntry;
 use cv_transcription::tokenizer::join_words;
 
@@ -43,30 +44,27 @@ const AI_CLEANUP_TIMEOUT: Duration = Duration::from_secs(8);
 /// Pause between pasting and pressing Enter, so the app has received the text.
 const ENTER_DELAY: Duration = Duration::from_millis(250);
 
-/// Music paused for a dictation; resumed (in the background) when dropped.
-struct MusicGuard(Option<thread::JoinHandle<Vec<MusicApp>>>);
+/// Output volume lowered for a dictation; put back when dropped (unless the user changed it
+/// meanwhile).
+struct VolumeGuard {
+    original: f32,
+    lowered: f32,
+}
 
-impl MusicGuard {
-    fn pause() -> Self {
-        Self(
-            thread::Builder::new()
-                .name("cv-music".into())
-                .spawn(media_control::pause_playing_music)
-                .ok(),
-        )
+impl VolumeGuard {
+    fn lower() -> Option<Self> {
+        let original = system_volume::volume()?;
+        let lowered = system_volume::ducked(original);
+        (lowered < original && system_volume::set_volume(lowered))
+            .then_some(Self { original, lowered })
     }
 }
 
-impl Drop for MusicGuard {
+impl Drop for VolumeGuard {
     fn drop(&mut self) {
-        if let Some(handle) = self.0.take() {
-            let _ = thread::Builder::new()
-                .name("cv-music".into())
-                .spawn(move || {
-                    if let Ok(apps) = handle.join() {
-                        media_control::resume(&apps);
-                    }
-                });
+        let untouched = system_volume::volume().is_some_and(|v| (v - self.lowered).abs() < 0.02);
+        if untouched {
+            system_volume::set_volume(self.original);
         }
     }
 }
@@ -79,7 +77,7 @@ struct Active {
     pasteboard_count: isize,
     started_ms: u64,
     _guard: ActivityGuard,
-    music: Option<MusicGuard>,
+    volume: Option<VolumeGuard>,
 }
 
 struct Worker {
@@ -216,7 +214,10 @@ impl Worker {
                     pasteboard_count: paste::pasteboard_change_count(),
                     started_ms: now,
                     _guard: self.sv.activity.begin(ActivityKind::Dictating),
-                    music: settings.pause_music.then(MusicGuard::pause),
+                    // Not during a meeting: the other participants must stay audible.
+                    volume: (settings.lower_volume && self.sv.state.get().meeting.is_none())
+                        .then(VolumeGuard::lower)
+                        .flatten(),
                 });
                 sound("Tink", &self.sv);
                 self.sv
@@ -249,7 +250,7 @@ impl Worker {
             pasteboard_count,
             started_ms,
             _guard,
-            music,
+            volume,
         } = active;
         sound("Pop", &self.sv);
         self.sv.set_state(|s| {
@@ -257,8 +258,8 @@ impl Worker {
             s.input_level = 0.0;
         });
         let finished = recorder.finish();
-        // The music comes back as soon as the user stopped speaking.
-        drop(music);
+        // The sound comes back as soon as the user stopped speaking.
+        drop(volume);
         let samples = match finished {
             Ok(s) => s,
             Err(_) => {

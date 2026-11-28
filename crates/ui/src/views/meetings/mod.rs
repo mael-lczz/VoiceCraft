@@ -79,86 +79,6 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp) {
     app.meetings = view;
 }
 
-/// An audio or video file dropped on the window is transcribed into a new meeting.
-fn file_drop(ui: &Ui, app: &CraftApp) {
-    let dropped: Vec<std::path::PathBuf> = ui.ctx().input(|i| {
-        i.raw
-            .dropped_files
-            .iter()
-            .map(|f| f.path().to_path_buf())
-            .filter(|p| !p.as_os_str().is_empty())
-            .collect()
-    });
-    let media = dropped.into_iter().find(|p| {
-        p.extension().is_some_and(|e| {
-            let e = e.to_string_lossy().to_lowercase();
-            cv_platform_macos::shell::MEDIA_EXTENSIONS.contains(&e.as_str())
-        })
-    });
-    let busy = app.state.file_job.as_ref().is_some_and(|j| !j.failed);
-    if let Some(path) = media
-        && !busy
-        && app.state.model == cv_domain::app::ModelState::Ready
-    {
-        app.send(Command::TranscribeFile(path));
-    }
-}
-
-/// Progress (or error) of the file being transcribed.
-fn file_job_banner(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
-    let Some(job) = app.state.file_job.clone() else {
-        return;
-    };
-    ui.add_space(space::S);
-    let fill = if job.failed { t.sun } else { t.lilac };
-    widgets::card_filled(ui, t, fill, |ui| {
-        if job.failed {
-            ui.label(
-                egui::RichText::new(
-                    app.t_args("meetings-file-failed", &[("name", job.name.clone().into())]),
-                )
-                .color(t.ink),
-            );
-        } else {
-            ui.label(
-                egui::RichText::new(app.t_args(
-                    "meetings-file-running",
-                    &[
-                        ("name", job.name.clone().into()),
-                        ("percent", ((job.progress * 100.0).round() as usize).into()),
-                    ],
-                ))
-                .color(t.ink),
-            );
-            ui.add_space(space::XS);
-            widgets::progress_bar(ui, t, job.progress);
-        }
-        ui.add_space(space::S);
-        ui.horizontal(|ui| {
-            let label = if job.failed {
-                app.t("common-close")
-            } else {
-                app.t("meetings-file-stop")
-            };
-            if ui
-                .add(widgets::secondary_button(t, &label).small())
-                .clicked()
-            {
-                app.send(Command::CancelFileJob);
-            }
-            if !job.failed
-                && ui
-                    .add(widgets::ghost_button(t, &app.t("meetings-open")).small())
-                    .clicked()
-            {
-                app.requested_meeting = Some(job.meeting);
-            }
-        });
-    });
-    ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(250));
-}
-
 impl MeetingsView {
     fn ids(&self) -> Vec<MeetingId> {
         self.meetings.iter().map(|m| m.id).collect()
@@ -212,8 +132,6 @@ impl MeetingsView {
         }
 
         self.header(ui, app, &t);
-        file_drop(ui, app);
-        file_job_banner(ui, app, &t);
         ui.add(
             TextEdit::singleline(&mut self.query)
                 .id(Id::unique("meetings-search"))
@@ -302,21 +220,6 @@ impl MeetingsView {
                 {
                     self.ask_all = true;
                     self.all_box.focus = true;
-                }
-                let busy = app.state.file_job.as_ref().is_some_and(|j| !j.failed);
-                let ready = app.state.model == cv_domain::app::ModelState::Ready;
-                if ui
-                    .add_enabled(
-                        ready && !busy,
-                        widgets::secondary_button(t, &app.t("meetings-file"))
-                            .icon(crate::icons::Icon::Upload),
-                    )
-                    .on_hover_text(app.t("meetings-file-hint"))
-                    .clicked()
-                    && let Some(path) =
-                        cv_platform_macos::shell::choose_media_file(&app.t("meetings-file-choose"))
-                {
-                    app.send(Command::TranscribeFile(path));
                 }
             }
         });

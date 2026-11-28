@@ -99,8 +99,8 @@ pub struct DictationSettings {
     pub app_styles: AppStyles,
     /// Press Enter after pasting.
     pub press_enter: PressEnter,
-    /// Pause Music / Spotify while dictating.
-    pub pause_music: bool,
+    /// Lower the Mac's output volume while dictating (never during a meeting).
+    pub lower_volume: bool,
 }
 
 /// Kind of app the dictation goes to, from its bundle identifier.
@@ -287,7 +287,7 @@ impl Default for DictationSettings {
             ai_cleanup: false,
             app_styles: AppStyles::default(),
             press_enter: PressEnter::default(),
-            pause_music: false,
+            lower_volume: true,
         }
     }
 }

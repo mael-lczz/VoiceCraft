@@ -249,60 +249,56 @@ fn controls(
     actions: &mut Vec<PanelAction>,
 ) {
     ui.spacing_mut().item_spacing = egui::vec2(space::S, space::S);
-    let height = theme::SMALL_CONTROL_HEIGHT;
     let toggle = if live.mic_muted {
         app.t("meetings-live-unmute")
     } else {
         app.t("meetings-live-mute")
     };
     ui.columns(2, |columns| {
-        let width = columns[0].available_width();
         if columns[0]
-            .add_sized(
-                [width, height],
+            .add(
                 widgets::secondary_button(t, &toggle)
                     .small()
                     .icon(if live.mic_muted {
                         crate::icons::Icon::Mic
                     } else {
                         crate::icons::Icon::MicOff
-                    }),
+                    })
+                    .fill(),
             )
             .clicked()
         {
             actions.push(PanelAction::SetMuted(!live.mic_muted));
         }
-        let width = columns[1].available_width();
         if columns[1]
-            .add_sized(
-                [width, height],
+            .add(
                 widgets::danger_button(t, &app.t("panel-stop"))
                     .icon(crate::icons::Icon::Stop)
-                    .small(),
+                    .small()
+                    .fill(),
             )
             .clicked()
         {
             actions.push(PanelAction::Stop);
         }
     });
-    let full = egui::vec2(ui.available_width(), height);
     if ui
-        .add_sized(
-            full,
+        .add(
             widgets::primary_button(t, &app.t("panel-open"))
                 .icon(crate::icons::Icon::Window)
-                .small(),
+                .small()
+                .fill(),
         )
         .clicked()
     {
         actions.push(PanelAction::OpenMeeting);
     }
     if ui
-        .add_sized(
-            full,
+        .add(
             widgets::secondary_button(t, &app.t("panel-all-meetings"))
                 .icon(crate::icons::Icon::Meetings)
-                .small(),
+                .small()
+                .fill(),
         )
         .clicked()
     {

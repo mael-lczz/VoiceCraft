@@ -67,6 +67,8 @@ fn main() -> anyhow_free::Result {
         onboarding_done: !onboarding,
         ..Settings::default()
     };
+    // VOICECRAFT_PREVIEW_AI_CLEANUP=1 shows the AI clean-up options (Settings > Dictation).
+    settings.dictation.ai_cleanup = std::env::var_os("VOICECRAFT_PREVIEW_AI_CLEANUP").is_some();
     // VOICECRAFT_PREVIEW_PROVIDER=anthropic|openai|mistral|ollama|compatible|anthropic-error
     // selects a provider with a fake key and model list (Settings > Meetings).
     let provider_preview = std::env::var("VOICECRAFT_PREVIEW_PROVIDER").ok();

@@ -35,7 +35,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Nettoyage du texte sélectionné | Réécrit le texte sélectionné via l'accessibilité. | 0.2+ | ⬜ |
 | Style : ton par application, modes d'écriture, contexte de l'écran, OCR | Page de style, placée dans Réglages › Dictée. *v0.2 : ton par type d'app (e-mail, messagerie, notes, code, autre) dans le nettoyage par IA ; pas de lecture de l'écran.* | 0.2 | 🟨 |
 | Envoi automatique (Entrée ou touche choisie) | Après le collage, appuie sur Entrée (ou sur une touche choisie) après un compte à rebours. | 0.2 | ✅ |
-| Pause de la musique, baisse du son des autres applications | Met en pause Music ou Spotify par Apple Events ; coupe le son des autres applications par un tap Core Audio. *v0.2 : pause de Musique et Spotify ; pas de baisse du son des autres apps.* | 0.2 | 🟨 |
+| Pause de la musique, baisse du son des autres applications | Met en pause Music ou Spotify par Apple Events ; coupe le son des autres applications par un tap Core Audio. *v0.2 : baisse du son du Mac pendant la dictée (jamais pendant une réunion) ; plus de pause de la musique.* | 0.2 | 🟨 |
 | Sons de dictée | Sons système à chaque étape, avec réglage du volume. | 0.1 | ✅ |
 | Choix du micro, sensibilité d'entrée | Micro désigné par son identifiant Core Audio ; seuils de sensibilité 0,002 / 0,0005 / 0. | 0.1 | ✅ |
 | Dictées échouées (« Non transcrit ») | Audio conservé jusqu'à 7 jours (20 fichiers, 1 Go maximum), avec action « Réessayer ». | 0.2+ | ⬜ |

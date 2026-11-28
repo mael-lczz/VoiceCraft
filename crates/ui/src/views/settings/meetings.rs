@@ -82,7 +82,7 @@ fn summary_language(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
 }
 
 /// Display name key of a provider.
-fn provider_name_key(kind: ProviderKind) -> &'static str {
+pub(super) fn provider_name_key(kind: ProviderKind) -> &'static str {
     match kind {
         ProviderKind::Anthropic => "settings-provider-anthropic",
         ProviderKind::OpenAi => "settings-provider-chatgpt",

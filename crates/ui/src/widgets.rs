@@ -186,6 +186,8 @@ pub struct PillButton {
     small: bool,
     large: bool,
     icon: Option<crate::icons::Icon>,
+    /// Takes exactly the available width; the icon is dropped when it does not fit.
+    fill: bool,
 }
 
 impl PillButton {
@@ -197,7 +199,14 @@ impl PillButton {
             small: matches!(kind, ButtonKind::Tab { .. }),
             large: false,
             icon: None,
+            fill: false,
         }
+    }
+
+    /// Exactly as wide as the space it is given (narrow panels, equal columns).
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
+        self
     }
 
     /// Draws a small icon before the label.
@@ -274,15 +283,21 @@ impl Widget for PillButton {
             .painter()
             .layout_no_wrap(self.label.clone(), font, text_color);
         let icon_size = if self.small { 16.0 } else { 18.0 };
-        let icon_room = if self.icon.is_some() {
+        let mut icon_room = if self.icon.is_some() {
             icon_size + space::S
         } else {
             0.0
         };
         let mut width = galley.size().x + icon_room + 2.0 * (space::XL - 2.0);
-        if ui.layout().horizontal_justify() {
+        if self.fill {
+            width = ui.available_width();
+            if galley.size().x + icon_room + 2.0 * space::M > width {
+                icon_room = 0.0;
+            }
+        } else if ui.layout().horizontal_justify() {
             width = width.max(ui.available_width());
         }
+        let show_icon = icon_room > 0.0;
         let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
         let enabled = ui.is_enabled();
         response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &self.label));
@@ -316,7 +331,7 @@ impl Widget for PillButton {
             }
             let content = galley.size().x + icon_room;
             let left = rect.center().x - content / 2.0;
-            if let Some(icon) = self.icon {
+            if let Some(icon) = self.icon.filter(|_| show_icon) {
                 let icon_rect = egui::Rect::from_center_size(
                     egui::pos2(left + icon_size / 2.0, rect.center().y),
                     vec2(icon_size, icon_size),

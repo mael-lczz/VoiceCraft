@@ -3,6 +3,7 @@ app-tagline = Local dictation and meeting notes.
 
 nav-home = Home
 nav-meetings = Meetings
+nav-files = Files
 nav-history = History
 nav-vocabulary = Vocabulary
 nav-settings = Settings
@@ -125,7 +126,20 @@ settings-smart-dictation = Smart dictation
 settings-numbers-to-digits = Write numbers as digits
 settings-numbers-to-digits-hint = "twenty-five percent" becomes "25%" (English and French).
 settings-ai-cleanup = Tidy up with AI
-settings-ai-cleanup-hint = Removes "um"s and repetitions and fixes punctuation, with the AI provider chosen in Settings › Meetings. If the AI does not answer in time, the text is pasted as is.
+settings-ai-cleanup-hint = After each dictation, the AI reads the text before it is pasted: it removes "um"s and repetitions, fixes punctuation and adapts the tone to the app.
+settings-ai-cleanup-how-title = How it works
+settings-ai-cleanup-how = 1. You dictate: the text is first transcribed on your Mac, as usual.
+    2. That text is sent to { $provider } (the provider chosen in Settings › Meetings), with the tone set for the app you are writing in.
+    3. The corrected version is pasted. This usually adds one to three seconds.
+    If the AI does not answer within 8 seconds, or its answer changes the text too much, your original text is pasted.
+    With an online service (Claude, ChatGPT, Mistral), the dictated text leaves your Mac; with Ollama, everything stays local.
+settings-apps-email-list = Mail, Outlook, Spark, Superhuman, Airmail, Mimestream. Gmail in a browser counts as "other apps".
+settings-apps-chat-list = Messages, Slack, WhatsApp, Discord, Teams, Telegram, Signal, Messenger, Skype.
+settings-apps-notes-list = Notes, Pages, Word, Notion, Obsidian, Bear, Drafts, Ulysses, Craft, TextEdit.
+settings-apps-code-list = VS Code, Cursor, Zed, Xcode, JetBrains, Sublime Text, Terminal, iTerm, Warp, Ghostty, Claude.
+settings-apps-other-list = Every other app, including browsers (Safari, Chrome, Arc…) and websites.
+settings-lower-volume = Lower the Mac's volume while dictating
+settings-lower-volume-hint = The sound goes down while you speak, then comes back. Never during a meeting, so you keep hearing the participants.
 settings-style-natural = Natural
 settings-style-formal = Formal
 settings-style-casual = Casual
@@ -138,8 +152,6 @@ settings-press-enter = Press Enter after pasting
 settings-press-enter-never = Never
 settings-press-enter-chat = In messaging apps (sends the message)
 settings-press-enter-always = Always
-settings-pause-music = Pause music while dictating
-settings-pause-music-hint = Music and Spotify resume as soon as you stop speaking. macOS asks for permission the first time.
 settings-open-at-login = Open VoiceCraft when the Mac starts
 settings-open-at-login-failed = macOS did not accept the change. Try again from the app installed in Applications.
 settings-open-at-login-approve = Approve it in System Settings › General › Login Items.
@@ -191,6 +203,7 @@ menu-open-meeting = Open the current meeting
 menu-quit = Quit VoiceCraft
 
 ## Meetings (services)
+meeting-title-format = %Y-%m-%d at %H:%M
 meeting-default-title = Meeting
 meeting-speaker-me = Me
 meeting-speaker-file = Recording
@@ -223,8 +236,6 @@ lang-name-nl = Dutch
 lang-name-pt = Portuguese
 
 ## Meetings list
-meetings-file = Transcribe a file
-meetings-file-hint = An audio or video file (mp3, m4a, wav, mp4, mov…) becomes a meeting. You can also drop it on the window.
 meetings-file-choose = Choose an audio or video file to transcribe
 meetings-file-running = Transcribing "{ $name }": { $percent }%
 meetings-file-failed = Could not read "{ $name }". Try another format (mp3, m4a, wav, mp4, mov).
@@ -234,6 +245,23 @@ title-ask-all = All your *meetings*
 meetings-ask-all-empty-body = Ask a question about all your meetings: the AI reads the ones most related to it and cites their title and date.
 meetings-ask-all-clear-body = The questions and answers about all meetings will be deleted permanently. The meetings themselves are kept.
 meetings-ask-all-hint = Ask a question about all your meetings…
+title-files = Transcribe a *file*
+files-intro = An audio or video recording becomes a meeting, transcribed on your Mac.
+files-drop = Drop an audio or video file here
+files-drop-or = or
+files-model-needed = The voice model must be downloaded first (see Home).
+files-choose = Choose a file
+files-done = "{ $name }" is transcribed.
+files-open = Open the meeting
+files-formats-title = Compatible files
+files-formats-audio-label = Audio
+files-formats-audio = MP3, M4A, WAV, AIFF, CAF, AAC, FLAC
+files-formats-video-label = Video
+files-formats-video = MP4, MOV, M4V, 3GP (only the sound is used)
+files-formats-length-label = Length
+files-formats-length = No limit. Transcription runs much faster than the file's length; you can keep using your Mac.
+files-formats-result-label = Result
+files-formats-result = A new meeting, with summary and chat. Voices are not told apart: everything appears under "Recording".
 meetings-start = Start a meeting
 meetings-open = Open
 meetings-open-live = Open

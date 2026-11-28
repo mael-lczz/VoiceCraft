@@ -59,7 +59,7 @@ struct Pending {
 /// Starts a meeting. Returns `None` if one could not be created.
 pub fn start(sv: &Services) -> Option<MeetingHandle> {
     let started = now_ms();
-    let title = sv.t("meeting-default-title");
+    let title = default_title(sv, started);
     let id = sv
         .storage
         .create_meeting(NewMeeting {
@@ -346,6 +346,32 @@ fn collect(
         }
     });
     if saved {
+        sv.data_changed();
+    }
+}
+
+/// Default meeting title: the date and time the recording started.
+pub fn default_title(sv: &Services, started_ms: u64) -> String {
+    cv_ui::format::format_local(
+        i64::try_from(started_ms).unwrap_or(0),
+        &sv.t("meeting-title-format"),
+    )
+}
+
+/// Meetings still called by the former default title ("Meeting" / "Réunion") get their start
+/// date and time as title.
+pub fn retitle_old_defaults(sv: &Services) {
+    let Ok(meetings) = sv.storage.list_meetings(None, 100_000, 0) else {
+        return;
+    };
+    let mut changed = false;
+    for m in meetings {
+        if matches!(m.title.trim(), "Réunion" | "Meeting" | "") {
+            let title = default_title(sv, u64::try_from(m.started_at_ms).unwrap_or(0));
+            changed |= sv.storage.update_meeting_title(m.id, &title).is_ok();
+        }
+    }
+    if changed {
         sv.data_changed();
     }
 }
