@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod hotkey;
+pub mod numbers;
 pub mod paste;
 pub mod session;
 pub mod text;

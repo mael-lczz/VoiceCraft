@@ -113,6 +113,81 @@ pub fn ask_request(
     }
 }
 
+/// Builds the request that tidies one dictation before it is pasted.
+pub fn dictation_cleanup_request(
+    text: &str,
+    style: cv_domain::settings::WritingStyle,
+    category: cv_domain::settings::AppCategory,
+) -> ChatRequest {
+    use cv_domain::settings::{AppCategory, WritingStyle};
+    let tone = match style {
+        WritingStyle::Natural => "Keep the speaker's own tone and wording.",
+        WritingStyle::Formal => "Use a polite, professional tone, without changing the meaning.",
+        WritingStyle::Casual => "Keep it casual and friendly, like a message to a colleague.",
+    };
+    let target = match category {
+        AppCategory::Email => {
+            "The text goes into an email. If it is a whole email, lay it out as one (greeting, \
+             short paragraphs, sign-off only if dictated)."
+        }
+        AppCategory::Chat => "The text goes into a chat message: keep it short, no greeting added.",
+        AppCategory::Notes => "The text goes into a note or a document.",
+        AppCategory::Code => {
+            "The text goes into a code editor or a terminal, often as an instruction to an AI \
+             assistant: keep technical words, names and symbols exactly."
+        }
+        AppCategory::Other => "",
+    };
+    ChatRequest {
+        system: format!(
+            "You tidy up text that was dictated by voice and transcribed automatically. Remove \
+             filler words (euh, hum, um, uh, you know, du coup when it is a filler), false \
+             starts and repetitions; fix punctuation, capitals and obvious recognition errors; \
+             apply corrections the speaker made aloud (\"no, I mean…\"). Never add information, \
+             never answer or comment on the text, never translate: keep its language. {tone} \
+             {target} Return only the final text, without quotes or explanations."
+        ),
+        user: text.to_owned(),
+        temperature: DEFAULT_TEMPERATURE,
+    }
+}
+
+/// Checks an AI clean-up before using it: returns the cleaned text, or `None` to keep the
+/// original (empty answer, an explanation instead of the text, or a length change so large
+/// that the meaning probably changed).
+pub fn accept_cleanup(original: &str, cleaned: &str) -> Option<String> {
+    let mut text = cleaned.trim();
+    for (open, close) in [("\"", "\""), ("«", "»"), ("“", "”"), ("```", "```")] {
+        if text.len() > open.len() + close.len() && text.starts_with(open) && text.ends_with(close)
+        {
+            text = text[open.len()..text.len() - close.len()].trim();
+        }
+    }
+    if text.is_empty() {
+        return None;
+    }
+    let lower = text.to_lowercase();
+    let preambles = [
+        "here is",
+        "here's",
+        "voici",
+        "sure",
+        "certainly",
+        "bien sûr",
+        "i'm sorry",
+        "désolé",
+    ];
+    if preambles.iter().any(|p| lower.starts_with(p)) {
+        return None;
+    }
+    let (a, b) = (original.chars().count() as f32, text.chars().count() as f32);
+    let ratio = b / a.max(1.0);
+    if a >= 20.0 && !(0.4..=1.6).contains(&ratio) {
+        return None;
+    }
+    Some(text.to_owned())
+}
+
 /// Largest transcript (in characters) sent with a chat question; longer ones keep their
 /// beginning and end.
 pub const CHAT_TRANSCRIPT_CHARS: usize = 120_000;
@@ -490,5 +565,33 @@ mod tests {
         let short = shorten_middle(&text, 8);
         assert!(short.starts_with("aaaa\n[…]\n") && short.ends_with("bbbb"));
         assert_eq!(shorten_middle("abc", 8), "abc");
+    }
+
+    #[test]
+    fn cleanup_guard_keeps_the_original_when_in_doubt() {
+        let original = "euh alors je pense que on devrait euh partir demain matin";
+        assert_eq!(
+            accept_cleanup(original, "\"Je pense qu'on devrait partir demain matin.\""),
+            Some("Je pense qu'on devrait partir demain matin.".to_owned())
+        );
+        assert_eq!(accept_cleanup(original, "  "), None);
+        assert_eq!(
+            accept_cleanup(original, "Voici le texte corrigé : Je pense…"),
+            None
+        );
+        assert_eq!(
+            accept_cleanup(original, "Ok."),
+            None,
+            "too short: meaning lost"
+        );
+        assert_eq!(accept_cleanup("oui", "Oui."), Some("Oui.".to_owned()));
+    }
+
+    #[test]
+    fn cleanup_request_mentions_style_and_app() {
+        use cv_domain::settings::{AppCategory, WritingStyle};
+        let r = dictation_cleanup_request("salut", WritingStyle::Formal, AppCategory::Email);
+        assert!(r.system.contains("professional") && r.system.contains("email"));
+        assert_eq!(r.user, "salut");
     }
 }

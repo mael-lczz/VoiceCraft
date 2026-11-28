@@ -60,10 +60,89 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
         });
     }
     behaviour(ui, app);
+    widgets::section_header(ui, t, &app.t("settings-smart-dictation"));
+    smart(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-dictation-languages"));
     languages(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-engine"));
     engine(ui, app, t);
+}
+
+/// Smarter dictation: numbers, AI clean-up with a style per kind of app, Enter, music.
+fn smart(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
+    use cv_domain::settings::{AppCategory, PressEnter, WritingStyle};
+    let label = app.t("settings-numbers-to-digits");
+    super::toggle(
+        ui,
+        app,
+        &label,
+        |s| s.dictation.numbers_to_digits,
+        |s, v| {
+            s.dictation.numbers_to_digits = v;
+        },
+    );
+    super::switch_hint(ui, &app.t("settings-numbers-to-digits-hint"));
+    let label = app.t("settings-ai-cleanup");
+    super::toggle(
+        ui,
+        app,
+        &label,
+        |s| s.dictation.ai_cleanup,
+        |s, v| {
+            s.dictation.ai_cleanup = v;
+        },
+    );
+    super::switch_hint(ui, &app.t("settings-ai-cleanup-hint"));
+    if app.settings.dictation.ai_cleanup {
+        ui.add_space(space::S);
+        let styles = [
+            (WritingStyle::Natural, app.t("settings-style-natural")),
+            (WritingStyle::Formal, app.t("settings-style-formal")),
+            (WritingStyle::Casual, app.t("settings-style-casual")),
+        ];
+        for category in AppCategory::ALL {
+            let name = app.t(match category {
+                AppCategory::Email => "settings-apps-email",
+                AppCategory::Chat => "settings-apps-chat",
+                AppCategory::Notes => "settings-apps-notes",
+                AppCategory::Code => "settings-apps-code",
+                AppCategory::Other => "settings-apps-other",
+            });
+            let current = app.settings.dictation.app_styles.get(category);
+            let chosen = widgets::form_row(ui, t, &name, None, |ui, _| {
+                widgets::dropdown(ui, ("app-style", category as u8), &name, &current, &styles)
+            });
+            if let Some(style) = chosen {
+                app.edit_settings(|s| s.dictation.app_styles.set(category, style));
+            }
+        }
+    }
+    ui.add_space(space::S);
+    let enter_label = app.t("settings-press-enter");
+    let enter_options = [
+        (PressEnter::Never, app.t("settings-press-enter-never")),
+        (PressEnter::ChatApps, app.t("settings-press-enter-chat")),
+        (PressEnter::Always, app.t("settings-press-enter-always")),
+    ];
+    let current = app.settings.dictation.press_enter;
+    let chosen = widgets::form_row(ui, t, &enter_label, None, |ui, _| {
+        widgets::dropdown(ui, "press-enter", &enter_label, &current, &enter_options)
+    });
+    if let Some(choice) = chosen {
+        app.edit_settings(|s| s.dictation.press_enter = choice);
+    }
+    ui.add_space(space::S);
+    let label = app.t("settings-pause-music");
+    super::toggle(
+        ui,
+        app,
+        &label,
+        |s| s.dictation.pause_music,
+        |s, v| {
+            s.dictation.pause_music = v;
+        },
+    );
+    super::switch_hint(ui, &app.t("settings-pause-music-hint"));
 }
 
 /// Saves the combination the services captured, once per captured value, and sends the services

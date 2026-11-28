@@ -49,7 +49,7 @@ fn prompt_lang(sv: &Services) -> PromptLang {
     }
 }
 
-fn provider(sv: &Services) -> Box<dyn Provider> {
+pub(crate) fn provider(sv: &Services) -> Box<dyn Provider> {
     let ai = sv.settings().ai;
     let key = api_key(ai.provider);
     provider_from_settings(&ai, key)

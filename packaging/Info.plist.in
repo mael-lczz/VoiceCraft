@@ -18,6 +18,7 @@
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
 	<key>NSMicrophoneUsageDescription</key><string>VoiceCraft listens to your voice to turn it into text, on this Mac only.</string>
+	<key>NSAppleEventsUsageDescription</key><string>VoiceCraft pauses Music or Spotify while you dictate, then resumes it.</string>
 	<key>NSAudioCaptureUsageDescription</key><string>VoiceCraft records the other participants of your meetings to transcribe them, on this Mac only.</string>
 	<key>SUFeedURL</key><string>@FEED_URL@</string>
 	<key>SUPublicEDKey</key><string>@ED_PUBLIC_KEY@</string>

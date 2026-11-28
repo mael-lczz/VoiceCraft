@@ -122,6 +122,20 @@ fn char_for_key(code: u16) -> Option<String> {
 }
 
 /// Sends ⌘V to the frontmost app.
+/// Presses Return (sends a message in chat apps).
+pub fn send_return_key() -> bool {
+    const RETURN: u16 = 36;
+    let (Some(down), Some(up)) = (
+        CGEvent::new_keyboard_event(None, RETURN, true),
+        CGEvent::new_keyboard_event(None, RETURN, false),
+    ) else {
+        return false;
+    };
+    CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&down));
+    CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&up));
+    true
+}
+
 pub fn send_paste_shortcut() -> bool {
     let code = v_key_code();
     let (Some(down), Some(up)) = (

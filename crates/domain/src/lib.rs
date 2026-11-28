@@ -9,7 +9,8 @@ pub mod settings;
 pub use activity::{Activity, ActivityGuard, ActivityKind, ActivitySnapshot};
 pub use ids::{HistoryId, MeetingId, PromptId, SegmentId, VocabId};
 pub use settings::{
-    AiSettings, DictationSettings, HistorySettings, Hotkey, HotkeyMode, InputSensitivity,
-    MeetingSettings, Modifiers, OllamaSettings, OpenAiSettings, ProviderKind, Retention,
-    SETTINGS_SCHEMA_VERSION, Settings, SummaryLanguage, Theme, UiLanguage, UpdateSettings,
+    AiSettings, AppCategory, AppStyles, DictationSettings, HistorySettings, Hotkey, HotkeyMode,
+    InputSensitivity, MeetingSettings, Modifiers, OllamaSettings, OpenAiSettings, PressEnter,
+    ProviderKind, Retention, SETTINGS_SCHEMA_VERSION, Settings, SummaryLanguage, Theme, UiLanguage,
+    UpdateSettings, WritingStyle,
 };

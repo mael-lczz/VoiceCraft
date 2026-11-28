@@ -91,6 +91,180 @@ pub struct DictationSettings {
     pub dictation_languages: Vec<String>,
     /// Show the small resting pill at the bottom of the screen when nothing is recording.
     pub show_resting_pill: bool,
+    /// Write spelled-out numbers as digits (French, English).
+    pub numbers_to_digits: bool,
+    /// Let the AI provider tidy the dictation (fillers, repetitions, punctuation, style).
+    pub ai_cleanup: bool,
+    /// Writing style used by the AI clean-up, per kind of app.
+    pub app_styles: AppStyles,
+    /// Press Enter after pasting.
+    pub press_enter: PressEnter,
+    /// Pause Music / Spotify while dictating.
+    pub pause_music: bool,
+}
+
+/// Kind of app the dictation goes to, from its bundle identifier.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppCategory {
+    Email,
+    Chat,
+    Notes,
+    Code,
+    Other,
+}
+
+impl AppCategory {
+    pub const ALL: [Self; 5] = [
+        Self::Email,
+        Self::Chat,
+        Self::Notes,
+        Self::Code,
+        Self::Other,
+    ];
+
+    /// Category of an app from its bundle identifier.
+    pub fn from_bundle_id(bundle_id: &str) -> Self {
+        let id = bundle_id.to_ascii_lowercase();
+        let any = |list: &[&str]| {
+            list.iter()
+                .any(|x| id == *x || id.starts_with(&format!("{x}.")))
+        };
+        if any(&[
+            "com.apple.mail",
+            "com.microsoft.outlook",
+            "com.readdle.smartemail-mac",
+            "com.superhuman.electron",
+            "it.bloop.airmail2",
+            "com.mimestream.mimestream",
+            "com.freron.mailmate",
+            "com.google.gmail",
+        ]) {
+            Self::Email
+        } else if any(&[
+            "com.apple.mobilesms",
+            "com.tinyspeck.slackmacgap",
+            "com.hnc.discord",
+            "net.whatsapp.whatsapp",
+            "desktop.whatsapp",
+            "ru.keepcoder.telegram",
+            "org.telegram.desktop",
+            "com.microsoft.teams2",
+            "com.microsoft.teams",
+            "org.whispersystems.signal-desktop",
+            "com.facebook.archon",
+            "com.skype.skype",
+        ]) {
+            Self::Chat
+        } else if any(&[
+            "com.apple.notes",
+            "com.apple.iwork.pages",
+            "com.microsoft.word",
+            "notion.id",
+            "md.obsidian",
+            "com.agiletortoise.drafts-osx",
+            "net.shinyfrog.bear",
+            "com.ulyssesapp.mac",
+            "com.apple.textedit",
+            "com.craft.craft",
+            "com.google.chrome.app",
+        ]) {
+            Self::Notes
+        } else if any(&[
+            "com.microsoft.vscode",
+            "com.todesktop.230313mzl4w4u92",
+            "dev.zed.zed",
+            "com.apple.dt.xcode",
+            "com.jetbrains",
+            "com.sublimetext.4",
+            "com.apple.terminal",
+            "com.googlecode.iterm2",
+            "dev.warp.warp-stable",
+            "com.mitchellh.ghostty",
+            "com.anthropic.claudefordesktop",
+        ]) {
+            Self::Code
+        } else {
+            Self::Other
+        }
+    }
+}
+
+/// Tone the AI clean-up aims for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WritingStyle {
+    /// Keep the speaker's own tone; only tidy.
+    #[default]
+    Natural,
+    Formal,
+    Casual,
+}
+
+/// Writing style per kind of app.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppStyles {
+    pub email: WritingStyle,
+    pub chat: WritingStyle,
+    pub notes: WritingStyle,
+    pub code: WritingStyle,
+    pub other: WritingStyle,
+}
+
+impl Default for AppStyles {
+    fn default() -> Self {
+        Self {
+            email: WritingStyle::Formal,
+            chat: WritingStyle::Casual,
+            notes: WritingStyle::Natural,
+            code: WritingStyle::Natural,
+            other: WritingStyle::Natural,
+        }
+    }
+}
+
+impl AppStyles {
+    pub fn get(&self, category: AppCategory) -> WritingStyle {
+        match category {
+            AppCategory::Email => self.email,
+            AppCategory::Chat => self.chat,
+            AppCategory::Notes => self.notes,
+            AppCategory::Code => self.code,
+            AppCategory::Other => self.other,
+        }
+    }
+
+    pub fn set(&mut self, category: AppCategory, style: WritingStyle) {
+        match category {
+            AppCategory::Email => self.email = style,
+            AppCategory::Chat => self.chat = style,
+            AppCategory::Notes => self.notes = style,
+            AppCategory::Code => self.code = style,
+            AppCategory::Other => self.other = style,
+        }
+    }
+}
+
+/// When to press Enter after pasting a dictation.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PressEnter {
+    #[default]
+    Never,
+    /// Only in messaging apps (sends the message).
+    ChatApps,
+    Always,
+}
+
+impl PressEnter {
+    pub fn applies_to(self, category: AppCategory) -> bool {
+        match self {
+            Self::Never => false,
+            Self::ChatApps => category == AppCategory::Chat,
+            Self::Always => true,
+        }
+    }
 }
 
 impl Default for DictationSettings {
@@ -109,6 +283,11 @@ impl Default for DictationSettings {
             max_duration_secs: 600,
             dictation_languages: vec!["fr".to_owned(), "en".to_owned()],
             show_resting_pill: true,
+            numbers_to_digits: true,
+            ai_cleanup: false,
+            app_styles: AppStyles::default(),
+            press_enter: PressEnter::default(),
+            pause_music: false,
         }
     }
 }
@@ -416,5 +595,32 @@ mod tests {
         assert_eq!(s.ai, AiSettings::default());
         let empty: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(empty, Settings::default());
+    }
+
+    #[test]
+    fn apps_are_categorised() {
+        assert_eq!(
+            AppCategory::from_bundle_id("com.apple.mail"),
+            AppCategory::Email
+        );
+        assert_eq!(
+            AppCategory::from_bundle_id("com.tinyspeck.slackmacgap"),
+            AppCategory::Chat
+        );
+        assert_eq!(
+            AppCategory::from_bundle_id("com.jetbrains.intellij"),
+            AppCategory::Code
+        );
+        assert_eq!(AppCategory::from_bundle_id("notion.id"), AppCategory::Notes);
+        assert_eq!(
+            AppCategory::from_bundle_id("com.apple.Safari"),
+            AppCategory::Other
+        );
+        assert!(PressEnter::ChatApps.applies_to(AppCategory::Chat));
+        assert!(!PressEnter::ChatApps.applies_to(AppCategory::Email));
+        assert_eq!(
+            AppStyles::default().get(AppCategory::Email),
+            WritingStyle::Formal
+        );
     }
 }
