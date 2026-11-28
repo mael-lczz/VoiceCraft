@@ -12,6 +12,7 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
     ui.add(egui::Label::new(widgets::muted(t, app.t("settings-data-intro"))).wrap());
     widgets::section_header(ui, t, &app.t("settings-data-history"));
     super::history::show(ui, app, view, t);
+    super::audio::show(ui, app, view, t);
     super::backup::show(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-folders"));
     folders(ui, app, t);
@@ -36,6 +37,11 @@ fn folders(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
             "settings-folder-backups",
             "settings-folder-backups-hint",
             paths.backups(),
+        ),
+        (
+            "settings-folder-audio",
+            "settings-folder-audio-hint",
+            paths.root().join("meeting-audio"),
         ),
         (
             "settings-folder-failed",

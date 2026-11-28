@@ -272,3 +272,25 @@ pub fn open_folder(path: &std::path::Path) -> bool {
         objc2_foundation::NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
     objc2_app_kit::NSWorkspace::sharedWorkspace().openURL(&url)
 }
+
+/// Opens a file with the default app for its type (Listen to a recording).
+pub fn open_file(path: &std::path::Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let url =
+        objc2_foundation::NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    objc2_app_kit::NSWorkspace::sharedWorkspace().openURL(&url)
+}
+
+/// Shows a file selected in a Finder window.
+pub fn reveal_in_finder(path: &std::path::Path) -> bool {
+    if !path.exists() {
+        return false;
+    }
+    let url =
+        objc2_foundation::NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    let urls = objc2_foundation::NSArray::from_retained_slice(&[url]);
+    objc2_app_kit::NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&urls);
+    true
+}

@@ -12,6 +12,7 @@ pub mod meeting;
 pub mod menu;
 pub mod model;
 pub mod pill;
+pub mod recording;
 pub mod speakers;
 
 use std::sync::{Arc, Mutex, RwLock};
@@ -168,6 +169,9 @@ impl Core {
             .name("cv-prune".into())
             .spawn(move || {
                 meeting::retitle_old_defaults(&prune_sv);
+                if recording::prune(&prune_sv) {
+                    prune_sv.data_changed();
+                }
                 for gone in failed::prune(&paths.failed_dictations()) {
                     let _ = prune_sv
                         .storage

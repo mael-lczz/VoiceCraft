@@ -24,6 +24,7 @@ use cv_storage::{MeetingStatus, NewMeeting, NewSegment, SegmentSource};
 use cv_transcription::tokenizer::join_words;
 
 use super::engine::{Priority, TranscribeResult};
+use super::recording::{self, MeetingRecorder};
 use super::speakers::SpeakerWorker;
 use super::{Services, echo, menu, now_ms};
 
@@ -113,6 +114,12 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
 
     let mut mic = Recorder::start(settings.dictation.microphone_uid.as_deref()).ok();
     let mut mic_seg = segmenter(threshold);
+    // Audio kept on disk (setting): stereo, microphone left, system audio right.
+    let mut recorder = settings
+        .meetings
+        .keep_audio
+        .then(|| MeetingRecorder::create(&sv.paths, id))
+        .flatten();
 
     // Without the System Audio Recording permission a tap only delivers silence: ask for it
     // the first time, and (re)start the tap once it is granted.
@@ -182,6 +189,9 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
                 new.to_vec()
             };
             level = level.max(cv_audio::level::rms(&samples));
+            if let Some(r) = recorder.as_mut() {
+                r.left(&samples);
+            }
             for seg in mic_seg.push(&samples) {
                 queue(&mut pending, SegmentSource::Me, seg);
             }
@@ -203,10 +213,16 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
             t.drain_into(&mut tap_raw);
             if let Ok(conv) = rs.push(&tap_raw) {
                 level = level.max(cv_audio::level::rms(&conv));
+                if let Some(r) = recorder.as_mut() {
+                    r.right(&conv);
+                }
                 for seg in tap_seg.push(&conv) {
                     queue(&mut pending, SegmentSource::Them, seg);
                 }
             }
+        }
+        if let Some(r) = recorder.as_mut() {
+            r.flush_ready();
         }
         // Same 0–1 mapping as the dictation meter, for the pill's waveform.
         let meter = (level * 8.0).sqrt().min(1.0);
@@ -230,6 +246,7 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     // Stop capturing, flush the last partial segments, then wait for every transcription.
     drop(mic.take());
     drop(tap.take());
+    let recorded = recorder.take().is_some_and(MeetingRecorder::finish);
     if let Some(seg) = mic_seg.finish() {
         queue(&mut pending, SegmentSource::Me, seg);
     }
@@ -257,6 +274,12 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         .storage
         .set_meeting_end(id, i64::try_from(now_ms()).unwrap_or(0));
     let _ = sv.storage.update_meeting_status(id, MeetingStatus::Done);
+    sv.data_changed();
+    // Compress the recording (a minute or so for a long meeting) once the meeting is usable.
+    if recorded {
+        recording::compress(&sv.paths, id);
+    }
+    recording::prune(sv);
     sv.data_changed();
 }
 

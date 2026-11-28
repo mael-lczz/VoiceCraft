@@ -1,5 +1,6 @@
 //! Meetings: list grouped by day, multi-select, merge and delete, and the detail view.
 
+pub(crate) mod audio;
 pub(crate) mod chat;
 mod detail;
 pub mod export;
@@ -46,6 +47,8 @@ pub struct MeetingsView {
     all_chat: Vec<cv_storage::ChatMessage>,
     all_chat_version: Option<u64>,
     all_box: chat::ChatBox,
+    /// Meetings that have a recording (cached scan of the audio folder).
+    audio: audio::AudioCache,
 }
 
 impl Default for MeetingsView {
@@ -67,6 +70,7 @@ impl Default for MeetingsView {
             all_chat: Vec::new(),
             all_chat_version: None,
             all_box: chat::ChatBox::default(),
+            audio: audio::AudioCache::default(),
         }
     }
 }
@@ -131,6 +135,7 @@ impl MeetingsView {
         {
             self.load(app);
         }
+        self.audio.refresh(app, false);
 
         self.header(ui, app, &t);
         ui.add(
@@ -387,7 +392,16 @@ impl MeetingsView {
                 let Some(meeting) = self.meetings.get(index) else {
                     continue;
                 };
-                if draw_row(ui, app, t, &ids, index, meeting, live, &mut self.select) {
+                let has_audio = self.audio.has(meeting.id);
+                if draw_row(
+                    ui,
+                    app,
+                    t,
+                    &ids,
+                    index,
+                    (meeting, live, has_audio),
+                    &mut self.select,
+                ) {
                     open = Some(meeting.id);
                 }
             }
@@ -426,6 +440,10 @@ impl MeetingsView {
         }
         match app.shared.storage.delete_meetings(&ids) {
             Ok(_) => {
+                for id in &ids {
+                    cv_storage::audio::delete_audio(&app.shared.paths, *id);
+                }
+                self.audio.invalidate();
                 self.select.clear();
                 self.reload = true;
             }
@@ -475,15 +493,14 @@ pub(super) fn meta_line(app: &CraftApp, meeting: &Meeting, live: bool) -> String
     parts.join(" · ")
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Draws one row; `(meeting, live meeting, has a recording)`. Returns whether to open it.
 fn draw_row(
     ui: &mut Ui,
     app: &CraftApp,
     t: &Tokens,
     ids: &[MeetingId],
     index: usize,
-    meeting: &Meeting,
-    live: Option<MeetingId>,
+    (meeting, live, has_audio): (&Meeting, Option<MeetingId>, bool),
     select: &mut MultiSelect<MeetingId>,
 ) -> bool {
     let selected = select.contains(&meeting.id);
@@ -510,6 +527,9 @@ fn draw_row(
                         .clicked()
                     {
                         open = true;
+                    }
+                    if has_audio {
+                        widgets::tag(ui, t, &app.t("meetings-audio-tag"), widgets::TagKind::Lilac);
                     }
                     let width = ui.available_width();
                     ui.allocate_ui_with_layout(

@@ -6,6 +6,7 @@ mod chat;
 mod db;
 mod error;
 mod history;
+mod meeting_audio;
 mod meetings;
 mod paths;
 mod prompts;
@@ -20,6 +21,10 @@ pub use chat::ChatMessage;
 pub use db::{MIGRATIONS, Storage};
 pub use error::StorageError;
 pub use history::{HistoryEntry, NewHistoryEntry};
+pub mod audio {
+    //! Meeting recordings kept on disk.
+    pub use crate::meeting_audio::*;
+}
 pub use meetings::{Meeting, MeetingStatus, NewMeeting, NewSegment, Segment, SegmentSource};
 pub use paths::AppPaths;
 pub use prompts::{Prompt, PromptKind};

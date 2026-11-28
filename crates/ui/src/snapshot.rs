@@ -86,6 +86,11 @@ const STEPS: &[(&str, Screen, bool)] = &[
         true,
     ),
     (
+        "36-meeting-transcript-tab",
+        Screen::MeetingTab(MeetingTab::Transcript),
+        false,
+    ),
+    (
         "24-meeting-summary",
         Screen::MeetingTab(MeetingTab::Summary),
         false,

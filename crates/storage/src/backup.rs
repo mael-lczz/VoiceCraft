@@ -1,7 +1,7 @@
 //! Backup and restore of all VoiceCraft data in one `.voicecraft` file (a zip archive).
 //!
 //! The archive holds `manifest.json`, `voicecraft.sqlite` (a consistent copy made with SQLite's
-//! online backup API) and `settings.json`. Speech models, failed-dictation audio and API keys
+//! online backup API) and `settings.json`. Speech models, failed-dictation audio, meeting audio and API keys
 //! (kept in the Keychain) are not included.
 
 use crate::{AppPaths, MIGRATIONS, Storage, StorageError, now_ms};

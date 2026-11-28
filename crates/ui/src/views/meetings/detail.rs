@@ -2,6 +2,8 @@
 //! my notes and chat (questions about the meeting, answered by the AI provider).
 
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use cv_domain::app::{AiTask, Command};
 use cv_domain::{MeetingId, PromptId};
@@ -11,7 +13,7 @@ use egui::{FontId, Id, RichText, ScrollArea, TextEdit, Ui};
 
 use super::export::{self, ExportLabels, elapsed_secs, format_clock};
 use super::pdf::{PdfPart, file_name_ext, meeting_pdf};
-use super::{chat, display_title, meta_line};
+use super::{audio, chat, display_title, meta_line};
 use crate::app::CraftApp;
 use crate::format::{format_local, num};
 use crate::markdown;
@@ -82,6 +84,10 @@ pub struct DetailState {
     tab: Option<MeetingTab>,
     chat: Vec<ChatMessage>,
     chat_box: chat::ChatBox,
+    /// The recording of this meeting (path, bytes), looked up at most every few seconds.
+    audio: Option<(PathBuf, u64)>,
+    audio_checked: Option<Instant>,
+    confirm_delete_audio: bool,
 }
 
 impl DetailState {
@@ -98,6 +104,7 @@ impl DetailState {
             return;
         }
         self.loaded_key = Some(key);
+        self.audio_checked = None;
         let storage = &app.shared.storage;
         match storage.get_meeting(id) {
             Ok(meeting) => {
@@ -141,6 +148,21 @@ impl DetailState {
                 Err(_) => app.notice = Some(app.t("common-error-generic")),
             }
         }
+    }
+
+    /// Looks for the recording again when the data changed or the last look is a few seconds old.
+    fn refresh_audio(&mut self, app: &CraftApp, id: MeetingId) {
+        let stale = self
+            .audio_checked
+            .is_none_or(|at| at.elapsed() > Duration::from_secs(3));
+        if !stale {
+            return;
+        }
+        self.audio = cv_storage::audio::audio_file(&app.shared.paths, id).map(|path| {
+            let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+            (path, size)
+        });
+        self.audio_checked = Some(Instant::now());
     }
 
     /// Shows `id` on `tab` the next time it is drawn.
@@ -189,6 +211,7 @@ impl DetailState {
 pub fn show(ui: &mut Ui, app: &mut CraftApp, st: &mut DetailState, id: MeetingId) -> bool {
     let t = theme::tokens(ui.ctx());
     st.load(app, id);
+    st.refresh_audio(app, id);
     let mut back = false;
     let (mut title_focus, mut notes_focus) = (false, false);
 
@@ -251,6 +274,7 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, st: &mut DetailState, id: MeetingId
                 .auto_shrink([false, false])
                 .stick_to_bottom(live.is_some())
                 .show(ui, |ui| {
+                    audio_card(ui, app, &t, st, &meeting, live.is_some());
                     transcript_section(ui, app, &t, st, &meeting);
                     ui.add_space(space::L);
                 });
@@ -390,6 +414,110 @@ fn live_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &cv_domain::app:
         ui.add_space(space::XS);
         ui.label(widgets::small_muted(t, app.t("meetings-live-note")));
     });
+}
+
+/// Card above the transcript: the recording of the meeting, with Listen, Show in Finder,
+/// Export and Delete (the transcript and summary stay).
+fn audio_card(
+    ui: &mut Ui,
+    app: &mut CraftApp,
+    t: &Tokens,
+    st: &mut DetailState,
+    meeting: &Meeting,
+    is_live: bool,
+) {
+    let Some((path, size)) = st.audio.clone() else {
+        return;
+    };
+    let mut parts = vec![app.t("meetings-audio-label"), audio::format_size(app, size)];
+    if let Some(secs) = export::duration_secs(meeting) {
+        parts.push(format_clock(secs));
+    }
+    let title = display_title(app, meeting);
+    let mut deleted = false;
+    widgets::card(ui, t, |ui| {
+        ui.label(
+            RichText::new(parts.join(" · "))
+                .family(theme::semibold())
+                .color(t.ink),
+        );
+        ui.add_space(space::XS);
+        if is_live {
+            ui.label(widgets::small_muted(t, app.t("meetings-audio-in-progress")));
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add(
+                    widgets::secondary_button(t, &app.t("meetings-audio-listen"))
+                        .icon(crate::icons::Icon::Play),
+                )
+                .clicked()
+                && !cv_platform_macos::shell::open_file(&path)
+            {
+                app.notice = Some(app.t("common-error-generic"));
+            }
+            if ui
+                .add(
+                    widgets::secondary_button(t, &app.t("meetings-audio-reveal"))
+                        .icon(crate::icons::Icon::Window),
+                )
+                .clicked()
+            {
+                cv_platform_macos::shell::reveal_in_finder(&path);
+            }
+            if ui
+                .add(
+                    widgets::secondary_button(t, &app.t("meetings-audio-export"))
+                        .icon(crate::icons::Icon::Download),
+                )
+                .clicked()
+                && let Some(ok) = audio::export_to_chosen_path(
+                    &title,
+                    &path,
+                    &app.t("meetings-audio-export-title"),
+                )
+            {
+                app.notice = Some(app.t(if ok {
+                    "meetings-export-done"
+                } else {
+                    "meetings-export-failed"
+                }));
+            }
+            if ui
+                .add(
+                    widgets::danger_button(t, &app.t("meetings-audio-delete"))
+                        .icon(crate::icons::Icon::Trash),
+                )
+                .clicked()
+            {
+                st.confirm_delete_audio = true;
+            }
+        });
+    });
+    ui.add_space(space::S);
+    if st.confirm_delete_audio {
+        let text = widgets::ConfirmText {
+            title: &app.t("meetings-audio-delete-title"),
+            body: &app.t("meetings-audio-delete-body"),
+            confirm: &app.t("common-delete"),
+            cancel: &app.t("common-cancel"),
+        };
+        if let Some(confirmed) = widgets::confirm_modal(
+            ui.ctx(),
+            t,
+            Id::unique(("meeting-audio-delete", meeting.id.0)),
+            &text,
+        ) {
+            st.confirm_delete_audio = false;
+            deleted = confirmed;
+        }
+    }
+    if deleted {
+        cv_storage::audio::delete_audio(&app.shared.paths, meeting.id);
+        st.audio = None;
+        st.audio_checked = None;
+    }
 }
 
 fn summary_section(
@@ -631,7 +759,7 @@ fn transcript_section(
         file: &file,
         speakers: &speakers,
     };
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let md_label = if app.is_copied(ui.ctx(), COPY_MARKDOWN) {
             app.t("common-copied")
         } else {

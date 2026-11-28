@@ -39,11 +39,12 @@ pub enum Icon {
     Window,
     Upload,
     Clock,
+    Play,
 }
 
 impl Icon {
     /// Every icon, in declaration order.
-    pub const ALL: [Icon; 26] = [
+    pub const ALL: [Icon; 27] = [
         Icon::Home,
         Icon::Meetings,
         Icon::History,
@@ -70,6 +71,7 @@ impl Icon {
         Icon::Window,
         Icon::Upload,
         Icon::Clock,
+        Icon::Play,
     ];
 }
 
@@ -366,6 +368,7 @@ fn draw(p: &mut Pen, icon: Icon) {
             p.line(&[(4.5, 4.0), (19.5, 21.0)]);
         }
         Icon::Stop => p.rrect((6.0, 6.0), (18.0, 18.0), 3.0),
+        Icon::Play => p.soft(&[(8.0, 5.0), (19.0, 12.0), (8.0, 19.0)], 1.5, true),
         Icon::Record => {
             p.circle((12.0, 12.0), 9.0);
             p.dot((12.0, 12.0), 4.0);

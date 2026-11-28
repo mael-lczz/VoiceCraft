@@ -79,7 +79,7 @@ impl AppPaths {
         self.root.join("backups")
     }
 
-    /// Temporary audio folder of one meeting (D20).
+    /// Folder of the recording of one meeting.
     pub fn meeting_audio(&self, id: MeetingId) -> PathBuf {
         self.root.join("meeting-audio").join(id.to_string())
     }

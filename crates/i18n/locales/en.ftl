@@ -196,7 +196,7 @@ model-use-later = Available after the current dictation, meeting or transcriptio
 settings-backup = Backup
 settings-backup-intro = Save everything in one file to keep it safe or to move to another Mac.
 settings-backup-included = Included: meetings, history, vocabulary, prompts, chats and settings.
-settings-backup-excluded = Not included: speech models (downloaded again on the new Mac), audio of untranscribed dictations and API keys (they stay in the Mac's Keychain, enter them again).
+settings-backup-excluded = Not included: speech models (downloaded again on the new Mac), audio of untranscribed dictations, meeting audio and API keys (they stay in the Mac's Keychain, enter them again).
 settings-backup-save = Save a backup…
 settings-backup-restore = Restore a backup…
 settings-backup-save-panel = Save a VoiceCraft backup
@@ -674,3 +674,52 @@ stats-languages = Languages used
 stats-empty = Nothing to show yet
 stats-empty-body = Dictate a few sentences and your statistics appear here.
 stats-app-other = Other
+
+# Meeting audio (recordings kept on this Mac)
+size-kb = { $n } KB
+size-mb = { $n } MB
+size-gb = { $n } GB
+decimal-point = .
+meetings-audio-tag = Audio
+meetings-audio-label = Recording
+meetings-audio-in-progress = Recording in progress
+meetings-audio-listen = Listen
+meetings-audio-reveal = Show in Finder
+meetings-audio-export = Export…
+meetings-audio-export-title = Export the recording
+meetings-audio-delete = Delete the audio
+meetings-audio-delete-title = Delete this recording?
+meetings-audio-delete-body = The audio file is deleted from this Mac. The transcript and the summary are kept.
+settings-audio = Meeting audio
+settings-audio-keep = Keep the audio of meetings
+settings-audio-keep-hint = The recordings stay on this Mac, in the VoiceCraft folder. They are never sent anywhere, not even to the AI.
+settings-audio-retention = Keep recordings
+settings-audio-retention-hint = Older recordings are deleted automatically; the transcripts stay.
+settings-audio-retention-forever = Forever
+settings-audio-retention-days =
+    { $count ->
+        [one] { $count } day
+       *[other] { $count } days
+    }
+settings-audio-empty = No meeting audio on this Mac.
+settings-audio-summary =
+    { $count ->
+        [one] { $count } recording · { $size }
+       *[other] { $count } recordings · { $size }
+    }
+settings-audio-more =
+    { $count ->
+        [one] And { $count } older recording.
+       *[other] And { $count } older recordings.
+    }
+settings-audio-row-delete = Delete
+settings-audio-open-folder = Open the folder
+settings-audio-delete-all = Delete all meeting audio
+settings-audio-confirm-all-title =
+    { $count ->
+        [one] Delete { $count } recording?
+       *[other] Delete { $count } recordings?
+    }
+settings-audio-confirm-all-body = { $size } will be freed on this Mac. The transcripts and the summaries of the meetings are kept. This cannot be undone.
+settings-folder-audio = Meeting audio
+settings-folder-audio-hint = The recordings of your meetings (one folder per meeting).

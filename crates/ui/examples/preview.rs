@@ -60,7 +60,7 @@ fn main() -> anyhow_free::Result {
     storage.add_vocab("parakeet", "Parakeet")?;
 
     seed_prompts(&storage)?;
-    seed_meetings(&storage)?;
+    seed_meetings(&storage, &paths)?;
 
     let onboarding = std::env::args().any(|a| a == "onboarding");
     let mut settings = Settings {
@@ -154,7 +154,7 @@ fn seed_prompts(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// Two finished meetings: one with a transcript and a summary, one still empty.
-fn seed_meetings(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
+fn seed_meetings(storage: &Storage, paths: &AppPaths) -> Result<(), Box<dyn std::error::Error>> {
     let now = now_ms();
     let first = storage.create_meeting(NewMeeting {
         title: "Weekly product sync".to_owned(),
@@ -208,6 +208,12 @@ fn seed_meetings(storage: &Storage) -> Result<(), Box<dyn std::error::Error>> {
     })?;
     storage.set_meeting_end(second, now - 1_800_000)?;
     storage.update_meeting_status(second, MeetingStatus::Done)?;
+    // Fake recordings so the "Audio" tag, the recording card and Settings show something.
+    for (id, bytes) in [(first, 42_000_000), (second, 18_500_000)] {
+        let dir = paths.meeting_audio(id);
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("recording.m4a"), vec![0u8; bytes])?;
+    }
     Ok(())
 }
 

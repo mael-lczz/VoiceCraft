@@ -210,6 +210,94 @@ fn reader_error(reader: &AVAssetReader) -> String {
     )
 }
 
+/// Frames moved per read/write step of [`encode_aac`].
+const ENCODE_CHUNK: u32 = 32_768;
+/// Bit rate of the AAC meeting recordings.
+const AAC_BIT_RATE: u32 = 64_000;
+
+/// Converts an audio file (the meeting WAV) to AAC in an M4A container at about 64 kbps,
+/// keeping its sample rate and channel count. Reads and writes with `AVAudioFile`, which works
+/// from any thread. On error the destination file is removed.
+pub fn encode_aac(src: &Path, dst: &Path) -> Result<(), MediaError> {
+    let result = autoreleasepool(|_| encode_aac_inner(src, dst));
+    if result.is_err() {
+        let _ = std::fs::remove_file(dst);
+    }
+    result
+}
+
+fn file_url(path: &Path) -> Result<Retained<NSURL>, MediaError> {
+    let s = path.to_str().ok_or(MediaError::Open)?;
+    Ok(NSURL::fileURLWithPath(&NSString::from_str(s)))
+}
+
+fn encode_aac_inner(src: &Path, dst: &Path) -> Result<(), MediaError> {
+    use objc2::AnyThread;
+    use objc2_avf_audio::{AVAudioFile, AVAudioPCMBuffer};
+
+    if !src.is_file() {
+        return Err(MediaError::Open);
+    }
+    let err = |e: Retained<objc2_foundation::NSError>| {
+        MediaError::Decode(e.localizedDescription().to_string())
+    };
+    let src_url = file_url(src)?;
+    let dst_url = file_url(dst)?;
+    // SAFETY: valid file URL; the error is returned, not thrown.
+    let input = unsafe { AVAudioFile::initForReading_error(AVAudioFile::alloc(), &src_url) }
+        .map_err(err)?;
+    // SAFETY: plain queries on an open file.
+    let format = unsafe { input.processingFormat() };
+    // SAFETY: plain queries on a valid format.
+    let (rate, channels) = unsafe { (format.sampleRate(), format.channelCount()) };
+
+    let keys = [
+        NSString::from_str("AVFormatIDKey"),
+        NSString::from_str("AVSampleRateKey"),
+        NSString::from_str("AVNumberOfChannelsKey"),
+        NSString::from_str("AVEncoderBitRateKey"),
+    ];
+    let aac = NSNumber::new_u32(objc2_core_audio_types::kAudioFormatMPEG4AAC);
+    let rate_n = NSNumber::new_f64(rate);
+    let channels_n = NSNumber::new_u32(channels);
+    let bits_n = NSNumber::new_u32(AAC_BIT_RATE * channels.max(1) / 2);
+    let values: [&AnyObject; 4] =
+        [&aac, &rate_n, &channels_n, &bits_n].map(|n: &Retained<NSNumber>| -> &AnyObject { n });
+    let key_refs: [&NSString; 4] = std::array::from_fn(|i| &*keys[i]);
+    let settings: Retained<NSDictionary<NSString, AnyObject>> =
+        NSDictionary::from_slices(&key_refs, &values);
+    // SAFETY: valid URL and AAC settings; the error is returned.
+    let output = unsafe {
+        AVAudioFile::initForWriting_settings_error(AVAudioFile::alloc(), &dst_url, &settings)
+    }
+    .map_err(err)?;
+
+    // SAFETY: `format` is the file's own processing format.
+    let buffer = unsafe {
+        AVAudioPCMBuffer::initWithPCMFormat_frameCapacity(
+            AVAudioPCMBuffer::alloc(),
+            &format,
+            ENCODE_CHUNK,
+        )
+    }
+    .ok_or_else(|| MediaError::Decode("cannot allocate an audio buffer".into()))?;
+    // SAFETY: plain query on an open file.
+    let total = unsafe { input.length() };
+    // Reading at the very end is an error (end of file), so stop on the frame count instead.
+    // SAFETY (all three calls): the buffer matches the file's processing format, which the
+    // output accepts too (same rate and channels); errors are returned.
+    while unsafe { input.framePosition() } < total {
+        unsafe { input.readIntoBuffer_frameCount_error(&buffer, ENCODE_CHUNK) }.map_err(err)?;
+        if unsafe { buffer.frameLength() } == 0 {
+            break;
+        }
+        unsafe { output.writeFromBuffer_error(&buffer) }.map_err(err)?;
+    }
+    // SAFETY: closing finalises the M4A container.
+    unsafe { output.close() };
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,5 +319,89 @@ mod tests {
         std::fs::write(&p, b"not media").unwrap_or_default();
         assert!(duration_secs(&p).is_err());
         let _ = std::fs::remove_file(&p);
+    }
+
+    /// Minimal 16-bit PCM WAV (RIFF header written by hand; this crate has no WAV library).
+    fn wav_bytes(rate: u32, channels: u16, frames: &[(i16, i16)]) -> Vec<u8> {
+        let data_len = (frames.len() * usize::from(channels) * 2) as u32;
+        let mut v = Vec::new();
+        v.extend_from_slice(b"RIFF");
+        v.extend_from_slice(&(36 + data_len).to_le_bytes());
+        v.extend_from_slice(b"WAVEfmt ");
+        v.extend_from_slice(&16u32.to_le_bytes());
+        v.extend_from_slice(&1u16.to_le_bytes());
+        v.extend_from_slice(&channels.to_le_bytes());
+        v.extend_from_slice(&rate.to_le_bytes());
+        v.extend_from_slice(&(rate * u32::from(channels) * 2).to_le_bytes());
+        v.extend_from_slice(&(channels * 2).to_le_bytes());
+        v.extend_from_slice(&16u16.to_le_bytes());
+        v.extend_from_slice(b"data");
+        v.extend_from_slice(&data_len.to_le_bytes());
+        for (l, r) in frames {
+            v.extend_from_slice(&l.to_le_bytes());
+            if channels == 2 {
+                v.extend_from_slice(&r.to_le_bytes());
+            }
+        }
+        v
+    }
+
+    #[test]
+    fn stereo_wav_becomes_a_smaller_m4a_of_the_same_length() {
+        let dir = tempdir_for_test("aac");
+        let frames: Vec<(i16, i16)> = (0..16_000 * 3)
+            .map(|i| {
+                let t = f64::from(i) / 16_000.0;
+                let a = ((t * 440.0 * std::f64::consts::TAU).sin() * 8000.0) as i16;
+                let b = ((t * 660.0 * std::f64::consts::TAU).sin() * 8000.0) as i16;
+                (a, b)
+            })
+            .collect();
+        let wav = dir.join("a.wav");
+        let m4a = dir.join("a.m4a");
+        std::fs::write(&wav, wav_bytes(16_000, 2, &frames)).expect("write wav");
+        encode_aac(&wav, &m4a).expect("encode");
+        let (w, m) = (
+            std::fs::metadata(&wav).expect("wav").len(),
+            std::fs::metadata(&m4a).expect("m4a").len(),
+        );
+        assert!(m > 1_000 && m * 4 < w, "wav {w} bytes, m4a {m} bytes");
+        let d = duration_secs(&m4a).expect("duration").expect("known");
+        assert!((d - 3.0).abs() < 0.2, "duration {d}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn encoding_a_missing_or_broken_file_fails_and_leaves_nothing() {
+        let dir = tempdir_for_test("aac-bad");
+        let m4a = dir.join("x.m4a");
+        assert!(matches!(
+            encode_aac(&dir.join("missing.wav"), &m4a),
+            Err(MediaError::Open)
+        ));
+        let bad = dir.join("bad.wav");
+        std::fs::write(&bad, b"not a wav").expect("write");
+        assert!(encode_aac(&bad, &m4a).is_err());
+        assert!(!m4a.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn tempdir_for_test(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("vc_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        dir
+    }
+
+    /// Manual check with a real recording: `VC_AAC_SRC=in.wav VC_AAC_DST=out.m4a cargo test`.
+    #[test]
+    fn encodes_the_file_named_by_the_environment() {
+        let (Some(src), Some(dst)) = (
+            std::env::var_os("VC_AAC_SRC"),
+            std::env::var_os("VC_AAC_DST"),
+        ) else {
+            return;
+        };
+        encode_aac(Path::new(&src), Path::new(&dst)).expect("encode");
     }
 }

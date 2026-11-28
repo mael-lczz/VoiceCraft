@@ -1,5 +1,6 @@
 //! Settings: General, Dictation, Transcription, Meetings, Prompts, My data, Permissions.
 
+mod audio;
 mod backup;
 mod choices;
 mod data;
@@ -87,6 +88,9 @@ pub struct SettingsView {
     /// Providers whose model is typed by hand ("Other model…").
     manual_model: Vec<cv_domain::settings::ProviderKind>,
     confirm_delete_history: bool,
+    /// Meeting audio shown in My data (cached scan) and the deletion awaiting confirmation.
+    audio: crate::views::meetings::audio::AudioCache,
+    confirm_audio: Option<audio::Confirm>,
     licences: Option<Vec<NoticeLine>>,
     prompts: PromptsState,
     pending_new_prompt: Option<PromptKind>,

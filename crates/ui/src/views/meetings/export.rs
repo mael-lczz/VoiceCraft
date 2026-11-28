@@ -164,8 +164,8 @@ pub fn summary_markdown(meeting: &Meeting, date: &str, labels: &ExportLabels<'_>
     markdown(&only, date, &[], labels)
 }
 
-/// A file name from a meeting title: no path separators or characters macOS dislikes.
-pub fn file_name(title: &str, suffix: &str) -> String {
+/// A meeting title made safe for a file name: no path separators or characters macOS dislikes.
+fn safe_base(title: &str) -> String {
     let clean: String = title
         .chars()
         .map(|c| {
@@ -177,12 +177,21 @@ pub fn file_name(title: &str, suffix: &str) -> String {
         })
         .collect();
     let clean = clean.trim().trim_start_matches('.');
-    let base = if clean.is_empty() {
-        "VoiceCraft"
+    if clean.is_empty() {
+        "VoiceCraft".to_owned()
     } else {
-        clean
-    };
-    format!("{base} - {suffix}.md")
+        clean.to_owned()
+    }
+}
+
+/// A file name from a meeting title: no path separators or characters macOS dislikes.
+pub fn file_name(title: &str, suffix: &str) -> String {
+    format!("{} - {suffix}.md", safe_base(title))
+}
+
+/// File name of a meeting's recording: the title and the audio extension.
+pub fn audio_file_name(title: &str, extension: &str) -> String {
+    format!("{}.{extension}", safe_base(title))
 }
 
 #[cfg(test)]

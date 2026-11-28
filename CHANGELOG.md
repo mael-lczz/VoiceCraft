@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Live preview of the words in the pill while dictating (can be turned off).
 - Speaker identification in meetings: the other participants become "Person 1", "Person 2"…, renamable.
-- Chat tab in the floating meeting panel.
+- Notes and Chat tabs in the floating meeting panel.
+- Meeting audio is kept (compressed, on this Mac): listen, export, delete one or all, retention; Settings › My data groups all personal data.
 - PDF export of a meeting (summary, transcript or everything).
 - Backup and restore of all data in one file.
 - Global search (⌘K) across dictations, meetings and chats.

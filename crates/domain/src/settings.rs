@@ -317,7 +317,14 @@ pub struct MeetingSettings {
     pub detect_calls: bool,
     /// Tell the other participants apart ("Person 1", "Person 2"…) in meetings.
     pub identify_speakers: bool,
+    /// Keep the audio of meetings on this Mac (stereo, microphone left, system audio right).
+    pub keep_audio: bool,
+    /// Recordings older than this many days are deleted; `None` = keep until deleted by hand.
+    pub audio_retention_days: Option<u32>,
 }
+
+/// Retention periods offered in the settings (`None` = forever).
+pub const AUDIO_RETENTION_CHOICES: [Option<u32>; 4] = [None, Some(7), Some(30), Some(90)];
 
 /// Most questions offered in the Chat tab.
 pub const MAX_CHAT_SUGGESTIONS: usize = 6;
@@ -332,6 +339,8 @@ impl Default for MeetingSettings {
             chat_suggestions: None,
             detect_calls: true,
             identify_speakers: true,
+            keep_audio: true,
+            audio_retention_days: None,
         }
     }
 }
@@ -580,6 +589,8 @@ mod tests {
         assert_eq!(d.dictation_languages, ["fr", "en"]);
         assert!(d.show_resting_pill);
         assert!(s.meetings.capture_system_audio);
+        assert!(s.meetings.keep_audio);
+        assert_eq!(s.meetings.audio_retention_days, None);
         assert_eq!(s.meetings.summary_language, SummaryLanguage::SameAsMeeting);
         assert_eq!(s.ai.provider, ProviderKind::Ollama);
         assert_eq!(s.ai.ollama.base_url, "http://127.0.0.1:11434");
@@ -601,6 +612,7 @@ mod tests {
             meetings: MeetingSettings {
                 summary_prompt_id: Some(PromptId(5)),
                 summary_language: SummaryLanguage::Code("de".to_owned()),
+                audio_retention_days: Some(30),
                 ..MeetingSettings::default()
             },
             ai: AiSettings {
