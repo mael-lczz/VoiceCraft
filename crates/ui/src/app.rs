@@ -102,6 +102,7 @@ pub struct CraftApp {
     pub onboarding: OnboardingView,
     pub meetings: MeetingsView,
     pub files: crate::views::files::FilesView,
+    pub search: crate::views::search::SearchView,
     /// Model waiting for the "uninstall" confirmation (Settings › Transcription).
     pub settings_view_uninstall: Option<cv_domain::TranscriptionModel>,
     pub stats: crate::views::stats::StatsView,
@@ -135,6 +136,7 @@ impl CraftApp {
             onboarding: OnboardingView::default(),
             meetings: MeetingsView::default(),
             files: crate::views::files::FilesView::default(),
+            search: crate::views::search::SearchView::default(),
             settings_view_uninstall: None,
             stats: crate::views::stats::StatsView::default(),
             settings_view: SettingsView::default(),
@@ -282,6 +284,9 @@ impl CraftApp {
                 self.section = section;
             }
         }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K)) {
+            self.search.show_window();
+        }
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
             self.section = Section::History;
             self.history.focus_search = true;
@@ -304,7 +309,15 @@ impl CraftApp {
             .frame(frame)
             .show(ui, |ui| {
                 self.brand(ui, &t);
-                ui.add_space(space::L);
+                ui.add_space(space::M);
+                let search = self.t("search-open");
+                if widgets::nav_item(ui, &t, &search, Some(crate::icons::Icon::Search), false)
+                    .on_hover_text("⌘K")
+                    .clicked()
+                {
+                    self.search.show_window();
+                }
+                ui.add_space(space::S);
                 ui.spacing_mut().item_spacing.y = space::XS;
                 for section in Section::ALL {
                     let label = self.section_label(section);
@@ -429,5 +442,6 @@ impl eframe::App for CraftApp {
                 });
             });
         self.show_meeting_panel(&ctx);
+        crate::views::search::show(&ctx, self);
     }
 }

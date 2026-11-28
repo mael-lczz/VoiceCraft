@@ -1,6 +1,18 @@
 app-name = VoiceCraft
 app-tagline = Local dictation and meeting notes.
 
+search-open = Search
+search-hint = Search dictations, meetings and chats…
+search-intro = Type at least two letters. Everything is searched on this Mac: dictations, titles, summaries, notes, transcripts and chats.
+search-none = No results.
+search-keys = ↑ ↓ to choose · Enter to open · Esc to close
+search-kind-dictation = Dictation
+search-kind-meeting = Meeting
+search-kind-summary = Summary
+search-kind-notes = Notes
+search-kind-transcript = Transcript
+search-kind-chat = Chat
+search-kind-all-chat = Chat (all meetings)
 nav-home = Home
 nav-meetings = Meetings
 nav-files = Files
@@ -253,6 +265,7 @@ menu-start-dictation = Start dictation
 menu-stop-dictation = Stop dictation
 menu-start-meeting = Start a meeting
 menu-open-meeting = Open the current meeting
+menu-recent = Recent dictations (click to copy)
 menu-quit = Quit VoiceCraft
 
 ## Meetings (services)

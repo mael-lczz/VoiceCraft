@@ -5,6 +5,7 @@ pub mod history;
 pub mod home;
 pub mod meetings;
 pub mod onboarding;
+pub mod search;
 pub mod settings;
 pub mod stats;
 pub mod vocabulary;

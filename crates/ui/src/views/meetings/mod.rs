@@ -569,6 +569,12 @@ impl MeetingsView {
         }
     }
 
+    /// Opens a meeting on a given tab (global search).
+    pub fn open_at(&mut self, id: MeetingId, tab: MeetingTab) {
+        self.open = Some(id);
+        self.detail.request_tab(id, tab);
+    }
+
     /// Shows a given tab of the open meeting (development snapshot tour).
     pub fn tour_tab(&mut self, tab: MeetingTab) {
         self.detail.tour_tab(tab);

@@ -457,6 +457,7 @@ impl Worker {
                     .sv
                     .storage
                     .prune_history(settings.history.retention, now_ms() as i64);
+                super::menu::refresh(&self.sv);
                 self.sv.state.update(|s| s.data_version += 1);
             }
         }

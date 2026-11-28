@@ -21,6 +21,7 @@ enum Screen {
     MeetingTab(MeetingTab),
     PromptsChat,
     AskAll,
+    Search,
     HistorySelected,
     MeetingsSelected,
     MergeDialog,
@@ -101,6 +102,7 @@ const STEPS: &[(&str, Screen, bool)] = &[
     ),
     ("28-settings-prompts-chat", Screen::PromptsChat, false),
     ("29-meetings-ask-all", Screen::AskAll, false),
+    ("35-search", Screen::Search, false),
     ("30-files", Screen::Section(Section::Files), false),
     (
         "34-settings-transcription",
@@ -148,6 +150,7 @@ impl Tour {
         } else {
             ThemePreference::Light
         });
+        app.search.open = false;
         match screen {
             Screen::Onboarding(step) => {
                 app.onboarding_forced = true;
@@ -172,6 +175,11 @@ impl Tour {
                 app.section = Section::Meetings;
                 app.requested_meeting = app.meetings.last_meeting_id();
                 app.meetings.tour_tab(tab);
+            }
+            Screen::Search => {
+                app.onboarding_forced = false;
+                app.section = Section::Home;
+                app.search.tour("legal");
             }
             Screen::AskAll => {
                 app.onboarding_forced = false;

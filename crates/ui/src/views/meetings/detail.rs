@@ -134,6 +134,17 @@ impl DetailState {
         }
     }
 
+    /// Shows `id` on `tab` the next time it is drawn.
+    pub fn request_tab(&mut self, id: MeetingId, tab: MeetingTab) {
+        if self.id != Some(id) {
+            *self = Self {
+                id: Some(id),
+                ..Self::default()
+            };
+        }
+        self.tab = Some(tab);
+    }
+
     /// Shows a given tab (development snapshot tour).
     pub fn tour_tab(&mut self, tab: MeetingTab) {
         self.tab = Some(tab);

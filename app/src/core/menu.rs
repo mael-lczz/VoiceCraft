@@ -1,4 +1,5 @@
-//! Menu-bar item: open the app, dictate, start or open a meeting, quit.
+//! Menu-bar item: open the app, dictate, start or open a meeting, the last dictations (a click
+//! copies one), quit.
 //! There is deliberately no "stop meeting" entry: only the meeting view's Stop button stops.
 
 use cv_domain::app::{Command, DictationPhase, FocusTarget};
@@ -10,11 +11,37 @@ const OPEN: isize = 1;
 const DICTATE: isize = 2;
 const MEETING: isize = 3;
 const QUIT: isize = 9;
+/// Tags of the recent dictations: `RECENT + index`.
+const RECENT: isize = 100;
+const RECENT_COUNT: usize = 5;
+const RECENT_CHARS: usize = 48;
+
+/// One line of a dictation for the menu.
+fn menu_line(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= RECENT_CHARS {
+        flat
+    } else {
+        let cut: String = flat.chars().take(RECENT_CHARS - 1).collect();
+        format!("{}…", cut.trim_end())
+    }
+}
+
+fn recent_texts(sv: &Services) -> Vec<String> {
+    sv.storage
+        .list_history(None, RECENT_COUNT * 2, 0)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|e| e.text)
+        .filter(|t| !t.trim().is_empty())
+        .take(RECENT_COUNT)
+        .collect()
+}
 
 fn entries(sv: &Services) -> Vec<MenuEntry> {
     let s = sv.state.get();
     let dictating = !matches!(s.dictation, DictationPhase::Idle);
-    vec![
+    let mut entries = vec![
         MenuEntry {
             tag: OPEN,
             title: sv.t("menu-open"),
@@ -40,12 +67,29 @@ fn entries(sv: &Services) -> Vec<MenuEntry> {
             enabled: true,
         },
         MenuEntry::separator(),
-        MenuEntry {
-            tag: QUIT,
-            title: sv.t("menu-quit"),
-            enabled: true,
-        },
-    ]
+    ];
+    let recent = recent_texts(sv);
+    if !recent.is_empty() {
+        entries.push(MenuEntry {
+            tag: 0,
+            title: sv.t("menu-recent"),
+            enabled: false,
+        });
+        for (index, text) in recent.iter().enumerate() {
+            entries.push(MenuEntry {
+                tag: RECENT + index as isize,
+                title: menu_line(text),
+                enabled: true,
+            });
+        }
+        entries.push(MenuEntry::separator());
+    }
+    entries.push(MenuEntry {
+        tag: QUIT,
+        title: sv.t("menu-quit"),
+        enabled: true,
+    });
+    entries
 }
 
 /// Creates the menu-bar item.
@@ -84,7 +128,32 @@ fn select(sv: &Services, tag: isize) {
         QUIT => {
             let _ = sv.commands.send(Command::Quit);
         }
+        tag if tag >= RECENT => {
+            let index = usize::try_from(tag - RECENT).unwrap_or(usize::MAX);
+            if let Some(text) = recent_texts(sv).get(index) {
+                cv_platform_macos::paste::set_pasteboard_text(text);
+                sv.set_state(|s| {
+                    s.notice = Some((
+                        cv_domain::app::DictationNotice::CopiedOnly(
+                            cv_domain::app::CopyReason::Setting,
+                        ),
+                        now_ms(),
+                    ))
+                });
+            }
+        }
         _ => {}
     }
     refresh(sv);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn long_dictations_are_shortened_for_the_menu() {
+        assert_eq!(super::menu_line("  Bonjour\n Anna "), "Bonjour Anna");
+        let long = "mot ".repeat(30);
+        let line = super::menu_line(&long);
+        assert!(line.ends_with('…') && line.chars().count() <= 48);
+    }
 }
