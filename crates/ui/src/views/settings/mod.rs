@@ -1,7 +1,8 @@
-//! Settings: General, Dictation, Meetings, Prompts, History, Permissions.
+//! Settings: General, Dictation, Transcription, Meetings, Prompts, My data, Permissions.
 
 mod backup;
 mod choices;
+mod data;
 mod dictation;
 mod export;
 mod general;
@@ -37,7 +38,7 @@ pub enum SettingsTab {
     Transcription,
     Meetings,
     Prompts,
-    History,
+    Data,
     Permissions,
 }
 
@@ -48,7 +49,7 @@ impl SettingsTab {
         Self::Transcription,
         Self::Meetings,
         Self::Prompts,
-        Self::History,
+        Self::Data,
         Self::Permissions,
     ];
 
@@ -59,7 +60,7 @@ impl SettingsTab {
             Self::Transcription => "settings-tab-transcription",
             Self::Meetings => "settings-tab-meetings",
             Self::Prompts => "settings-tab-prompts",
-            Self::History => "settings-tab-history",
+            Self::Data => "settings-tab-data",
             Self::Permissions => "settings-tab-permissions",
         }
     }
@@ -145,7 +146,7 @@ impl SettingsView {
                     SettingsTab::Transcription => transcription::show(ui, app, &t),
                     SettingsTab::Meetings => meetings::show(ui, app, self, &t),
                     SettingsTab::Prompts => prompts::show(ui, app, self, &t),
-                    SettingsTab::History => history::show(ui, app, self, &t),
+                    SettingsTab::Data => data::show(ui, app, self, &t),
                     SettingsTab::Permissions => permissions::show(ui, app, &t),
                 }
                 ui.add_space(space::L);

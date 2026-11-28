@@ -36,7 +36,7 @@ settings-tab-dictation = Dictée
 settings-tab-transcription = Transcription
 settings-tab-meetings = Réunions
 settings-tab-prompts = Prompts
-settings-tab-history = Historique
+settings-tab-data = Mes données
 settings-tab-permissions = Autorisations
 
 history-count =
@@ -209,6 +209,8 @@ settings-backup-restore-failed = La sauvegarde n’a pas pu être restaurée. Vo
 settings-backup-confirm-title = Restaurer cette sauvegarde ?
 settings-backup-confirm-body = Tout le contenu de VoiceCraft ({ $meetings } réunions, { $history } dictées) sera remplacé par la sauvegarde faite le { $date }. Une copie de sécurité des données actuelles est gardée dans le dossier des copies de sécurité, puis VoiceCraft redémarre.
 settings-backup-confirm-yes = Restaurer et redémarrer
+settings-data-intro = Tout ce que VoiceCraft garde sur ce Mac, et ce que vous pouvez en faire : le récupérer, le sauvegarder, le supprimer. Rien n’est envoyé ailleurs, sauf le texte transmis au fournisseur d’IA que vous avez choisi.
+settings-data-history = Historique des dictées
 settings-folders = Dossiers de l’app
 settings-folder-open = Ouvrir
 settings-folder-data = Données
@@ -445,6 +447,8 @@ meetings-live-note = Fermer les fenêtres n’arrête pas l’enregistrement. Ut
 
 ## Floating meeting panel
 panel-tab-transcript = Transcription
+panel-tab-notes = Notes
+panel-notes-hint = Enregistrées automatiquement, avec la réunion, et transmises à l’IA.
 panel-tab-chat = Chat
 panel-chat-empty = Posez une question sur ce qui a été dit jusqu’ici.
 panel-title = Réunion VoiceCraft

@@ -29,8 +29,12 @@ pub struct PanelState {
     transcript: Vec<(Option<String>, String)>,
     /// (meeting, data version) the transcript was loaded for.
     loaded: Option<(MeetingId, u64)>,
-    /// Chat tab shown instead of the live transcript.
-    chat_tab: bool,
+    /// 0 transcript, 1 notes, 2 chat.
+    tab: usize,
+    /// Notes being typed in the panel, the meeting they belong to, and when they last changed.
+    notes: String,
+    notes_for: Option<MeetingId>,
+    notes_changed: Option<std::time::Instant>,
     /// Questions and answers about the meeting in progress.
     chat: Vec<cv_storage::ChatMessage>,
     chat_box: crate::views::meetings::chat::ChatBox,
@@ -204,18 +208,72 @@ fn draw(
             ui.spacing_mut().item_spacing.y = space::S;
             header(ui, app, t, live);
             system_audio_warning(ui, app, t, live, actions);
-            let labels = [app.t("panel-tab-transcript"), app.t("panel-tab-chat")];
-            let current = usize::from(app.panel.chat_tab);
-            if let Some(index) = widgets::segmented(ui, t, &labels, current) {
-                app.panel.chat_tab = index == 1;
-                app.panel.chat_box.focus = app.panel.chat_tab;
+            let labels = [
+                app.t("panel-tab-transcript"),
+                app.t("panel-tab-notes"),
+                app.t("panel-tab-chat"),
+            ];
+            if let Some(index) = widgets::segmented(ui, t, &labels, app.panel.tab) {
+                app.panel.tab = index;
+                app.panel.chat_box.focus = index == 2;
             }
-            if app.panel.chat_tab {
-                panel_chat(ui, app, t, live);
-            } else {
-                transcript(ui, app, t);
+            match app.panel.tab {
+                1 => panel_notes(ui, app, t, live),
+                2 => panel_chat(ui, app, t, live),
+                _ => transcript(ui, app, t),
+            }
+            save_panel_notes(app, live);
+        });
+}
+
+/// The user's notes for the meeting in progress (the same notes as the meeting's "My notes").
+fn panel_notes(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &LiveMeeting) {
+    if app.panel.notes_for != Some(live.id) {
+        app.panel.notes = app
+            .shared
+            .storage
+            .get_meeting(live.id)
+            .map(|m| m.my_notes)
+            .unwrap_or_default();
+        app.panel.notes_for = Some(live.id);
+        app.panel.notes_changed = None;
+    }
+    ui.label(widgets::small_muted(t, app.t("panel-notes-hint")));
+    let hint = app.t("meetings-notes-hint");
+    let height = (ui.available_height() - space::S).max(80.0);
+    egui::ScrollArea::vertical()
+        .id_salt("panel-notes")
+        .max_height(height)
+        .show(ui, |ui| {
+            let response = ui.add_sized(
+                [ui.available_width(), height],
+                egui::TextEdit::multiline(&mut app.panel.notes)
+                    .id(egui::Id::unique(("panel-notes", live.id.0)))
+                    .hint_text(hint),
+            );
+            if response.changed() {
+                app.panel.notes_changed = Some(std::time::Instant::now());
             }
         });
+}
+
+/// Saves the panel notes a moment after the last keystroke (and when leaving the tab).
+fn save_panel_notes(app: &mut CraftApp, live: &LiveMeeting) {
+    let Some(changed) = app.panel.notes_changed else {
+        return;
+    };
+    if app.panel.tab == 1 && changed.elapsed() < std::time::Duration::from_millis(1200) {
+        return;
+    }
+    if app.panel.notes_for == Some(live.id)
+        && app
+            .shared
+            .storage
+            .update_my_notes(live.id, &app.panel.notes)
+            .is_ok()
+    {
+        app.panel.notes_changed = None;
+    }
 }
 
 /// Questions about the meeting in progress (same chat as the meeting's Chat tab).

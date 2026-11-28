@@ -60,7 +60,7 @@ const STEPS: &[(&str, Screen, bool)] = &[
     ),
     (
         "13-settings-history",
-        Screen::Settings(SettingsTab::History),
+        Screen::Settings(SettingsTab::Data),
         false,
     ),
     (

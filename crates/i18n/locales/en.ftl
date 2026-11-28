@@ -36,7 +36,7 @@ settings-tab-dictation = Dictation
 settings-tab-transcription = Transcription
 settings-tab-meetings = Meetings
 settings-tab-prompts = Prompts
-settings-tab-history = History
+settings-tab-data = My data
 settings-tab-permissions = Permissions
 
 history-count =
@@ -209,6 +209,8 @@ settings-backup-restore-failed = The backup could not be restored. Your data was
 settings-backup-confirm-title = Restore this backup?
 settings-backup-confirm-body = This replaces everything in VoiceCraft ({ $meetings } meetings, { $history } dictations) with the backup made on { $date }. A safety copy of the current data is kept in the Safety copies folder, then VoiceCraft restarts.
 settings-backup-confirm-yes = Restore and restart
+settings-data-intro = Everything VoiceCraft keeps on this Mac, and what you can do with it: get it back, back it up, delete it. Nothing is sent anywhere else, except the text given to the AI provider you chose.
+settings-data-history = Dictation history
 settings-folders = App folders
 settings-folder-open = Open
 settings-folder-data = Data
@@ -445,6 +447,8 @@ meetings-live-note = Closing windows does not stop the recording. Use “Stop th
 
 ## Floating meeting panel
 panel-tab-transcript = Transcript
+panel-tab-notes = Notes
+panel-notes-hint = Saved automatically with the meeting, and given to the AI.
 panel-tab-chat = Chat
 panel-chat-empty = Ask a question about what has been said so far.
 panel-title = VoiceCraft meeting
