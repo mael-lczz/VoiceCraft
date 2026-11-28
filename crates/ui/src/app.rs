@@ -102,6 +102,8 @@ pub struct CraftApp {
     pub onboarding: OnboardingView,
     pub meetings: MeetingsView,
     pub files: crate::views::files::FilesView,
+    /// Model waiting for the "uninstall" confirmation (Settings › Transcription).
+    pub settings_view_uninstall: Option<cv_domain::TranscriptionModel>,
     pub stats: crate::views::stats::StatsView,
     pub settings_view: SettingsView,
     pub panel: PanelState,
@@ -133,6 +135,7 @@ impl CraftApp {
             onboarding: OnboardingView::default(),
             meetings: MeetingsView::default(),
             files: crate::views::files::FilesView::default(),
+            settings_view_uninstall: None,
             stats: crate::views::stats::StatsView::default(),
             settings_view: SettingsView::default(),
             panel: PanelState::default(),

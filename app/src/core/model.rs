@@ -174,13 +174,15 @@ impl ModelController {
     }
 
     /// Deletes a downloaded model that is not in use.
+    /// Uninstalls a model. When it is the one in use (the UI only allows that if it is the
+    /// last one), dictation and meetings wait until a model is installed again.
     pub fn delete(&self, sv: &Services, model: TranscriptionModel) {
-        if model == sv.settings().transcription_model {
-            return;
-        }
         let spec = spec_of(model);
         if let Some(folder) = self.store.dir(spec).parent() {
             let _ = std::fs::remove_dir_all(folder);
+        }
+        if model == sv.settings().transcription_model {
+            sv.set_state(|s| s.model = ModelState::Missing);
         }
         self.refresh_installed(sv);
     }

@@ -58,6 +58,7 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
         t,
         app.t("settings-transcription-more"),
     ));
+    confirm_uninstall(ui, app, t);
     if app.state.catalog_download.is_some() {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(250));
@@ -118,7 +119,14 @@ fn model_card(
                 t,
                 model_status_text(app, &app.state.model),
             ));
-            return;
+            ui.add_space(space::XS);
+            // The status line already shows the download of the model in use.
+            if matches!(
+                app.state.model,
+                ModelState::Downloading { .. } | ModelState::Loading
+            ) {
+                return;
+            }
         }
         let downloading = app
             .state
@@ -165,36 +173,90 @@ fn model_card(
             return;
         }
         ui.horizontal_wrapped(|ui| {
-            if installed {
-                if ui
+            if installed
+                && !active
+                && ui
                     .add_enabled(
                         !busy && !matches!(app.state.model, ModelState::Loading),
                         widgets::primary_button(t, &app.t("model-use")).icon(Icon::Check),
                     )
                     .clicked()
-                {
-                    app.edit_settings(|s| s.transcription_model = model);
-                    app.send(Command::ReloadModel);
-                }
+            {
+                app.edit_settings(|s| s.transcription_model = model);
+                app.send(Command::ReloadModel);
+            }
+            if installed {
                 if ui
-                    .add(widgets::ghost_button(t, &app.t("model-delete")).icon(Icon::Trash))
+                    .add_enabled(
+                        !busy,
+                        widgets::secondary_button(t, &app.t("model-uninstall")).icon(Icon::Trash),
+                    )
                     .clicked()
                 {
-                    app.send(Command::DeleteModel(model));
+                    app.settings_view_uninstall = Some(model);
                 }
             } else if ui
                 .add_enabled(
-                    app.state.catalog_download.is_none(),
-                    widgets::secondary_button(t, &app.t("model-download-this"))
-                        .icon(Icon::Download),
+                    app.state.catalog_download.is_none()
+                        && !matches!(app.state.model, ModelState::Downloading { .. }),
+                    widgets::primary_button(t, &app.t("model-install")).icon(Icon::Download),
                 )
                 .clicked()
             {
-                app.send(Command::DownloadModel(model));
+                if active {
+                    app.send(Command::StartModelDownload);
+                } else {
+                    app.send(Command::DownloadModel(model));
+                }
             }
         });
         if busy && installed {
             ui.label(widgets::small_muted(t, app.t("model-use-later")));
         }
     });
+}
+
+/// Asks before uninstalling; switches to another installed model first when the one in use is
+/// uninstalled.
+fn confirm_uninstall(ui: &Ui, app: &mut CraftApp, t: &Tokens) {
+    let Some(model) = app.settings_view_uninstall else {
+        return;
+    };
+    let active = app.settings.transcription_model;
+    let other = app
+        .state
+        .installed_models
+        .iter()
+        .copied()
+        .find(|m| *m != model);
+    let body = if model != active {
+        app.t("model-uninstall-body")
+    } else if other.is_some() {
+        app.t("model-uninstall-switch-body")
+    } else {
+        app.t("model-uninstall-last-body")
+    };
+    let text = widgets::ConfirmText {
+        title: &app.t_args(
+            "model-uninstall-title",
+            &[("name", app.t(card(model).name).into())],
+        ),
+        body: &body,
+        confirm: &app.t("model-uninstall"),
+        cancel: &app.t("common-cancel"),
+    };
+    if let Some(confirmed) =
+        widgets::confirm_modal(ui.ctx(), t, egui::Id::unique("model-uninstall"), &text)
+    {
+        app.settings_view_uninstall = None;
+        if confirmed {
+            if model == active
+                && let Some(other) = other
+            {
+                app.edit_settings(|s| s.transcription_model = other);
+                app.send(Command::ReloadModel);
+            }
+            app.send(Command::DeleteModel(model));
+        }
+    }
 }
