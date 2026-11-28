@@ -71,8 +71,16 @@ home-recent-empty = No dictation yet.
 
 history-search-hint = Search dictations
 history-delete-all = Delete all history
+history-export-json = Export as JSON
+history-export-markdown = Export as Markdown
+history-export-title = Dictation history
+history-export-panel = Export the history
+history-export-done = History exported.
+history-export-failed = The history could not be exported.
 history-select-all = Select all
 history-clear-selection = Clear selection
+history-retry = Retry
+history-not-transcribed = Not transcribed: the audio is kept for 7 days, you can retry.
 history-load-more = Load more
 history-empty = No dictation in the history.
 history-empty-search = No dictation matches this search.
@@ -132,6 +140,9 @@ settings-press-enter-chat = In messaging apps (sends the message)
 settings-press-enter-always = Always
 settings-pause-music = Pause music while dictating
 settings-pause-music-hint = Music and Spotify resume as soon as you stop speaking. macOS asks for permission the first time.
+settings-open-at-login = Open VoiceCraft when the Mac starts
+settings-open-at-login-failed = macOS did not accept the change. Try again from the app installed in Applications.
+settings-open-at-login-approve = Approve it in System Settings › General › Login Items.
 settings-user-name = First name
 settings-user-name-hint = Your first name
 settings-user-name-help = Replaces "Me" in meetings and tells the AI who you are.
@@ -499,6 +510,10 @@ home-week = This week
 home-stat-words = words dictated
 home-stat-dictations = dictations
 home-stat-saved = minutes saved
+home-totals = All time: { $words } words dictated · { $meetings } { $meetings ->
+    [one] meeting
+   *[other] meetings
+}
 
 model-tag-ready = Ready
 model-tag-missing = To download

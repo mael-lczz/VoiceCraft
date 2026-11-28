@@ -341,6 +341,8 @@ pub enum Command {
     AskAllMeetings(String),
     /// Erase the chat about all meetings.
     ClearAllMeetingsChat,
+    /// Transcribe again a dictation whose audio was kept after a failure.
+    RetryDictation(crate::HistoryId),
     /// "Not now" on the call suggestion.
     DismissCallSuggestion,
     /// Transcribe an audio or video file into a new meeting.

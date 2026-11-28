@@ -241,6 +241,22 @@ pub fn choose_media_file(title: &str) -> Option<std::path::PathBuf> {
     url.path().map(|p| std::path::PathBuf::from(p.to_string()))
 }
 
+/// Shows the system "Save" dialog proposing `default_name`. Main thread only (returns `None`
+/// elsewhere, or when the user cancels).
+pub fn choose_save_path(title: &str, default_name: &str) -> Option<std::path::PathBuf> {
+    use objc2_app_kit::{NSModalResponseOK, NSSavePanel};
+    let mtm = MainThreadMarker::new()?;
+    let panel = NSSavePanel::savePanel(mtm);
+    panel.setMessage(Some(&NSString::from_str(title)));
+    panel.setNameFieldStringValue(&NSString::from_str(default_name));
+    panel.setCanCreateDirectories(true);
+    if panel.runModal() != NSModalResponseOK {
+        return None;
+    }
+    let url = panel.URL()?;
+    url.path().map(|p| std::path::PathBuf::from(p.to_string()))
+}
+
 /// Extensions offered by [`choose_media_file`] (and accepted when files are dropped).
 pub const MEDIA_EXTENSIONS: &[&str] = &[
     "mp3", "m4a", "wav", "aif", "aiff", "caf", "aac", "flac", "mp4", "m4v", "mov", "3gp",

@@ -362,6 +362,19 @@ fn draw_row(
                 );
                 modifier_click(ui, rows, ids, index, &time_response);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if entry.audio_path.is_some() && entry.text.is_empty() {
+                        if ui
+                            .add(
+                                widgets::primary_button(t, &app.t("history-retry"))
+                                    .small()
+                                    .icon(crate::icons::Icon::Refresh),
+                            )
+                            .clicked()
+                        {
+                            app.send(cv_domain::app::Command::RetryDictation(entry.id));
+                        }
+                        return;
+                    }
                     if ui
                         .add(widgets::secondary_button(t, &app.t("common-edit")).small())
                         .clicked()
@@ -390,8 +403,18 @@ fn draw_row(
             if editing_this {
                 action = edit_box(ui, app, t, rows, entry.id);
             } else {
+                let shown = if entry.audio_path.is_some() && entry.text.is_empty() {
+                    app.t("history-not-transcribed")
+                } else {
+                    entry.text.clone()
+                };
+                let color = if entry.text.is_empty() {
+                    t.muted
+                } else {
+                    t.ink
+                };
                 let text_response = ui.add(
-                    egui::Label::new(widgets::two_lines(&entry.text, t.ink))
+                    egui::Label::new(widgets::two_lines(&shown, color))
                         .selectable(false)
                         .sense(Sense::click()),
                 );

@@ -84,6 +84,11 @@ impl AppPaths {
         self.root.join("meeting-audio").join(id.to_string())
     }
 
+    /// Audio of dictations that could not be transcribed, kept for "Retry".
+    pub fn failed_dictations(&self) -> PathBuf {
+        self.root.join("failed-dictations")
+    }
+
     /// Creates the root, models and backups folders.
     pub fn ensure_dirs(&self) -> Result<(), StorageError> {
         std::fs::create_dir_all(&self.root)?;

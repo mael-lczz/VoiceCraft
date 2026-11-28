@@ -861,7 +861,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "cv-audio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cpal",
  "cv-domain",
@@ -872,7 +872,7 @@ dependencies = [
 
 [[package]]
 name = "cv-dictation"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cv-domain",
  "cv-platform-macos",
@@ -880,7 +880,7 @@ dependencies = [
 
 [[package]]
 name = "cv-domain"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crossbeam-channel",
  "serde",
@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "cv-i18n"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -901,7 +901,7 @@ dependencies = [
 
 [[package]]
 name = "cv-llm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cv-domain",
  "serde",
@@ -912,11 +912,11 @@ dependencies = [
 
 [[package]]
 name = "cv-meetings"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "cv-models"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fs4",
  "hex",
@@ -928,7 +928,7 @@ dependencies = [
 
 [[package]]
 name = "cv-platform-macos"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -952,7 +952,7 @@ dependencies = [
 
 [[package]]
 name = "cv-storage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cv-domain",
  "rusqlite",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "cv-transcription"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cv-audio",
  "cv-platform-macos",
@@ -975,7 +975,7 @@ dependencies = [
 
 [[package]]
 name = "cv-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "crossbeam-channel",
@@ -995,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "cv-updater"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cv-domain",
 ]
@@ -3994,7 +3994,7 @@ dependencies = [
 
 [[package]]
 name = "voicecraft"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -4010,6 +4010,7 @@ dependencies = [
  "cv-ui",
  "cv-updater",
  "hound",
+ "tempfile",
 ]
 
 [[package]]

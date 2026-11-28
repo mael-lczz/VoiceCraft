@@ -72,6 +72,10 @@ pub enum PillClick {
     Cancel,
     /// The ✓ button while recording.
     Confirm,
+    /// Hover toolbar of the resting pill: start a meeting.
+    StartMeeting,
+    /// Hover toolbar of the resting pill: show the VoiceCraft window.
+    OpenApp,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -88,7 +92,11 @@ const INNER_GAP: f64 = 10.0;
 const REC_H: f64 = 36.0;
 const RESTING_BAR: (f64, f64) = (38.0, 6.0);
 const RESTING_ZONE: (f64, f64) = (110.0, 26.0);
-const HOVER_H: f64 = 30.0;
+const HOVER_H: f64 = 34.0;
+/// Hover toolbar buttons (dictate, meeting, open) of the resting pill.
+const TOOL_BTN: f64 = 26.0;
+const TOOL_GAP: f64 = 4.0;
+const TOOL_TEXT_X: f64 = 14.0;
 /// Distance from the bottom of the usable screen area (above the Dock when it is shown).
 const BOTTOM_MARGIN: f64 = 26.0;
 const FRAME: f64 = 1.0 / 60.0;
@@ -186,7 +194,10 @@ impl Model {
             PillState::Resting { hint } => {
                 if self.hovered && !hint.is_empty() {
                     let t = Self::text_size(hint, 12.5);
-                    (t.width + 32.0, HOVER_H)
+                    (
+                        tool_x(t.width) + 3.0 * TOOL_BTN + 2.0 * TOOL_GAP + 5.0,
+                        HOVER_H,
+                    )
                 } else {
                     RESTING_ZONE
                 }
@@ -286,6 +297,20 @@ fn suggest_layout(text_w: f64, action_w: f64) -> SuggestLayout {
         chip_w,
         total: chip_x + chip_w + PAD,
     }
+}
+
+/// Left edge of the toolbar buttons, after the hint text.
+fn tool_x(text_w: f64) -> f64 {
+    TOOL_TEXT_X + text_w + 10.0
+}
+
+/// Which toolbar button (0 dictate, 1 meeting, 2 open) is under `x`, if any.
+fn tool_at(text_w: f64, x: f64) -> Option<usize> {
+    let start = tool_x(text_w);
+    (0..3).find(|i| {
+        let left = start + *i as f64 * (TOOL_BTN + TOOL_GAP);
+        x >= left - 2.0 && x <= left + TOOL_BTN + 2.0
+    })
 }
 
 fn meet_bars_width() -> f64 {
@@ -403,7 +428,7 @@ impl PillView {
 }
 
 fn hit(m: &Model, p: NSPoint, bounds: NSRect) -> PillClick {
-    match m.state {
+    match &m.state {
         PillState::Recording { .. } | PillState::Transcribing => {
             let w = bounds.size.width;
             if p.x < PAD + BUTTON + 4.0 {
@@ -413,6 +438,13 @@ fn hit(m: &Model, p: NSPoint, bounds: NSRect) -> PillClick {
                 PillClick::Confirm
             } else {
                 PillClick::Body
+            }
+        }
+        PillState::Resting { hint } if m.hovered && !hint.is_empty() => {
+            match tool_at(Model::text_size(hint, 12.5).width, p.x) {
+                Some(1) => PillClick::StartMeeting,
+                Some(2) => PillClick::OpenApp,
+                _ => PillClick::Body,
             }
         }
         PillState::Suggest { .. } => {
@@ -478,6 +510,59 @@ fn cross(center: NSPoint) {
     );
 }
 
+/// Microphone: a capsule, a cradle and a stem.
+fn mic_glyph(c: NSPoint) {
+    let body = NSRect::new(NSPoint::new(c.x - 2.6, c.y - 6.0), NSSize::new(5.2, 8.0));
+    let path = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(body, 2.6, 2.6);
+    path.setLineWidth(1.5);
+    cream(1.0).setStroke();
+    path.stroke();
+    let cradle = NSBezierPath::bezierPath();
+    cradle.moveToPoint(NSPoint::new(c.x - 4.6, c.y - 0.5));
+    cradle.curveToPoint_controlPoint1_controlPoint2(
+        NSPoint::new(c.x + 4.6, c.y - 0.5),
+        NSPoint::new(c.x - 4.6, c.y + 5.2),
+        NSPoint::new(c.x + 4.6, c.y + 5.2),
+    );
+    cradle.setLineWidth(1.5);
+    cradle.setLineCapStyle(NSLineCapStyle::Round);
+    cradle.stroke();
+    stroke_lines(
+        &[(NSPoint::new(c.x, c.y + 3.8), NSPoint::new(c.x, c.y + 6.2))],
+        1.5,
+        &cream(1.0),
+    );
+}
+
+/// Record: a ring with a coral dot.
+fn record_glyph(c: NSPoint) {
+    let ring = NSBezierPath::bezierPathWithOvalInRect(NSRect::new(
+        NSPoint::new(c.x - 6.0, c.y - 6.0),
+        NSSize::new(12.0, 12.0),
+    ));
+    ring.setLineWidth(1.5);
+    cream(1.0).setStroke();
+    ring.stroke();
+    circle(c, 5.0, &coral(1.0));
+}
+
+/// Open the app: a small window with a title bar.
+fn window_glyph(c: NSPoint) {
+    let frame = NSRect::new(NSPoint::new(c.x - 6.5, c.y - 5.0), NSSize::new(13.0, 10.0));
+    let path = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(frame, 2.2, 2.2);
+    path.setLineWidth(1.5);
+    cream(1.0).setStroke();
+    path.stroke();
+    stroke_lines(
+        &[(
+            NSPoint::new(c.x - 6.0, c.y - 2.2),
+            NSPoint::new(c.x + 6.0, c.y - 2.2),
+        )],
+        1.4,
+        &cream(1.0),
+    );
+}
+
 /// Check mark drawn up to `progress` (0–1).
 fn check(center: NSPoint, scale: f64, progress: f64, color: &NSColor) {
     let a = NSPoint::new(center.x - 4.6 * scale, center.y + 0.2 * scale);
@@ -537,7 +622,26 @@ fn draw(m: &Model, bounds: NSRect) {
                     NSSize::new(w - 1.0, h - 1.0),
                 ));
                 if (w - m.target_size().0).abs() < 8.0 {
-                    text_centered(hint, mid, 12.5, &cream(1.0));
+                    let text_w = Model::text_size(hint, 12.5).width;
+                    text_centered(
+                        hint,
+                        NSPoint::new(TOOL_TEXT_X + text_w / 2.0, mid.y),
+                        12.5,
+                        &cream(0.85),
+                    );
+                    let start = tool_x(text_w);
+                    for i in 0..3 {
+                        let c = NSPoint::new(
+                            start + i as f64 * (TOOL_BTN + TOOL_GAP) + TOOL_BTN / 2.0,
+                            mid.y,
+                        );
+                        circle(c, TOOL_BTN, &button_grey());
+                        match i {
+                            0 => mic_glyph(c),
+                            1 => record_glyph(c),
+                            _ => window_glyph(c),
+                        }
+                    }
                 }
             } else {
                 let (bw, bh) = RESTING_BAR;

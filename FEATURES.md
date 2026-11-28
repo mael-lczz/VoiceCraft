@@ -27,15 +27,15 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Collage dans l'application active | Le texte est placé dans le presse-papiers, puis ⌘V est simulé par CGEvent vers le processus cible (touche V résolue selon la disposition du clavier). Le presse-papiers est restauré après 750 ms. Si l'application ou le champ actif a changé, si l'accessibilité est absente ou si le presse-papiers a changé entre-temps, le texte est seulement copié. | 0.1 | ✅ |
 | Espace après collage, copie seule | Options : ajouter une espace après le texte collé ; ne faire que la copie dans le presse-papiers. | 0.1 | ✅ |
 | Nettoyage léger | Retire les hésitations, bégaiements et autocorrections. Anglais seulement. | 0.1 | ✅ |
-| Nettoyage moyen (LLM) | Réécriture du texte par le fournisseur de nettoyage configuré, avec garde-fous. | 0.2+ | ⬜ |
+| Nettoyage moyen (LLM) | Réécriture du texte par le fournisseur de nettoyage configuré, avec garde-fous. | 0.2 | ✅ |
 | Commandes vocales (« comma », « new line », « scratch that », @, #, %, domaines) | Transforme les commandes dictées en ponctuation, sauts de ligne ou symboles. Anglais seulement. | 0.1 | ✅ |
-| Nombres dictés → chiffres | Convertit les nombres dictés en chiffres, dans toutes les langues à espaces. | 0.2+ | ⬜ |
-| Mise en page d'e-mail dictée | Met en forme un e-mail dicté. Anglais seulement. | 0.2+ | ⬜ |
+| Nombres dictés → chiffres | Convertit les nombres dictés en chiffres, dans toutes les langues à espaces. | 0.2 | ✅ |
+| Mise en page d'e-mail dictée | Met en forme un e-mail dicté. Anglais seulement. *v0.2 : via le nettoyage par IA (ton « e-mails »), toutes langues.* | 0.2 | 🟨 |
 | Dictée et mise en forme (fn ⌃) | Mise en forme du texte dicté par LLM selon la catégorie de l'application. | 0.2+ | ⬜ |
 | Nettoyage du texte sélectionné | Réécrit le texte sélectionné via l'accessibilité. | 0.2+ | ⬜ |
-| Style : ton par application, modes d'écriture, contexte de l'écran, OCR | Page de style, placée dans Réglages › Dictée. | 0.2+ | ⬜ |
-| Envoi automatique (Entrée ou touche choisie) | Après le collage, appuie sur Entrée (ou sur une touche choisie) après un compte à rebours. | 0.2+ | ⬜ |
-| Pause de la musique, baisse du son des autres applications | Met en pause Music ou Spotify par Apple Events ; coupe le son des autres applications par un tap Core Audio. | 0.2+ | ⬜ |
+| Style : ton par application, modes d'écriture, contexte de l'écran, OCR | Page de style, placée dans Réglages › Dictée. *v0.2 : ton par type d'app (e-mail, messagerie, notes, code, autre) dans le nettoyage par IA ; pas de lecture de l'écran.* | 0.2 | 🟨 |
+| Envoi automatique (Entrée ou touche choisie) | Après le collage, appuie sur Entrée (ou sur une touche choisie) après un compte à rebours. | 0.2 | ✅ |
+| Pause de la musique, baisse du son des autres applications | Met en pause Music ou Spotify par Apple Events ; coupe le son des autres applications par un tap Core Audio. *v0.2 : pause de Musique et Spotify ; pas de baisse du son des autres apps.* | 0.2 | 🟨 |
 | Sons de dictée | Sons système à chaque étape, avec réglage du volume. | 0.1 | ✅ |
 | Choix du micro, sensibilité d'entrée | Micro désigné par son identifiant Core Audio ; seuils de sensibilité 0,002 / 0,0005 / 0. | 0.1 | ✅ |
 | Dictées échouées (« Non transcrit ») | Audio conservé jusqu'à 7 jours (20 fichiers, 1 Go maximum), avec action « Réessayer ». | 0.2+ | ⬜ |
@@ -47,10 +47,10 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Fonctionnalité | Comportement attendu | Cible | Statut |
 |---|---|---|---|
 | Panneau flottant non activant | Position bas centre, gauche ou droite ; visible sur tous les Spaces. *v0.1 : position bas-centre uniquement.* | 0.1 | 🟨 |
-| Barre d'outils au survol | Au repos, petite pilule. Au survol : micro, démarrer une réunion, ouvrir les notes. Interface épurée. *reportée (DECISIONS D27).* | 0.2+ | ⬜ |
+| Barre d'outils au survol | Au repos, petite pilule. Au survol : micro, démarrer une réunion, ouvrir les notes. Interface épurée. *reportée (DECISIONS D27).* | 0.2 | ✅ |
 | Pilule pendant une réunion | Discrète : une petite onde sonore qui suit le son de la réunion, sans point rouge ni texte (le minuteur s'affiche au survol). Clic, clic droit ou action VoiceOver : réaffiche le panneau flottant de la réunion. N'arrête jamais l'enregistrement. | 0.1 | ✅ |
 | Cartes d'état | Cartes avec compte à rebours pour l'échec, la dictée non collée (bouton « Copier ») et la dictée annulée (bouton « Annuler »). *v0.1 : messages courts dans la pilule ; le bouton Copier sur la carte arrive en 0.2 (le texte est déjà dans le presse-papiers).* | 0.1 | 🟨 |
-| Invite de détection de réunion | Propose de démarrer une réunion, déclenchée par l'activité du micro et les titres de fenêtres. | 0.2+ | ⬜ |
+| Invite de détection de réunion | Propose de démarrer une réunion, déclenchée par l'activité du micro et les titres de fenêtres. | 0.2 | ✅ |
 
 ## 4. Réunions
 
@@ -68,11 +68,11 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Sélection multiple, suppression en lot | Sélection de plusieurs réunions et suppression en lot, avec confirmation. | 0.1 | ✅ |
 | **Chat d'une réunion** (onglet Chat) | Questions sur une réunion, réponses de l'IA tirées de la transcription, du résumé et des notes ; questions proposées modifiables dans Réglages › Prompts › Chat ; conversation gardée avec la réunion, effaçable. Utilise le prompt Ask de Réglages › Prompts. | 0.1 | ✅ |
 | **Onglets d'une réunion** | Transcription, Résumé, Mes notes, Chat. Résumés et réponses mis en forme (titres, listes, gras). | 0.1 | ✅ |
-| Ask sur toutes les réunions, avec réponses citées | Questions posées sur l'ensemble des réunions, avec citations. | 0.2+ | ⬜ |
+| Ask sur toutes les réunions, avec réponses citées | Questions posées sur l'ensemble des réunions, avec citations. | 0.2 | ✅ |
 | Panneau flottant (fenêtre de réunion ancrée à droite) | Deux boutons bien visibles : « Ouvrir dans VoiceCraft » et « Toutes les réunions » (ferme le panneau et ouvre la liste). Tout arrêt ferme le panneau. | 0.1 | ✅ |
 | Liste groupée par jour, recherche | Liste des réunions groupée par jour, avec recherche. | 0.1 | ✅ |
 | Copier en Markdown / copier la transcription | Copie dans le presse-papiers, au format Markdown ou en transcription seule. | 0.1 | ✅ |
-| Transcrire des fichiers et des liens (yt-dlp) | Transcription de fichiers audio ou vidéo et de liens. | 0.2+ | ⬜ |
+| Transcrire des fichiers et des liens (yt-dlp) | Transcription de fichiers audio ou vidéo et de liens. *v0.2 : fichiers audio et vidéo ; les liens ne sont pas pris en charge (pas de téléchargeur tiers).* | 0.2 | 🟨 |
 
 ## 5. Historique et vocabulaire
 
@@ -82,7 +82,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Sélection multiple, suppression en lot | Sélection multiple et suppression en lot, avec confirmation, ainsi que « Supprimer tout l'historique ». | 0.1 | ✅ |
 | Conservation | Durée réglable : toujours, 100 dernières entrées, 3 jours, 2 semaines ou 3 mois. Une protection contre les sauts d'horloge évite les suppressions intempestives. | 0.1 | ✅ |
 | Désactiver l'historique | Option pour cesser d'enregistrer l'historique. | 0.1 | ✅ |
-| Export JSON | Export de l'historique au format JSON, depuis le menu Fichier. | 0.2+ | ⬜ |
+| Export JSON | Export de l'historique au format JSON, depuis le menu Fichier. | 0.2 | ✅ |
 | Vocabulaire : expression → remplacement (200 maximum), indices pour le modèle | Associe une expression à son remplacement (200 entrées maximum) et transmet des indices au modèle. *v0.1 : remplacements après transcription ; les indices pour le modèle arrivent en 0.2.* | 0.1 | 🟨 |
 | Apprentissage des corrections | Surveillance des corrections par l'accessibilité, relecture par LLM. | 0.2+ | ⬜ |
 
@@ -105,14 +105,14 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Application de barre des menus | Icône de menu : statut, démarrer la dictée, démarrer une réunion, ouvrir, quitter. Pas d'action « Arrêter la réunion » (voir § 4). | 0.1 | ✅ |
 | Fenêtre principale | Barre latérale : Accueil, Réunions, Historique, Vocabulaire, Réglages. Les modèles sont dans Réglages › Dictée et Réglages › Réunions ; À propos est dans Réglages › Général. | 0.1 | ✅ |
 | Accueil | Salutation, carte de dictée, dictées récentes et checklist de configuration. | 0.1 | ✅ |
-| Statistiques d'usage | Quelques tuiles de statistiques sur l'Accueil. | 0.2+ | ⬜ |
+| Statistiques d'usage | Quelques tuiles de statistiques sur l'Accueil. | 0.2 | ✅ |
 | Réglages | Sous-onglets : Général, Dictée, Réunions, Prompts, Historique, Permissions. Prompts contient aussi les templates d'Ask. Les options de mise à jour sont dans Général. | 0.1 | ✅ |
 | Thèmes | Système, Clair ou Sombre, appliqués à partir de tokens de couleur centralisés. | 0.1 | ✅ |
 | Onboarding | Permissions, puis téléchargement de Parakeet Ultra (sans choix de modèle), puis essai d'une dictée. | 0.1 | ✅ |
 | Permissions : micro, accessibilité | Statut de chaque permission, avec bouton d'autorisation. | 0.1 | ✅ |
 | Permission d'enregistrement audio système | État affiché (onboarding, Réglages › Autorisations), demandée à la première réunion ; le panneau flottant prévient quand seul le micro est enregistré. | 0.1 | ✅ |
 | Permissions d'automatisation, d'enregistrement d'écran, de reconnaissance vocale | Demandées selon les fonctionnalités activées. | 0.2+ | ⬜ |
-| Ouvrir au démarrage, afficher dans le Dock | Options gérées via SMAppService. | 0.2+ | ⬜ |
+| Ouvrir au démarrage, afficher dans le Dock | Options gérées via SMAppService. *v0.2 : ouverture au démarrage ; le choix du Dock reste à faire.* | 0.2 | 🟨 |
 | Toasts | Notifications brèves affichées dans la pilule. | 0.1 | ✅ |
 | Serveur MCP (« Connected apps ») | Serveur stdio JSON-RPC (`--mcp`) exposant `list_meetings`, `get_meeting`, `search_meetings` ; désactivé par défaut. | 0.2+ | ⬜ |
 | CLI de développement | Sous-ensemble : `--transcribe-file` pour transcrire un fichier. | 0.1 | ✅ |

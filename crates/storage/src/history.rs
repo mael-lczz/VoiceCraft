@@ -27,6 +27,8 @@ pub struct HistoryEntry {
     pub target_app: Option<String>,
     /// Whether the text was pasted.
     pub pasted: bool,
+    /// Audio kept because the dictation could not be transcribed ("Retry").
+    pub audio_path: Option<String>,
 }
 
 /// Data for a new history entry.
@@ -48,10 +50,12 @@ pub struct NewHistoryEntry {
     pub target_app: Option<String>,
     /// Whether the text was pasted.
     pub pasted: bool,
+    /// Audio kept because the dictation could not be transcribed ("Retry").
+    pub audio_path: Option<String>,
 }
 
 const COLS: &str =
-    "id, created_at, text, raw_text, engine, language, duration_ms, target_app, pasted";
+    "id, created_at, text, raw_text, engine, language, duration_ms, target_app, pasted, audio_path";
 
 fn map_row(r: &Row<'_>) -> rusqlite::Result<HistoryEntry> {
     Ok(HistoryEntry {
@@ -64,6 +68,7 @@ fn map_row(r: &Row<'_>) -> rusqlite::Result<HistoryEntry> {
         duration_ms: r.get(6)?,
         target_app: r.get(7)?,
         pasted: r.get(8)?,
+        audio_path: r.get(9)?,
     })
 }
 
@@ -72,8 +77,8 @@ impl Storage {
     pub fn add_history(&self, e: NewHistoryEntry) -> Result<HistoryId, StorageError> {
         let conn = self.conn()?;
         conn.execute(
-            "INSERT INTO history (created_at, text, raw_text, engine, language, duration_ms, target_app, pasted)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO history (created_at, text, raw_text, engine, language, duration_ms, target_app, pasted, audio_path)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 e.created_at_ms,
                 e.text,
@@ -82,7 +87,8 @@ impl Storage {
                 e.language,
                 e.duration_ms,
                 e.target_app,
-                e.pasted
+                e.pasted,
+                e.audio_path
             ],
         )?;
         Ok(HistoryId(conn.last_insert_rowid()))
@@ -109,7 +115,48 @@ impl Storage {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// Lists every entry, oldest first (for exports and all-time statistics).
+    pub fn list_all_history(&self) -> Result<Vec<HistoryEntry>, StorageError> {
+        let conn = self.conn()?;
+        let sql = format!("SELECT {COLS} FROM history ORDER BY created_at ASC, id ASC");
+        let mut stmt = conn.prepare_cached(&sql)?;
+        let rows = stmt.query_map([], map_row)?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// Replaces the text of an entry (the raw text is kept).
+    /// One entry.
+    pub fn get_history(&self, id: HistoryId) -> Result<Option<HistoryEntry>, StorageError> {
+        let conn = self.conn()?;
+        let sql = format!("SELECT {COLS} FROM history WHERE id = ?1");
+        let mut stmt = conn.prepare_cached(&sql)?;
+        let mut rows = stmt.query_map([id.0], map_row)?;
+        Ok(rows.next().transpose()?)
+    }
+
+    /// Stores the text of a dictation that was retried, and forgets its audio.
+    pub fn set_history_transcribed(
+        &self,
+        id: HistoryId,
+        text: &str,
+        raw_text: &str,
+    ) -> Result<(), StorageError> {
+        self.conn()?.execute(
+            "UPDATE history SET text = ?1, raw_text = ?2, audio_path = NULL WHERE id = ?3",
+            params![text, raw_text, id.0],
+        )?;
+        Ok(())
+    }
+
+    /// Forgets the audio of entries whose file no longer exists.
+    pub fn forget_history_audio(&self, path: &str) -> Result<(), StorageError> {
+        self.conn()?.execute(
+            "UPDATE history SET audio_path = NULL WHERE audio_path = ?1",
+            [path],
+        )?;
+        Ok(())
+    }
+
     pub fn update_history_text(&self, id: HistoryId, text: &str) -> Result<(), StorageError> {
         let n = self.conn()?.execute(
             "UPDATE history SET text = ?1 WHERE id = ?2",
@@ -189,6 +236,7 @@ mod tests {
             duration_ms: 1000,
             target_app: None,
             pasted: true,
+            audio_path: None,
         }
     }
 
@@ -214,6 +262,18 @@ mod tests {
         assert_eq!(s.list_history(Some("%"), 10, 0).unwrap().len(), 1);
         assert_eq!(s.list_history(Some("_"), 10, 0).unwrap().len(), 0);
         assert_eq!(s.list_history(Some(""), 10, 0).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn list_all_is_oldest_first() {
+        let (_t, s) = store();
+        s.add_history(new(20, "b")).unwrap();
+        s.add_history(new(10, "a")).unwrap();
+        let all = s.list_all_history().unwrap();
+        assert_eq!(
+            all.iter().map(|e| e.text.as_str()).collect::<Vec<_>>(),
+            ["a", "b"]
+        );
     }
 
     #[test]

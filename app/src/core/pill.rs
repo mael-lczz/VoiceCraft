@@ -158,6 +158,13 @@ fn on_click(sv: &Services, click: PillClick) {
             let _ = sv.commands.send(Command::StopDictation);
         }
         _ if dictating => {}
+        PillClick::StartMeeting => {
+            let _ = sv.commands.send(Command::StartMeeting);
+        }
+        PillClick::OpenApp => {
+            sv.set_state(|s| s.focus_request = Some((FocusTarget::Main, now_ms())));
+            cv_platform_macos::shell::activate_app();
+        }
         PillClick::Cancel if state.call_suggestion.is_some() && state.meeting.is_none() => {
             let _ = sv.commands.send(Command::DismissCallSuggestion);
         }

@@ -53,6 +53,7 @@ fn main() -> anyhow_free::Result {
             duration_ms: 4_000,
             target_app: None,
             pasted: true,
+            audio_path: None,
         })?;
     }
     storage.add_vocab("voice craft", "VoiceCraft")?;

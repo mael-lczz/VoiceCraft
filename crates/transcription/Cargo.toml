@@ -7,8 +7,8 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-cv-audio = { version = "0.1.0", path = "../audio" }
-cv-platform-macos = { version = "0.1.0", path = "../platform-macos" }
+cv-audio = { version = "0.2.0", path = "../audio" }
+cv-platform-macos = { version = "0.2.0", path = "../platform-macos" }
 serde_json = "1"
 thiserror = "2"
 

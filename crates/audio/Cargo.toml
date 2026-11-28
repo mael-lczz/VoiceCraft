@@ -8,7 +8,7 @@ publish = false
 
 [dependencies]
 cpal = "0.18"
-cv-domain = { version = "0.1.0", path = "../domain" }
+cv-domain = { version = "0.2.0", path = "../domain" }
 rtrb = "0.4"
 rubato = "5.1.0"
 thiserror = "2.0.21"

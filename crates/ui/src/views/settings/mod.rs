@@ -2,6 +2,7 @@
 
 mod choices;
 mod dictation;
+mod export;
 mod general;
 mod history;
 mod licences;

@@ -86,8 +86,11 @@ CREATE TABLE global_chat (
 );
 ";
 
+/// Version 4: audio kept for dictations that could not be transcribed.
+const MIGRATION_4: &str = "ALTER TABLE history ADD COLUMN audio_path TEXT;";
+
 /// Ordered SQL migrations; migration `n` (1-based) brings the schema to version `n`.
-pub const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2, MIGRATION_3];
+pub const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2, MIGRATION_3, MIGRATION_4];
 
 /// Handle to the database, shared through `Arc<Storage>`.
 #[derive(Debug)]

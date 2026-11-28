@@ -71,8 +71,16 @@ home-recent-empty = Aucune dictée pour l'instant.
 
 history-search-hint = Rechercher dans les dictées
 history-delete-all = Supprimer tout l'historique
+history-export-json = Exporter en JSON
+history-export-markdown = Exporter en Markdown
+history-export-title = Historique des dictées
+history-export-panel = Exporter l’historique
+history-export-done = Historique exporté.
+history-export-failed = L’historique n’a pas pu être exporté.
 history-select-all = Tout sélectionner
 history-clear-selection = Désélectionner
+history-retry = Réessayer
+history-not-transcribed = Non transcrit : l’audio est gardé 7 jours, vous pouvez réessayer.
 history-load-more = Charger plus
 history-empty = Aucune dictée dans l'historique.
 history-empty-search = Aucune dictée ne correspond à cette recherche.
@@ -132,6 +140,9 @@ settings-press-enter-chat = Dans les messageries (envoie le message)
 settings-press-enter-always = Toujours
 settings-pause-music = Mettre la musique en pause pendant la dictée
 settings-pause-music-hint = Musique et Spotify reprennent dès que vous arrêtez de parler. macOS demande l’autorisation la première fois.
+settings-open-at-login = Ouvrir VoiceCraft au démarrage du Mac
+settings-open-at-login-failed = macOS n’a pas accepté le changement. Réessayez depuis l’app installée dans Applications.
+settings-open-at-login-approve = À valider dans Réglages Système › Général › Ouverture.
 settings-user-name = Prénom
 settings-user-name-hint = Votre prénom
 settings-user-name-help = Remplace « Moi » dans les réunions et indique à l’IA qui vous êtes.
@@ -499,6 +510,10 @@ home-week = Cette semaine
 home-stat-words = mots dictés
 home-stat-dictations = dictées
 home-stat-saved = minutes gagnées
+home-totals = Depuis le début : { $words } mots dictés · { $meetings } { $meetings ->
+    [one] réunion
+   *[other] réunions
+}
 
 model-tag-ready = Prêt
 model-tag-missing = À télécharger

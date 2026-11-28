@@ -5,6 +5,7 @@ pub mod calls;
 pub mod dictation;
 pub mod echo;
 pub mod engine;
+pub mod failed;
 pub mod file_job;
 pub mod lang;
 pub mod meeting;
@@ -159,6 +160,18 @@ impl Core {
         };
         core.start_permission_watch();
         core.calls.spawn(core.services.clone());
+        // Old audio of failed dictations goes once it is past the limits.
+        let paths = core.services.paths.clone();
+        let prune_sv = core.services.clone();
+        let _ = thread::Builder::new()
+            .name("cv-prune".into())
+            .spawn(move || {
+                for gone in failed::prune(&paths.failed_dictations()) {
+                    let _ = prune_sv
+                        .storage
+                        .forget_history_audio(&gone.to_string_lossy());
+                }
+            });
         pill::spawn(core.services.clone())?;
         menu::install(&core.services);
         thread::Builder::new()
@@ -379,6 +392,7 @@ impl Core {
             }
             Command::TranscribeFile(path) => self.files.start(sv, path),
             Command::DismissCallSuggestion => self.calls.dismiss(sv),
+            Command::RetryDictation(id) => retry_dictation(sv, id),
             Command::CancelFileJob => self.files.cancel(sv),
             Command::CancelAi => self.ai.cancel(),
             Command::TestAiProvider => self.ai.test(sv),
@@ -451,4 +465,37 @@ pub(crate) fn request_system_audio(sv: &Services) {
         };
         sv2.set_state(|s| s.system_audio_permission = p);
     });
+}
+
+/// Transcribes again the kept audio of a failed dictation and stores the text in its History
+/// entry (the audio file is then deleted). Runs in the background.
+fn retry_dictation(sv: &Services, id: cv_domain::HistoryId) {
+    let sv = sv.clone();
+    let _ = thread::Builder::new()
+        .name("cv-retry".into())
+        .spawn(move || {
+            let Ok(Some(entry)) = sv.storage.get_history(id) else {
+                return;
+            };
+            let Some(path) = entry.audio_path else {
+                return;
+            };
+            let Ok(samples) = failed::load(std::path::Path::new(&path)) else {
+                let _ = sv.storage.forget_history_audio(&path);
+                sv.data_changed();
+                return;
+            };
+            let result = sv
+                .engine
+                .transcribe(samples, engine::Priority::Dictation)
+                .recv();
+            if let Ok(Ok(words)) = result {
+                let raw = cv_transcription::tokenizer::join_words(&words);
+                let text = raw.trim();
+                if !text.is_empty() && sv.storage.set_history_transcribed(id, text, &raw).is_ok() {
+                    let _ = std::fs::remove_file(&path);
+                    sv.data_changed();
+                }
+            }
+        });
 }

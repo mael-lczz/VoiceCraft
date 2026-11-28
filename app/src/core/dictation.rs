@@ -280,6 +280,8 @@ impl Worker {
             return;
         }
         let duration_ms = samples.len() as u64 / 16;
+        // Kept until the transcription succeeded, so a failure can be retried later.
+        let backup = settings.history.enabled.then(|| samples.clone());
         let result = self.sv.engine.transcribe(samples, Priority::Dictation);
         // Wait for the result while still honouring Esc / cancel.
         let words = loop {
@@ -299,6 +301,9 @@ impl Worker {
             Ok(w) => join_words(&w),
             Err(_) => {
                 self.session.fail_transcription(ticket);
+                if let Some(samples) = backup {
+                    self.keep_failed(&samples, started_ms, duration_ms);
+                }
                 self.notice(DictationNotice::Failed(FailureKind::Transcription));
                 return;
             }
@@ -412,6 +417,7 @@ impl Worker {
                 duration_ms: i64::try_from(duration_ms).unwrap_or(i64::MAX),
                 target_app: paste::frontmost_app().and_then(|a| a.bundle_id),
                 pasted,
+                audio_path: None,
             };
             if self.sv.storage.add_history(entry).is_ok() {
                 let _ = self
@@ -433,6 +439,35 @@ struct Target {
 }
 
 impl Worker {
+    /// Saves the audio of a dictation that could not be transcribed and lists it in the
+    /// History as "not transcribed", with a Retry button.
+    fn keep_failed(&self, samples: &[f32], started_ms: u64, duration_ms: u64) {
+        let dir = self.sv.paths.failed_dictations();
+        let Ok(path) = super::failed::save(&dir, started_ms, samples) else {
+            return;
+        };
+        let entry = NewHistoryEntry {
+            created_at_ms: i64::try_from(started_ms).unwrap_or(i64::MAX),
+            text: String::new(),
+            raw_text: String::new(),
+            engine: "parakeet-ultra".to_owned(),
+            language: None,
+            duration_ms: i64::try_from(duration_ms).unwrap_or(i64::MAX),
+            target_app: None,
+            pasted: false,
+            audio_path: Some(path.to_string_lossy().into_owned()),
+        };
+        if self.sv.storage.add_history(entry).is_ok() {
+            for gone in super::failed::prune(&dir) {
+                let _ = self
+                    .sv
+                    .storage
+                    .forget_history_audio(&gone.to_string_lossy());
+            }
+            self.sv.data_changed();
+        }
+    }
+
     /// Asks the AI provider to tidy the text; `None` keeps the text as transcribed (no answer
     /// in time, error, or an answer that fails the guard-rails).
     fn ai_cleanup(

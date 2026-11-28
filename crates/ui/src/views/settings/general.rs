@@ -14,6 +14,7 @@ use crate::widgets;
 pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens) {
     user_name(ui, app, view, t);
     appearance(ui, app, t);
+    login_item(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-updates"));
     updates(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-about"));
@@ -67,6 +68,23 @@ fn appearance(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
     }
     if let Some(theme) = new_theme {
         app.edit_settings(|s| s.theme = theme);
+    }
+}
+
+/// "Open at login", managed by macOS (Login Items): the state is read from the system.
+fn login_item(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
+    use cv_platform_macos::login_item;
+    ui.add_space(space::S);
+    let mut on = login_item::is_enabled() || login_item::needs_approval();
+    let label = app.t("settings-open-at-login");
+    if widgets::switch(ui, t, &mut on, &label).changed() && login_item::set_enabled(on).is_err() {
+        app.notice = Some(app.t("settings-open-at-login-failed"));
+    }
+    if login_item::needs_approval() {
+        ui.label(widgets::small_muted(
+            t,
+            app.t("settings-open-at-login-approve"),
+        ));
     }
 }
 

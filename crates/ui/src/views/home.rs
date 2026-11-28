@@ -11,10 +11,8 @@ use crate::theme::{self, CONTROL_HEIGHT, Tokens, radius, size, space};
 use crate::widgets::{self, SHORTCUT_MARK};
 
 const RECENT_COUNT: usize = 5;
-/// Rows read per query when computing the weekly stats.
-const STATS_PAGE: usize = 500;
-/// Safety bound on the number of pages read for the stats.
-const STATS_MAX_PAGES: usize = 20;
+/// Upper bound of the meetings read to count them.
+const ALL_MEETINGS: usize = 1_000_000;
 const WEEK_MS: i64 = 7 * 24 * 3_600_000;
 /// Typing speed the minutes saved are computed against.
 const TYPING_WPM: f64 = 40.0;
@@ -46,6 +44,11 @@ pub fn week_stats(entries: &[HistoryEntry], now_ms: i64) -> WeekStats {
     stats
 }
 
+/// Words dictated across the whole history.
+pub fn total_words(entries: &[HistoryEntry]) -> usize {
+    entries.iter().map(|e| count_words(&e.text)).sum()
+}
+
 /// Minutes saved against typing at 40 words per minute, never negative, rounded.
 pub fn minutes_saved(words: usize, speaking_ms: u64) -> u64 {
     let typing = words as f64 / TYPING_WPM;
@@ -71,6 +74,8 @@ impl WeekStats {
 pub struct HomeView {
     recent: Vec<HistoryEntry>,
     stats: WeekStats,
+    total_words: usize,
+    meetings: usize,
     loaded_version: Option<u64>,
 }
 
@@ -87,35 +92,22 @@ fn now_ms() -> i64 {
 impl HomeView {
     fn reload(&mut self, app: &mut CraftApp) {
         let now = now_ms();
-        let since = now.saturating_sub(WEEK_MS);
-        let mut week: Vec<HistoryEntry> = Vec::new();
-        let mut failed = false;
-        for page in 0..STATS_MAX_PAGES {
-            match app
-                .shared
-                .storage
-                .list_history(None, STATS_PAGE, page * STATS_PAGE)
-            {
-                Ok(rows) => {
-                    let done = rows.len() < STATS_PAGE
-                        || rows.last().is_some_and(|row| row.created_at_ms < since);
-                    week.extend(rows);
-                    if done {
-                        break;
-                    }
-                }
-                Err(_) => {
-                    failed = true;
-                    break;
-                }
+        let mut entries = match app.shared.storage.list_all_history() {
+            Ok(rows) => rows,
+            Err(_) => {
+                app.notice = Some(app.t("common-error-generic"));
+                Vec::new()
             }
-        }
-        if failed {
-            app.notice = Some(app.t("common-error-generic"));
-        }
-        self.stats = week_stats(&week, now);
-        week.truncate(RECENT_COUNT);
-        self.recent = week;
+        };
+        self.meetings = match app.shared.storage.list_meetings(None, ALL_MEETINGS, 0) {
+            Ok(rows) => rows.len(),
+            Err(_) => 0,
+        };
+        self.stats = week_stats(&entries, now);
+        self.total_words = total_words(&entries);
+        entries.reverse();
+        entries.truncate(RECENT_COUNT);
+        self.recent = entries;
         self.loaded_version = Some(app.state.data_version);
     }
 
@@ -134,6 +126,7 @@ impl HomeView {
                 hero_card(ui, app, &t);
                 ui.add_space(space::L);
                 stat_tiles(ui, app, &t, &self.stats);
+                totals_line(ui, app, &t, self.total_words, self.meetings);
                 widgets::section_header(ui, &t, &app.t("home-recent"));
                 if self.recent.is_empty() {
                     widgets::empty_state(ui, &t, &app.t("home-recent-empty"), None);
@@ -320,6 +313,19 @@ fn stat_tiles(ui: &mut Ui, app: &CraftApp, t: &Tokens, stats: &WeekStats) {
     });
 }
 
+/// A light line under the tiles: all-time words dictated and meetings.
+fn totals_line(ui: &mut Ui, app: &CraftApp, t: &Tokens, words: usize, meetings: usize) {
+    ui.add_space(space::S);
+    let text = app.t_args(
+        "home-totals",
+        &[
+            ("words", crate::format::num(words as u64)),
+            ("meetings", crate::format::num(meetings as u64)),
+        ],
+    );
+    ui.add(egui::Label::new(widgets::small_muted(t, text)).wrap());
+}
+
 fn recent_row(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, entry: &HistoryEntry) {
     ui.push_id(entry.id.0, |ui| {
         widgets::card(ui, t, |ui| {
@@ -368,6 +374,7 @@ mod tests {
             duration_ms,
             target_app: None,
             pasted: true,
+            audio_path: None,
         }
     }
 
@@ -407,6 +414,13 @@ mod tests {
                 speaking_ms: 5_000
             }
         );
+    }
+
+    #[test]
+    fn total_words_sums_every_entry() {
+        let entries = [entry(1, "un deux", 0), entry(2, "trois", 0)];
+        assert_eq!(total_words(&entries), 3);
+        assert_eq!(total_words(&[]), 0);
     }
 
     #[test]
