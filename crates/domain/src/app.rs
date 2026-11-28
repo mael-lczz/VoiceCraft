@@ -8,7 +8,7 @@
 use std::sync::{Arc, RwLock};
 
 use crate::ids::{MeetingId, PromptId};
-use crate::settings::Settings;
+use crate::settings::{Hotkey, Settings};
 
 /// Download / readiness of the Parakeet Ultra model.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -144,8 +144,33 @@ pub struct LiveState {
     pub data_version: u64,
     /// Ask the UI to show a given screen (e.g. the pill was clicked during a meeting).
     pub focus_request: Option<(FocusTarget, u64)>,
+    /// Recording a new dictation shortcut (Settings › Dictation).
+    pub shortcut_capture: ShortcutCapture,
     /// Result of "Test the provider": `Some(None)` while running.
     pub ai_test: Option<Option<Result<(), FailureKind>>>,
+}
+
+/// Progress of "record a new shortcut".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShortcutCapture {
+    #[default]
+    Idle,
+    /// Waiting for the user to press the combination (Esc cancels).
+    Listening,
+    /// The combination the user pressed (not saved yet: the UI saves it in the settings).
+    Captured(Hotkey),
+    Rejected(ShortcutRejection),
+}
+
+/// Why a pressed combination cannot be used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShortcutRejection {
+    /// A plain letter, digit or symbol without ⌘ ⌥ ⌃ fn would block normal typing.
+    NeedsModifier,
+    /// Used by macOS (e.g. ⌘ Space, ⌘ Tab, ⌘ Q).
+    Reserved,
+    /// The keyboard cannot be read without the Accessibility permission.
+    NoAccessibility,
 }
 
 /// Screens the services can ask the UI to bring forward.
@@ -186,6 +211,9 @@ pub enum Command {
     OpenPrivacyPane(PrivacyPaneId),
     /// Start or stop a dictation from a button (same as the shortcut in toggle mode).
     ToggleDictation,
+    /// Listen for the next key combination to use as the dictation shortcut.
+    StartShortcutCapture,
+    CancelShortcutCapture,
     /// Finish the current dictation (the pill's ✓).
     StopDictation,
     /// Cancel the current dictation (the pill's ✕).

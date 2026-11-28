@@ -12,6 +12,8 @@ mod prompts;
 use std::collections::HashMap;
 
 use cv_domain::Settings;
+use cv_domain::app::{Command, ShortcutCapture};
+use cv_domain::settings::Hotkey;
 use cv_storage::{Prompt, PromptKind};
 use egui::{Response, ScrollArea, TextEdit, Ui};
 
@@ -67,6 +69,10 @@ pub struct SettingsView {
     /// Slider / number edits that are not committed yet.
     volume_edit: Option<f32>,
     minutes_edit: Option<u32>,
+    /// Last captured shortcut that was saved (avoids saving it again while the services reset).
+    last_saved_shortcut: Option<Hotkey>,
+    /// "Shortcut saved" line shown under the shortcut row.
+    shortcut_saved: bool,
     /// API key being typed (never stored in settings).
     api_key: String,
     key_notice: Option<KeyNotice>,
@@ -116,6 +122,11 @@ impl SettingsView {
         }
         if self.tab != SettingsTab::Dictation {
             self.devices = None;
+            self.shortcut_saved = false;
+            // Leaving the tab stops listening for a shortcut.
+            if app.state.shortcut_capture == ShortcutCapture::Listening {
+                app.send(Command::CancelShortcutCapture);
+            }
         }
         ui.add_space(space::S);
         if let Some(kind) = self.pending_new_prompt.take() {

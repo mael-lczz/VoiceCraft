@@ -101,6 +101,13 @@ fn v_key_code() -> u16 {
     })
 }
 
+/// Label of a key with the current keyboard layout (e.g. "A", "É", "1"), for printable keys.
+pub fn key_label(code: u16) -> Option<String> {
+    char_for_key(code)
+        .map(|c| c.to_uppercase())
+        .filter(|c| c.chars().all(|ch| !ch.is_control() && !ch.is_whitespace()))
+}
+
 fn char_for_key(code: u16) -> Option<String> {
     let event = CGEvent::new_keyboard_event(None, code, true)?;
     CGEvent::set_flags(Some(&event), CGEventFlags(0));

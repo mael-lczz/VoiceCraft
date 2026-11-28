@@ -1,73 +1,9 @@
 //! Pure mappings used by the settings pages.
 
-use cv_domain::settings::{Hotkey, Modifiers, SummaryLanguage};
+use cv_domain::settings::SummaryLanguage;
 use cv_i18n::Lang;
 use cv_llm::{PromptLang, PromptTemplate};
 use cv_storage::PromptKind;
-
-/// Shortcuts offered in the dropdown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShortcutPreset {
-    OptionSpace,
-    ControlSpace,
-    OptionCommandSpace,
-    ControlOptionSpace,
-    /// Right ⌥ alone (key code 61).
-    RightOption,
-    /// fn alone (key code 63).
-    Function,
-}
-
-impl ShortcutPreset {
-    pub const ALL: [Self; 6] = [
-        Self::OptionSpace,
-        Self::ControlSpace,
-        Self::OptionCommandSpace,
-        Self::ControlOptionSpace,
-        Self::RightOption,
-        Self::Function,
-    ];
-
-    pub fn hotkey(self) -> Hotkey {
-        let space = |m: Modifiers| Hotkey {
-            key_code: 49,
-            modifiers: m,
-        };
-        let none = Modifiers::default();
-        match self {
-            Self::OptionSpace => space(Modifiers {
-                option: true,
-                ..none
-            }),
-            Self::ControlSpace => space(Modifiers {
-                control: true,
-                ..none
-            }),
-            Self::OptionCommandSpace => space(Modifiers {
-                option: true,
-                command: true,
-                ..none
-            }),
-            Self::ControlOptionSpace => space(Modifiers {
-                control: true,
-                option: true,
-                ..none
-            }),
-            Self::RightOption => Hotkey {
-                key_code: 61,
-                modifiers: none,
-            },
-            Self::Function => Hotkey {
-                key_code: 63,
-                modifiers: none,
-            },
-        }
-    }
-
-    pub fn from_hotkey(hotkey: &Hotkey) -> Option<Self> {
-        Self::ALL.into_iter().find(|p| p.hotkey() == *hotkey)
-    }
-}
 
 /// Languages offered for summaries: the setting value and the i18n key of its name.
 pub const SUMMARY_LANGUAGES: [(&str, &str); 7] = [
@@ -146,50 +82,6 @@ pub fn public_url(url: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn default_hotkey_is_the_first_preset() {
-        assert_eq!(
-            ShortcutPreset::from_hotkey(&Hotkey::default()),
-            Some(ShortcutPreset::OptionSpace)
-        );
-    }
-
-    #[test]
-    fn presets_round_trip_and_are_distinct() {
-        for preset in ShortcutPreset::ALL {
-            assert_eq!(ShortcutPreset::from_hotkey(&preset.hotkey()), Some(preset));
-        }
-        let mut keys: Vec<_> = ShortcutPreset::ALL
-            .iter()
-            .map(|p| format!("{:?}", p.hotkey()))
-            .collect();
-        keys.sort();
-        keys.dedup();
-        assert_eq!(keys.len(), ShortcutPreset::ALL.len());
-    }
-
-    #[test]
-    fn modifier_only_presets_use_the_key_codes() {
-        assert_eq!(ShortcutPreset::RightOption.hotkey().key_code, 61);
-        assert_eq!(ShortcutPreset::Function.hotkey().key_code, 63);
-        assert_eq!(
-            ShortcutPreset::RightOption.hotkey().modifiers,
-            Modifiers::default()
-        );
-    }
-
-    #[test]
-    fn unknown_hotkey_is_custom() {
-        let custom = Hotkey {
-            key_code: 40,
-            modifiers: Modifiers {
-                command: true,
-                ..Modifiers::default()
-            },
-        };
-        assert_eq!(ShortcutPreset::from_hotkey(&custom), None);
-    }
 
     #[test]
     fn summary_language_mapping() {

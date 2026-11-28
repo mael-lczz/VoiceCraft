@@ -6,7 +6,7 @@
 use std::sync::{Arc, OnceLock, RwLock};
 
 use cv_domain::Settings;
-use cv_domain::app::{ModelState, Permission, SharedState};
+use cv_domain::app::{ModelState, Permission, SharedState, ShortcutCapture};
 use cv_i18n::{I18n, Lang};
 use cv_llm::{PromptLang, SeedKind};
 use cv_storage::{
@@ -73,6 +73,10 @@ fn main() -> anyhow_free::Result {
         };
         s.mic_permission = Permission::Granted;
         s.accessibility_permission = Permission::NotAsked;
+        // VOICECRAFT_PREVIEW_CAPTURE=listening shows the shortcut recorder waiting for keys.
+        if std::env::var("VOICECRAFT_PREVIEW_CAPTURE").as_deref() == Ok("listening") {
+            s.shortcut_capture = ShortcutCapture::Listening;
+        }
     });
     let (commands, _receiver) = crossbeam_channel::unbounded();
 

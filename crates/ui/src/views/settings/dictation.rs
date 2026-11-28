@@ -1,23 +1,17 @@
 //! Dictation: shortcut, microphone, behaviour, languages, speech engine.
 
+use cv_domain::app::{Command, PrivacyPaneId, ShortcutCapture, ShortcutRejection};
 use cv_domain::settings::{Hotkey, HotkeyMode, InputSensitivity};
 use cv_transcription::registry::{EngineId, EngineRegistry, EngineRole};
-use egui::{DragValue, RichText, Slider, Ui};
+use egui::{DragValue, RichText, Slider, Stroke, Ui};
 
-use super::choices::{ShortcutPreset, toggle_language};
+use super::choices::toggle_language;
 use super::{SettingsView, switch_hint, toggle};
 use crate::app::CraftApp;
-use crate::format::format_hotkey;
+use crate::format::hotkey_keys;
 use crate::theme::{self, Tokens, size, space};
 use crate::views::model_status_text;
 use crate::widgets;
-
-/// Value of the shortcut dropdown: a preset, or the current custom shortcut.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ShortcutChoice {
-    Preset(ShortcutPreset),
-    Custom,
-}
 
 /// Room kept for the percentage shown after the volume slider.
 const VALUE_WIDTH: f32 = 48.0;
@@ -32,15 +26,8 @@ struct Edits {
     minutes: Option<u32>,
 }
 
-fn preset_label(app: &CraftApp, preset: ShortcutPreset) -> String {
-    match preset {
-        ShortcutPreset::RightOption => app.t("settings-shortcut-right-option"),
-        ShortcutPreset::Function => app.t("settings-shortcut-fn"),
-        other => format_hotkey(&app.i18n, &other.hotkey()),
-    }
-}
-
 pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens) {
+    save_captured_shortcut(app, view);
     let edits = form(ui, app, view);
     let volume = sounds(ui, app, t, &mut view.volume_edit);
     if edits.hotkey.is_some()
@@ -79,25 +66,139 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
     engine(ui, app, t);
 }
 
+/// Saves the combination the services captured, once per captured value, and sends the services
+/// back to idle.
+fn save_captured_shortcut(app: &mut CraftApp, view: &mut SettingsView) {
+    match app.state.shortcut_capture {
+        ShortcutCapture::Captured(hotkey) => {
+            if view.last_saved_shortcut != Some(hotkey) {
+                view.last_saved_shortcut = Some(hotkey);
+                view.shortcut_saved = true;
+                app.edit_settings(|s| s.dictation.hotkey = hotkey);
+                app.send(Command::CancelShortcutCapture);
+            }
+        }
+        ShortcutCapture::Idle => view.last_saved_shortcut = None,
+        ShortcutCapture::Listening | ShortcutCapture::Rejected(_) => {
+            view.shortcut_saved = false;
+        }
+    }
+}
+
+/// Message shown when a combination is refused.
+fn rejection_key(reason: ShortcutRejection) -> &'static str {
+    match reason {
+        ShortcutRejection::NeedsModifier => "settings-shortcut-needs-modifier",
+        ShortcutRejection::Reserved => "settings-shortcut-reserved",
+        ShortcutRejection::NoAccessibility => "settings-shortcut-no-accessibility",
+    }
+}
+
+/// The "Shortcut" row: current keys, change / reset buttons and the recording field.
+/// Returns a shortcut to save (the reset button).
+fn shortcut_row(
+    ui: &mut Ui,
+    app: &CraftApp,
+    view: &mut SettingsView,
+    t: &Tokens,
+) -> Option<Hotkey> {
+    let current = app.settings.dictation.hotkey;
+    let capture = app.state.shortcut_capture;
+    let label = app.t("settings-shortcut");
+    let tip = app.t("settings-shortcut-tip");
+    let mut reset = None;
+    widgets::form_row(ui, t, &label, Some(&tip), |ui, _| {
+        widgets::keycaps(
+            ui,
+            t,
+            &hotkey_keys(&app.i18n, &current),
+            widgets::KeycapSize::Small,
+        );
+        ui.add_space(space::XS);
+        if capture == ShortcutCapture::Listening {
+            listening_field(ui, app, t);
+            if ui
+                .add(widgets::secondary_button(t, &app.t("common-cancel")).small())
+                .clicked()
+            {
+                app.send(Command::CancelShortcutCapture);
+            }
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            let change = app.t("settings-shortcut-change");
+            let text = if matches!(capture, ShortcutCapture::Rejected(_)) {
+                app.t("common-retry")
+            } else {
+                change
+            };
+            if ui
+                .add(widgets::secondary_button(t, &text).small())
+                .clicked()
+            {
+                view.shortcut_saved = false;
+                app.send(Command::StartShortcutCapture);
+            }
+            if current != Hotkey::default() {
+                let label = app.t_args(
+                    "settings-shortcut-reset",
+                    &[(
+                        "shortcut",
+                        hotkey_keys(&app.i18n, &Hotkey::default()).join(" ").into(),
+                    )],
+                );
+                if ui.add(widgets::ghost_button(t, &label).small()).clicked() {
+                    reset = Some(Hotkey::default());
+                }
+            }
+        });
+        if let ShortcutCapture::Rejected(reason) = capture {
+            ui.add(egui::Label::new(widgets::error_text(t, app.t(rejection_key(reason)))).wrap());
+            if reason == ShortcutRejection::NoAccessibility
+                && ui
+                    .add(widgets::secondary_button(t, &app.t("permission-open-settings")).small())
+                    .clicked()
+            {
+                app.send(Command::OpenPrivacyPane(PrivacyPaneId::Accessibility));
+            }
+        } else if view.shortcut_saved {
+            ui.label(widgets::small_muted(t, app.t("settings-shortcut-saved")));
+        }
+    });
+    reset
+}
+
+/// Highlighted field shown while waiting for the key combination: violet border, pulsing.
+fn listening_field(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
+    let pulse = widgets::pulse_opacity(ui.input(|i| i.time));
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(60));
+    egui::Frame::new()
+        .fill(t.surface)
+        .stroke(Stroke::new(
+            theme::OUTLINE_WIDTH,
+            Tokens::faded(t.violet, pulse),
+        ))
+        .corner_radius(theme::radius::CONTROL)
+        .inner_margin(egui::Margin::symmetric(space::M as i8, space::S as i8))
+        .show(ui, |ui| {
+            // Same outer width as the drop-downs of the other rows.
+            let inner = ui
+                .available_width()
+                .min(theme::CONTROL_WIDTH - 2.0 * space::M);
+            ui.set_width(inner.max(0.0));
+            ui.add(
+                egui::Label::new(RichText::new(app.t("settings-shortcut-listening")).color(t.ink))
+                    .wrap(),
+            );
+        });
+    ui.add_space(space::XS);
+}
+
 fn form(ui: &mut Ui, app: &CraftApp, view: &mut SettingsView) -> Edits {
     let d = &app.settings.dictation;
     let mut edits = Edits::default();
 
-    let current_choice = ShortcutPreset::from_hotkey(&d.hotkey)
-        .map_or(ShortcutChoice::Custom, ShortcutChoice::Preset);
-    let mut shortcuts: Vec<(ShortcutChoice, String)> = ShortcutPreset::ALL
-        .iter()
-        .map(|p| (ShortcutChoice::Preset(*p), preset_label(app, *p)))
-        .collect();
-    if current_choice == ShortcutChoice::Custom {
-        shortcuts.push((
-            ShortcutChoice::Custom,
-            app.t_args(
-                "settings-shortcut-custom",
-                &[("shortcut", format_hotkey(&app.i18n, &d.hotkey).into())],
-            ),
-        ));
-    }
     let modes = [
         (HotkeyMode::HoldOrTap, app.t("settings-mode-hold-or-tap")),
         (HotkeyMode::HoldOnly, app.t("settings-mode-hold-only")),
@@ -133,16 +234,11 @@ fn form(ui: &mut Ui, app: &CraftApp, view: &mut SettingsView) -> Edits {
     ];
 
     let minutes_value = (d.max_duration_secs / 60).clamp(1, 60);
-    let minutes_edit = &mut view.minutes_edit;
+
     let t = theme::tokens(ui.ctx());
     let t = &t;
 
-    let label = app.t("settings-shortcut");
-    if let Some(ShortcutChoice::Preset(p)) = widgets::form_row(ui, t, &label, None, |ui, _| {
-        widgets::dropdown(ui, "settings-shortcut", &label, &current_choice, &shortcuts)
-    }) {
-        edits.hotkey = Some(p.hotkey());
-    }
+    edits.hotkey = shortcut_row(ui, app, view, t);
 
     let label = app.t("settings-mode");
     edits.mode = widgets::form_row(ui, t, &label, Some(&mode_explanation), |ui, _| {
@@ -171,6 +267,7 @@ fn form(ui: &mut Ui, app: &CraftApp, view: &mut SettingsView) -> Edits {
         )
     });
 
+    let minutes_edit = &mut view.minutes_edit;
     let label = app.t("settings-max-minutes");
     widgets::form_row(ui, t, &label, None, |ui, id| {
         let mut value = minutes_edit.unwrap_or(minutes_value);

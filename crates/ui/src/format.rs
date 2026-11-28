@@ -4,119 +4,97 @@ use chrono::{DateTime, Local, TimeZone};
 use cv_domain::settings::Hotkey;
 use cv_i18n::I18n;
 
-/// Virtual key code of the space bar; its name is translated.
-const KEY_CODE_SPACE: u16 = 49;
-
-/// Name of a macOS virtual key code (ANSI layout), or `None` when unknown.
-fn key_name(code: u16) -> Option<&'static str> {
+/// A modifier key pressed alone: its symbol and whether it is the right-hand one.
+fn modifier_key(code: u16) -> Option<(&'static str, bool)> {
     Some(match code {
-        0 => "A",
-        1 => "S",
-        2 => "D",
-        3 => "F",
-        4 => "H",
-        5 => "G",
-        6 => "Z",
-        7 => "X",
-        8 => "C",
-        9 => "V",
-        11 => "B",
-        12 => "Q",
-        13 => "W",
-        14 => "E",
-        15 => "R",
-        16 => "Y",
-        17 => "T",
-        18 => "1",
-        19 => "2",
-        20 => "3",
-        21 => "4",
-        22 => "6",
-        23 => "5",
-        24 => "=",
-        25 => "9",
-        26 => "7",
-        27 => "-",
-        28 => "8",
-        29 => "0",
-        30 => "]",
-        31 => "O",
-        32 => "U",
-        33 => "[",
-        34 => "I",
-        35 => "P",
-        36 => "↩",
-        37 => "L",
-        38 => "J",
-        39 => "'",
-        40 => "K",
-        41 => ";",
-        42 => "\\",
-        43 => ",",
-        44 => "/",
-        45 => "N",
-        46 => "M",
-        47 => ".",
-        48 => "⇥",
-        50 => "`",
-        51 => "⌫",
-        53 => "⎋",
-        96 => "F5",
-        97 => "F6",
-        98 => "F7",
-        99 => "F3",
-        100 => "F8",
-        101 => "F9",
-        103 => "F11",
-        105 => "F13",
-        107 => "F14",
-        109 => "F10",
-        111 => "F12",
-        113 => "F15",
-        115 => "↖",
-        116 => "⇞",
-        117 => "⌦",
-        118 => "F4",
-        119 => "↘",
-        120 => "F2",
-        121 => "⇟",
-        122 => "F1",
-        123 => "←",
-        124 => "→",
-        125 => "↓",
-        126 => "↑",
+        55 => ("⌘", false),
+        54 => ("⌘", true),
+        56 => ("⇧", false),
+        60 => ("⇧", true),
+        58 => ("⌥", false),
+        61 => ("⌥", true),
+        59 => ("⌃", false),
+        62 => ("⌃", true),
+        63 => ("fn", false),
         _ => return None,
     })
 }
 
-/// The keys of a shortcut, one entry per keycap, for example ["⌥", "Space"] ("Espace" in French).
-/// Unknown key codes are shown as "#code".
-pub fn hotkey_keys(i18n: &I18n, hotkey: &Hotkey) -> Vec<String> {
+/// Key codes of F1 to F20 (index 0 is F1).
+const FUNCTION_KEYS: [u16; 20] = [
+    122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90,
+];
+
+/// Name of a key that has no printable label, or `None`.
+fn named_key(i18n: &I18n, code: u16) -> Option<String> {
+    if let Some(index) = FUNCTION_KEYS.iter().position(|c| *c == code) {
+        return Some(format!("F{}", index + 1));
+    }
+    let key = match code {
+        49 => "key-space",
+        36 => "key-return",
+        48 => "key-tab",
+        51 => "key-delete",
+        117 => "key-forward-delete",
+        53 => "key-escape",
+        115 => "key-home",
+        119 => "key-end",
+        116 => "key-page-up",
+        121 => "key-page-down",
+        76 => "key-keypad-enter",
+        123 => return Some("←".to_owned()),
+        124 => return Some("→".to_owned()),
+        125 => return Some("↓".to_owned()),
+        126 => return Some("↑".to_owned()),
+        _ => return None,
+    };
+    Some(i18n.t(key))
+}
+
+/// Keycaps of a shortcut. `label` gives the printable label of a key code in the current keyboard
+/// layout (injected so that tests do not depend on the keyboard).
+fn keys_with(i18n: &I18n, hotkey: &Hotkey, label: impl Fn(u16) -> Option<String>) -> Vec<String> {
+    let own = modifier_key(hotkey.key_code);
     let m = &hotkey.modifiers;
     let mut parts: Vec<String> = Vec::new();
     for (on, symbol) in [
-        (m.function, "fn"),
         (m.control, "⌃"),
         (m.option, "⌥"),
         (m.shift, "⇧"),
         (m.command, "⌘"),
+        (m.function, "fn"),
     ] {
-        if on {
+        // A modifier-only shortcut is shown once, even if its own flag is set.
+        if on && own.is_none_or(|(s, _)| s != symbol) {
             parts.push(symbol.to_owned());
         }
     }
-    parts.push(if hotkey.key_code == KEY_CODE_SPACE {
-        i18n.t("key-space")
+    if let Some((symbol, right)) = own {
+        parts.push(symbol.to_owned());
+        if right {
+            parts.push(i18n.t("key-side-right"));
+        }
     } else {
-        key_name(hotkey.key_code)
-            .map(str::to_owned)
-            .unwrap_or_else(|| format!("#{}", hotkey.key_code))
-    });
+        parts.push(
+            named_key(i18n, hotkey.key_code)
+                .or_else(|| label(hotkey.key_code))
+                .unwrap_or_else(|| {
+                    i18n.t_args(
+                        "key-unknown",
+                        &[("code", cv_i18n::Arg::from(i64::from(hotkey.key_code)))],
+                    )
+                }),
+        );
+    }
     parts
 }
 
-/// Formats a shortcut the way macOS shows it, for example "⌥ Space" ("⌥ Espace" in French) or "fn ⌃ ⇧ ⌘ K".
-/// Unknown key codes are shown as "#code".
+/// The keys of a shortcut, one entry per keycap, for example ["⌥", "Space"] ("Espace" in French).
+pub fn hotkey_keys(i18n: &I18n, hotkey: &Hotkey) -> Vec<String> {
+    keys_with(i18n, hotkey, cv_platform_macos::paste::key_label)
+}
+
+/// Formats a shortcut the way macOS shows it, for example "⌥ Space" ("⌥ Espace" in French).
 pub fn format_hotkey(i18n: &I18n, hotkey: &Hotkey) -> String {
     hotkey_keys(i18n, hotkey).join(" ")
 }
@@ -171,11 +149,26 @@ mod tests {
         }
     }
 
+    fn fake_label(code: u16) -> Option<String> {
+        match code {
+            0 => Some("Q".to_owned()),
+            40 => Some("K".to_owned()),
+            _ => None,
+        }
+    }
+
+    fn keys(i18n: &I18n, hotkey: &Hotkey) -> Vec<String> {
+        keys_with(i18n, hotkey, fake_label)
+    }
+
+    fn fr() -> I18n {
+        I18n::new(cv_i18n::Lang::Fr).expect("fr bundle")
+    }
+
     #[test]
     fn default_hotkey_is_option_space() {
-        assert_eq!(format_hotkey(&en(), &Hotkey::default()), "⌥ Space");
-        let fr = I18n::new(cv_i18n::Lang::Fr).expect("fr bundle");
-        assert_eq!(format_hotkey(&fr, &Hotkey::default()), "⌥ Espace");
+        assert_eq!(keys(&en(), &Hotkey::default()), ["⌥", "Space"]);
+        assert_eq!(keys(&fr(), &Hotkey::default()), ["⌥", "Espace"]);
     }
 
     #[test]
@@ -187,35 +180,56 @@ mod tests {
             shift: true,
             function: true,
         };
-        assert_eq!(format_hotkey(&en(), &hk(40, all)), "fn ⌃ ⌥ ⇧ ⌘ K");
-        let cmd = Modifiers {
-            command: true,
-            ..Modifiers::default()
-        };
-        assert_eq!(format_hotkey(&en(), &hk(2, cmd)), "⌘ D");
+        assert_eq!(keys(&en(), &hk(40, all)), ["⌃", "⌥", "⇧", "⌘", "fn", "K"]);
     }
 
     #[test]
-    fn keys_are_split_for_keycaps() {
-        let option_space = hk(
-            49,
-            Modifiers {
-                option: true,
-                ..Modifiers::default()
-            },
-        );
-        assert_eq!(hotkey_keys(&en(), &option_space), ["⌥", "Space"]);
-        assert_eq!(format_hotkey(&en(), &option_space), "⌥ Space");
-    }
-
-    #[test]
-    fn special_and_unknown_keys() {
+    fn named_keys_are_translated() {
         let none = Modifiers::default();
-        assert_eq!(format_hotkey(&en(), &hk(122, none)), "F1");
-        assert_eq!(format_hotkey(&en(), &hk(36, none)), "↩");
-        assert_eq!(format_hotkey(&en(), &hk(53, none)), "⎋");
-        assert_eq!(format_hotkey(&en(), &hk(126, none)), "↑");
-        assert_eq!(format_hotkey(&en(), &hk(999, none)), "#999");
+        assert_eq!(keys(&en(), &hk(122, none)), ["F1"]);
+        assert_eq!(keys(&en(), &hk(90, none)), ["F20"]);
+        assert_eq!(keys(&en(), &hk(99, none)), ["F3"]);
+        assert_eq!(keys(&en(), &hk(126, none)), ["↑"]);
+        assert_eq!(keys(&en(), &hk(53, none)), ["Esc"]);
+        assert_eq!(keys(&fr(), &hk(53, none)), ["Échap"]);
+        assert_eq!(keys(&fr(), &hk(36, none)), ["Retour"]);
+        assert_eq!(keys(&en(), &hk(76, none)), ["Enter"]);
+        assert_eq!(keys(&en(), &hk(121, none)), ["Page down"]);
+    }
+
+    #[test]
+    fn modifier_only_shortcuts_show_the_side() {
+        let none = Modifiers::default();
+        assert_eq!(keys(&en(), &hk(61, none)), ["⌥", "right"]);
+        assert_eq!(keys(&fr(), &hk(61, none)), ["⌥", "droite"]);
+        assert_eq!(keys(&en(), &hk(58, none)), ["⌥"]);
+        assert_eq!(keys(&en(), &hk(54, none)), ["⌘", "right"]);
+        assert_eq!(keys(&en(), &hk(63, none)), ["fn"]);
+        // The own flag of the key is not repeated.
+        let option = Modifiers {
+            option: true,
+            ..none
+        };
+        assert_eq!(keys(&en(), &hk(61, option)), ["⌥", "right"]);
+        let with_shift = Modifiers {
+            shift: true,
+            ..none
+        };
+        assert_eq!(keys(&en(), &hk(62, with_shift)), ["⇧", "⌃", "right"]);
+    }
+
+    #[test]
+    fn layout_labels_and_fallback() {
+        let none = Modifiers::default();
+        assert_eq!(keys(&en(), &hk(0, none)), ["Q"]);
+        assert_eq!(keys(&en(), &hk(999, none)), ["Key 999"]);
+        assert_eq!(keys(&fr(), &hk(999, none)), ["Touche 999"]);
+    }
+
+    #[test]
+    fn text_is_the_keys_joined() {
+        let option_space = Hotkey::default();
+        assert_eq!(keys(&en(), &option_space).join(" "), "⌥ Space");
     }
 
     #[test]

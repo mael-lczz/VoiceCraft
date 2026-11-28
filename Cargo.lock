@@ -929,6 +929,7 @@ dependencies = [
  "cv-domain",
  "cv-i18n",
  "cv-llm",
+ "cv-platform-macos",
  "cv-storage",
  "cv-transcription",
  "eframe",

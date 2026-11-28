@@ -80,7 +80,8 @@ const REC_H: f64 = 36.0;
 const RESTING_BAR: (f64, f64) = (38.0, 6.0);
 const RESTING_ZONE: (f64, f64) = (110.0, 26.0);
 const HOVER_H: f64 = 30.0;
-const BOTTOM_MARGIN: f64 = 12.0;
+/// Distance from the bottom of the usable screen area (above the Dock when it is shown).
+const BOTTOM_MARGIN: f64 = 26.0;
 const FRAME: f64 = 1.0 / 60.0;
 /// Waveform scroll step.
 const SHIFT_SECS: f64 = 0.045;

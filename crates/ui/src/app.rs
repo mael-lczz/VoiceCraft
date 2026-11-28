@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use cv_domain::MeetingId;
 use cv_domain::Settings;
-use cv_domain::app::{Command, FocusTarget, LiveState};
+use cv_domain::app::{Command, FocusTarget, LiveState, ShortcutCapture};
 use cv_domain::settings::UiLanguage;
 use cv_i18n::{Arg, I18n, Lang};
 use egui::{
@@ -335,6 +335,16 @@ impl eframe::App for CraftApp {
         if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+            if self.state.shortcut_capture == ShortcutCapture::Listening {
+                self.send(Command::CancelShortcutCapture);
+            }
+        }
+        // Recording a shortcut only makes sense in Settings › Dictation (the tab itself cancels
+        // when it is left); stop when another screen or the hidden window takes over.
+        if self.state.shortcut_capture == ShortcutCapture::Listening
+            && (self.section != Section::Settings || self.showing_onboarding())
+        {
+            self.send(Command::CancelShortcutCapture);
         }
         let t = theme::tokens(&ctx);
         let onboarding = self.showing_onboarding();

@@ -113,6 +113,8 @@ pub struct Core {
     model: ModelController,
     dictation: Sender<dictation::Input>,
     hotkey: Arc<Mutex<HotkeyMachine>>,
+    /// Set while the user records a new shortcut (Settings › Dictation).
+    capture: Capture,
     meeting: Mutex<Option<meeting::MeetingHandle>>,
     ai: ai::AiService,
 }
@@ -133,6 +135,7 @@ impl Core {
             model,
             dictation,
             hotkey,
+            capture: Capture::default(),
             meeting: Mutex::new(None),
             ai: ai::AiService::default(),
         };
@@ -150,6 +153,7 @@ impl Core {
         let sv = self.services.clone();
         let hotkey = self.hotkey.clone();
         let dictation = self.dictation.clone();
+        let capture = self.capture.clone();
         let _ = thread::Builder::new()
             .name("cv-permissions".into())
             .spawn(move || {
@@ -158,7 +162,13 @@ impl Core {
                     let mic = permission(permissions::microphone());
                     let ax = permission(permissions::accessibility());
                     if tap.is_none() && ax == Permission::Granted {
-                        tap = start_hotkey(hotkey.clone(), dictation.clone()).ok();
+                        tap = start_hotkey(
+                            hotkey.clone(),
+                            dictation.clone(),
+                            capture.clone(),
+                            sv.clone(),
+                        )
+                        .ok();
                     }
                     let active = tap.is_some();
                     let s = sv.state.get();
@@ -210,6 +220,27 @@ impl Core {
                     PrivacyPaneId::AudioCapture => PrivacyPane::AudioCapture,
                 };
                 permissions::open_privacy_pane(pane);
+            }
+            Command::StartShortcutCapture => {
+                use cv_domain::app::{ShortcutCapture, ShortcutRejection};
+                if !sv.state.get().hotkey_active {
+                    sv.set_state(|s| {
+                        s.shortcut_capture =
+                            ShortcutCapture::Rejected(ShortcutRejection::NoAccessibility)
+                    });
+                } else if let Ok(mut slot) = self.capture.lock() {
+                    if let Ok(mut h) = self.hotkey.lock() {
+                        h.reset();
+                    }
+                    *slot = Some(cv_dictation::ShortcutRecorder::new());
+                    sv.set_state(|s| s.shortcut_capture = ShortcutCapture::Listening);
+                }
+            }
+            Command::CancelShortcutCapture => {
+                if let Ok(mut slot) = self.capture.lock() {
+                    *slot = None;
+                }
+                sv.set_state(|s| s.shortcut_capture = cv_domain::app::ShortcutCapture::Idle);
             }
             Command::ToggleDictation => {
                 let _ = self.dictation.send(dictation::Input::Toggle);
@@ -313,11 +344,34 @@ impl Core {
     }
 }
 
+/// Shared slot for the shortcut recorder (`Some` while recording a new shortcut).
+pub type Capture = Arc<Mutex<Option<cv_dictation::ShortcutRecorder>>>;
+
+/// While a shortcut is being recorded, key events go to the recorder (and are swallowed so
+/// they do not type anything); otherwise they drive the dictation shortcut.
 fn start_hotkey(
     machine: Arc<Mutex<HotkeyMachine>>,
     dictation: Sender<dictation::Input>,
+    capture: Capture,
+    sv: Services,
 ) -> Result<HotkeyTap, cv_platform_macos::hotkey::HotkeyError> {
+    use cv_dictation::RecorderOutcome;
+    use cv_domain::app::ShortcutCapture;
     HotkeyTap::start(Box::new(move |ev| {
+        if let Ok(mut slot) = capture.lock()
+            && let Some(recorder) = slot.as_mut()
+        {
+            if let Some(outcome) = recorder.on_event(ev) {
+                *slot = None;
+                let state = match outcome {
+                    RecorderOutcome::Captured(h) => ShortcutCapture::Captured(h),
+                    RecorderOutcome::Rejected(r) => ShortcutCapture::Rejected(r),
+                    RecorderOutcome::Cancelled => ShortcutCapture::Idle,
+                };
+                sv.set_state(|s| s.shortcut_capture = state);
+            }
+            return ev.kind != cv_platform_macos::hotkey::KeyKind::FlagsChanged;
+        }
         let Ok(mut m) = machine.lock() else {
             return false;
         };
