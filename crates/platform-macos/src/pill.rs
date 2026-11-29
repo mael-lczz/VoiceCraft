@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use std::f64::consts::PI;
 use std::ptr::NonNull;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Instant;
 
 use block2::RcBlock;
@@ -897,15 +898,52 @@ fn draw_wave(m: &Model, levels: &[f32], mid: NSPoint, t: f64, g: Wave) {
 // ---------------------------------------------------------------------------------------------
 // Panel and frame loop
 
+/// Where the pill sits along the bottom of the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PillAnchor {
+    Left,
+    Center,
+    Right,
+}
+
+/// Current anchor (0 = left, 1 = centre, 2 = right).
+static ANCHOR: AtomicU8 = AtomicU8::new(1);
+/// Distance from the screen side when the pill sits on the left or the right.
+const SIDE_MARGIN: f64 = 28.0;
+
+/// Moves the pill to the left, the centre or the right of the bottom of the screen.
+pub fn set_anchor(anchor: PillAnchor) {
+    let value = match anchor {
+        PillAnchor::Left => 0,
+        PillAnchor::Center => 1,
+        PillAnchor::Right => 2,
+    };
+    if ANCHOR.swap(value, Ordering::Relaxed) != value {
+        // One frame puts the panel at its new place.
+        on_main(|_| ensure_timer());
+    }
+}
+
+/// X of a pill `width` wide in a screen area starting at `left` and `screen_width` wide.
+fn anchored_x(anchor: u8, left: f64, screen_width: f64, width: f64) -> f64 {
+    let x = match anchor {
+        0 => left + SIDE_MARGIN,
+        2 => left + screen_width - width - SIDE_MARGIN,
+        _ => left + (screen_width - width) / 2.0,
+    };
+    x.round()
+}
+
 fn place(ui: &Ui, mtm: MainThreadMarker, size: (f64, f64)) {
     if size.0 < 1.0 || size.1 < 1.0 {
         ui.panel.orderOut(None);
         return;
     }
+    let anchor = ANCHOR.load(Ordering::Relaxed);
     let screen = NSScreen::mainScreen(mtm).map(|s| s.visibleFrame());
     let origin = screen.map_or(NSPoint::new(0.0, 0.0), |vf| {
         NSPoint::new(
-            (vf.origin.x + (vf.size.width - size.0) / 2.0).round(),
+            anchored_x(anchor, vf.origin.x, vf.size.width, size.0),
             vf.origin.y + BOTTOM_MARGIN,
         )
     });
@@ -1131,4 +1169,17 @@ pub fn preview_png(
         rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
     };
     data.is_some_and(|d| std::fs::write(path, d.to_vec()).is_ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SIDE_MARGIN, anchored_x};
+
+    #[test]
+    fn the_pill_sits_left_centre_or_right_of_the_screen_area() {
+        // A 1000 pt wide area starting at x = 100, a pill 200 pt wide.
+        assert_eq!(anchored_x(0, 100.0, 1000.0, 200.0), 100.0 + SIDE_MARGIN);
+        assert_eq!(anchored_x(1, 100.0, 1000.0, 200.0), 500.0);
+        assert_eq!(anchored_x(2, 100.0, 1000.0, 200.0), 900.0 - SIDE_MARGIN);
+    }
 }

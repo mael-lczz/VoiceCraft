@@ -17,15 +17,17 @@ use cv_audio::capture::Recorder;
 use cv_audio::level::{is_speech_with, threshold_for};
 use cv_audio::resample::Resampler;
 use cv_audio::segment::{LiveSegment, LiveSegmenter};
-use cv_domain::app::{FocusTarget, LiveMeeting, Permission};
+use cv_domain::app::{AiTask, Command, FocusTarget, LiveMeeting, Permission};
 use cv_domain::{ActivityKind, MeetingId, SegmentId};
 use cv_platform_macos::system_audio::SystemAudioTap;
+use cv_storage::diagnostic::log;
 use cv_storage::{MeetingStatus, NewMeeting, NewSegment, SegmentSource};
 use cv_transcription::tokenizer::join_words;
 
 use super::engine::{Priority, TranscribeResult};
 use super::recording::{self, MeetingRecorder};
 use super::speakers::SpeakerWorker;
+use super::tidy::Tidy;
 use super::{Services, echo, menu, now_ms};
 
 const RATE: usize = 16_000;
@@ -86,8 +88,10 @@ pub fn start(sv: &Services) -> Option<MeetingHandle> {
         .spawn(move || run(&sv2, id, started, &stop, &muted));
     if spawned.is_err() {
         let _ = sv.storage.update_meeting_status(id, MeetingStatus::Failed);
+        log("meeting", "could not start the meeting thread");
         return None;
     }
+    log("meeting", &format!("meeting {} started", id.0));
     sv.set_state(|s| {
         s.meeting = Some(LiveMeeting {
             id,
@@ -113,7 +117,13 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     let settings = sv.settings();
     let threshold = threshold_for(settings.dictation.sensitivity);
 
-    let mut mic = Recorder::start(settings.dictation.microphone_uid.as_deref()).ok();
+    let mut mic = match Recorder::start(settings.dictation.microphone_uid.as_deref()) {
+        Ok(m) => Some(m),
+        Err(e) => {
+            log("meeting", &format!("microphone unavailable: {e}"));
+            None
+        }
+    };
     let mut mic_seg = segmenter(threshold);
     // Audio kept on disk (setting): stereo, microphone left, system audio right.
     let mut recorder = settings
@@ -121,6 +131,9 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         .keep_audio
         .then(|| MeetingRecorder::create(&sv.paths, id))
         .flatten();
+    if settings.meetings.keep_audio && recorder.is_none() {
+        log("meeting", "the recording file could not be created");
+    }
 
     // Without the System Audio Recording permission a tap only delivers silence: ask for it
     // the first time, and (re)start the tap once it is granted.
@@ -130,7 +143,9 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         super::request_system_audio(sv);
     }
     let start_tap = || {
-        let tap = SystemAudioTap::start().ok()?;
+        let tap = SystemAudioTap::start()
+            .map_err(|e| log("meeting", &format!("system audio unavailable: {e}")))
+            .ok()?;
         let resampler = Resampler::new(tap.sample_rate()).ok()?;
         Some((tap, resampler))
     };
@@ -148,6 +163,7 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     show_tap(tap.is_some(), tap_authorized);
     let mut last_permission_check = Instant::now();
 
+    let tidy = Tidy::new(sv);
     let mut pending: Vec<Pending> = Vec::new();
     let mut recent: Vec<Recent> = Vec::new();
     let mut late: Vec<LateSpeaker> = Vec::new();
@@ -235,6 +251,7 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         collect(
             sv,
             id,
+            &tidy,
             &mut pending,
             &mut recent,
             &mut late,
@@ -265,6 +282,7 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     collect(
         sv,
         id,
+        &tidy,
         &mut pending,
         &mut recent,
         &mut late,
@@ -276,12 +294,72 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         .set_meeting_end(id, i64::try_from(now_ms()).unwrap_or(0));
     let _ = sv.storage.update_meeting_status(id, MeetingStatus::Done);
     sv.data_changed();
+    log(
+        "meeting",
+        &format!(
+            "meeting {} finished (system audio: {}, recording kept: {recorded})",
+            id.0,
+            if filter_echo { "yes" } else { "no" }
+        ),
+    );
+    summarize_when_finished(sv, id);
     // Compress the recording (a minute or so for a long meeting) once the meeting is usable.
-    if recorded {
-        recording::compress(&sv.paths, id);
+    if recorded && !recording::compress(&sv.paths, id) {
+        log(
+            "meeting",
+            "the recording could not be compressed (kept as WAV)",
+        );
     }
     recording::prune(sv);
     sv.data_changed();
+}
+
+/// Fewest words in a transcript worth an automatic summary.
+const AUTO_SUMMARY_MIN_WORDS: usize = 40;
+
+/// Asks for the summary of a finished meeting when "Summary at the end" is on, the meeting has
+/// none yet, says enough, the AI provider has what it needs and no other AI task runs.
+pub fn summarize_when_finished(sv: &Services, id: MeetingId) {
+    let settings = sv.settings();
+    if !settings.meetings.auto_summary {
+        return;
+    }
+    let state = sv.state.get();
+    if !state.api_keys.get(settings.ai.provider) {
+        log(
+            "summary",
+            "automatic summary skipped: no API key for the provider",
+        );
+        return;
+    }
+    let busy = matches!(
+        state.ai,
+        Some(
+            AiTask::Summarizing { .. }
+                | AiTask::Merging { .. }
+                | AiTask::Answering { .. }
+                | AiTask::AnsweringAll { .. }
+        )
+    );
+    let has_summary = sv
+        .storage
+        .get_meeting(id)
+        .is_ok_and(|m| m.summary.as_deref().is_some_and(|s| !s.trim().is_empty()));
+    let words: usize = sv
+        .storage
+        .list_segments(id)
+        .unwrap_or_default()
+        .iter()
+        .map(|s| s.text.split_whitespace().count())
+        .sum();
+    if busy || has_summary || words < AUTO_SUMMARY_MIN_WORDS {
+        return;
+    }
+    log("summary", &format!("automatic summary of meeting {}", id.0));
+    let _ = sv.commands.send(Command::Summarize {
+        meeting: id,
+        prompt: None,
+    });
 }
 
 /// A line saved recently, kept to filter microphone echo.
@@ -313,9 +391,11 @@ fn their_text(recent: &[Recent], range: (i64, i64), extra: Option<(&str, (i64, i
 
 /// Saves finished transcriptions; with `wait`, blocks until all are done. With `filter_echo`
 /// (system audio captured), "Me" lines that repeat what "Them" just said are dropped.
+#[allow(clippy::too_many_arguments)]
 fn collect(
     sv: &Services,
     id: MeetingId,
+    tidy: &Tidy,
     pending: &mut Vec<Pending>,
     recent: &mut Vec<Recent>,
     late: &mut Vec<LateSpeaker>,
@@ -332,7 +412,7 @@ fn collect(
         match result {
             None => !wait,
             Some(Ok(words)) => {
-                let text = join_words(&words);
+                let text = tidy.line(&join_words(&words));
                 if text.trim().is_empty() {
                     return false;
                 }

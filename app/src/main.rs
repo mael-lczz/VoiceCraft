@@ -68,6 +68,7 @@ fn run_app() -> anyhow::Result<()> {
         .migrate_legacy_root()
         .context("moving data from the former app name")?;
     paths.ensure_dirs().context("data folder")?;
+    start_diagnostic_log(&paths);
     let storage = Arc::new(Storage::open(&paths).context("database")?);
     let settings: Settings = load_settings(&paths).unwrap_or_default();
     let system_lang = Lang::from_locale(&shell::preferred_language());
@@ -99,7 +100,6 @@ fn run_app() -> anyhow::Result<()> {
         commands: commands.clone(),
     };
 
-    shell::on_main_later(shell::set_accessory_app);
     updates::start(&services);
     core::Core::start(services, command_rx)?;
 
@@ -114,6 +114,42 @@ fn run_app() -> anyhow::Result<()> {
         app_version: VERSION,
     })
     .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// Opens the diagnostic log and records crashes in it (where, and the message: never data).
+fn start_diagnostic_log(paths: &AppPaths) {
+    use cv_storage::diagnostic::log;
+    cv_storage::diagnostic::init(paths);
+    log(
+        "app",
+        &format!(
+            "VoiceCraft {VERSION} started (macOS {}, {})",
+            shell::macos_version(),
+            std::env::consts::ARCH
+        ),
+    );
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current();
+        let place = info
+            .location()
+            .map(|l| format!("{}:{}", l.file(), l.line()))
+            .unwrap_or_default();
+        let message = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_owned())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        log(
+            "crash",
+            &format!(
+                "thread {} stopped at {place}: {message}",
+                thread.name().unwrap_or("?")
+            ),
+        );
+        default_hook(info);
+    }));
 }
 
 #[allow(clippy::print_stdout)] // command-line tool: the transcription is the output

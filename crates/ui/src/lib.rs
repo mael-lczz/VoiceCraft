@@ -3,6 +3,7 @@
 
 mod app;
 mod panel;
+mod player;
 pub use eframe::egui;
 
 pub mod format;

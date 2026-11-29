@@ -488,6 +488,7 @@ fn behaviour(ui: &mut Ui, app: &mut CraftApp) {
             s.dictation.light_cleanup = v;
         },
     );
+    switch_hint(ui, &app.t("settings-light-cleanup-hint"));
     let label = app.t("settings-voice-commands");
     toggle(
         ui,
@@ -509,6 +510,32 @@ fn behaviour(ui: &mut Ui, app: &mut CraftApp) {
         },
     );
     switch_hint(ui, &app.t("settings-show-pill-hint"));
+    pill_position(ui, app);
+}
+
+/// Where the pill sits at the bottom of the screen: left, centre or right.
+fn pill_position(ui: &mut Ui, app: &mut CraftApp) {
+    use cv_domain::settings::PillPosition;
+    let t = crate::theme::tokens(ui.ctx());
+    let label = app.t("settings-pill-position");
+    let options: Vec<(PillPosition, String)> = PillPosition::ALL
+        .into_iter()
+        .map(|p| {
+            let key = match p {
+                PillPosition::Left => "settings-pill-position-left",
+                PillPosition::Center => "settings-pill-position-center",
+                PillPosition::Right => "settings-pill-position-right",
+            };
+            (p, app.t(key))
+        })
+        .collect();
+    let current = app.settings.dictation.pill_position;
+    let chosen = widgets::form_row(ui, &t, &label, None, |ui, _| {
+        widgets::dropdown(ui, "pill-position", &label, &current, &options)
+    });
+    if let Some(position) = chosen {
+        app.edit_settings(|s| s.dictation.pill_position = position);
+    }
 }
 
 fn languages(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {

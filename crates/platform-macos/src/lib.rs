@@ -9,6 +9,7 @@ pub mod media_file;
 pub mod paste;
 pub mod permissions;
 pub mod pill;
+pub mod player;
 pub mod shell;
 pub mod sparkle;
 pub mod system_audio;

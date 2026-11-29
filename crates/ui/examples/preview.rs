@@ -208,13 +208,35 @@ fn seed_meetings(storage: &Storage, paths: &AppPaths) -> Result<(), Box<dyn std:
     })?;
     storage.set_meeting_end(second, now - 1_800_000)?;
     storage.update_meeting_status(second, MeetingStatus::Done)?;
-    // Fake recordings so the "Audio" tag, the recording card and Settings show something.
+    // Silent recordings so the "Audio" tag, the recording card, the player and Settings
+    // show something.
     for (id, bytes) in [(first, 42_000_000), (second, 18_500_000)] {
         let dir = paths.meeting_audio(id);
         std::fs::create_dir_all(&dir)?;
-        std::fs::write(dir.join("recording.m4a"), vec![0u8; bytes])?;
+        std::fs::write(dir.join("recording.wav"), silent_wav(bytes))?;
     }
     Ok(())
+}
+
+/// A playable WAV file (16 kHz mono 16-bit silence) of about `bytes` bytes.
+fn silent_wav(bytes: usize) -> Vec<u8> {
+    let data = u32::try_from(bytes.saturating_sub(44) & !1).unwrap_or(u32::MAX - 1);
+    let rate: u32 = 16_000;
+    let mut out = Vec::with_capacity(44 + data as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16_u32.to_le_bytes());
+    out.extend_from_slice(&1_u16.to_le_bytes()); // PCM
+    out.extend_from_slice(&1_u16.to_le_bytes()); // mono
+    out.extend_from_slice(&rate.to_le_bytes());
+    out.extend_from_slice(&(rate * 2).to_le_bytes());
+    out.extend_from_slice(&2_u16.to_le_bytes());
+    out.extend_from_slice(&16_u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data.to_le_bytes());
+    out.resize(44 + data as usize, 0);
+    out
 }
 
 /// Minimal error alias so the example needs no extra dependency.

@@ -26,7 +26,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Annulation par Échap | Échap annule la dictée en cours ; il n'est capturé que pendant une session de dictée. Raccourci d'annulation personnalisé prévu en 0.2+. | 0.1 | ✅ |
 | Collage dans l'application active | Le texte est placé dans le presse-papiers, puis ⌘V est simulé par CGEvent vers le processus cible (touche V résolue selon la disposition du clavier). Le presse-papiers est restauré après 750 ms. Si l'application ou le champ actif a changé, si l'accessibilité est absente ou si le presse-papiers a changé entre-temps, le texte est seulement copié. | 0.1 | ✅ |
 | Espace après collage, copie seule | Options : ajouter une espace après le texte collé ; ne faire que la copie dans le presse-papiers. | 0.1 | ✅ |
-| Nettoyage léger | Retire les hésitations, bégaiements et autocorrections. Anglais seulement. | 0.1 | ✅ |
+| Nettoyage léger | Retire les hésitations et les mots répétés par erreur. Anglais (0.1) et français (0.4) ; s'applique aussi aux réunions. | 0.1 | ✅ |
 | Nettoyage moyen (LLM) | Réécriture du texte par le fournisseur de nettoyage configuré, avec garde-fous. | 0.2 | ✅ |
 | Commandes vocales (« comma », « new line », « scratch that », @, #, %, domaines) | Transforme les commandes dictées en ponctuation, sauts de ligne ou symboles. Anglais seulement. | 0.1 | ✅ |
 | Nombres dictés → chiffres | Convertit les nombres dictés en chiffres, dans toutes les langues à espaces. | 0.2 | ✅ |
@@ -46,7 +46,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 
 | Fonctionnalité | Comportement attendu | Cible | Statut |
 |---|---|---|---|
-| Panneau flottant non activant | Position bas centre, gauche ou droite ; visible sur tous les Spaces. *v0.1 : position bas-centre uniquement.* | 0.1 | 🟨 |
+| Panneau flottant non activant | Position bas centre, gauche ou droite (réglage, 0.4) ; visible sur tous les Spaces. | 0.1 | ✅ |
 | Barre d'outils au survol | Au repos, petite pilule. Au survol : micro, démarrer une réunion, ouvrir les notes. Interface épurée. *reportée (DECISIONS D27).* | 0.2 | ✅ |
 | Pilule pendant une réunion | Discrète : une petite onde sonore qui suit le son de la réunion, sans point rouge ni texte (le minuteur s'affiche au survol). Clic, clic droit ou action VoiceOver : réaffiche le panneau flottant de la réunion. N'arrête jamais l'enregistrement. | 0.1 | ✅ |
 | Cartes d'état | Cartes avec compte à rebours pour l'échec, la dictée non collée (bouton « Copier ») et la dictée annulée (bouton « Annuler »). *v0.1 : messages courts dans la pilule ; le bouton Copier sur la carte arrive en 0.2 (le texte est déjà dans le presse-papiers).* | 0.1 | 🟨 |
@@ -112,7 +112,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Permissions : micro, accessibilité | Statut de chaque permission, avec bouton d'autorisation. | 0.1 | ✅ |
 | Permission d'enregistrement audio système | État affiché (onboarding, Réglages › Autorisations), demandée à la première réunion ; le panneau flottant prévient quand seul le micro est enregistré. | 0.1 | ✅ |
 | Permissions d'automatisation, d'enregistrement d'écran, de reconnaissance vocale | Demandées selon les fonctionnalités activées. | 0.2+ | ⬜ |
-| Ouvrir au démarrage, afficher dans le Dock | Options gérées via SMAppService. *v0.2 : ouverture au démarrage ; le choix du Dock reste à faire.* | 0.2 | 🟨 |
+| Ouvrir au démarrage, afficher dans le Dock | Ouverture au démarrage via SMAppService (0.2) ; affichage dans le Dock, un clic sur l'icône rouvre la fenêtre (0.4). | 0.2 | ✅ |
 | Toasts | Notifications brèves affichées dans la pilule. | 0.1 | ✅ |
 | Serveur MCP (« Connected apps ») | Serveur stdio JSON-RPC (`--mcp`) exposant `list_meetings`, `get_meeting`, `search_meetings` ; désactivé par défaut. | 0.2+ | ⬜ |
 | CLI de développement | Sous-ensemble : `--transcribe-file` pour transcrire un fichier. | 0.1 | ✅ |
@@ -148,3 +148,6 @@ Prévu pour la v0.2 (demandes ajoutées le 2026-11-27) : **prénom de l'utilisat
 
 ## v0.3 (2026-11-28)
 Aperçu en direct (désactivable), identification des locuteurs, onglet Chat dans le panneau flottant, export PDF, sauvegarde et restauration, recherche globale ⌘K, dernières dictées dans la barre de menus. Gardés de côté : dossiers et étiquettes de réunions, annulation d'écho acoustique.
+
+## v0.4 (2026-11-29)
+Récupération des réunions interrompues (plantage, Mac éteint), journal de diagnostic copiable (Réglages › Général › Aide), écoute de l'enregistrement à partir d'une ligne, correction des lignes avec ajout au vocabulaire, retranscription d'une réunion, résumé automatique en fin de réunion, nettoyage léger en français, vocabulaire appliqué aux réunions, position de la pilule, icône dans le Dock, pilule au repos moins active. Non retenus : liste de tâches, dossiers de réunions, annulation d'écho acoustique, raccourci « recoller », indices de vocabulaire pour le modèle, filtre d'alphabet.

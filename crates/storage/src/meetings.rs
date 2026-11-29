@@ -402,6 +402,84 @@ impl Storage {
         Ok(())
     }
 
+    /// Corrects a segment: its text, who said it (`source`) and, for the other participants,
+    /// which speaker. Returns whether the segment existed.
+    pub fn update_segment(
+        &self,
+        id: SegmentId,
+        text: &str,
+        source: SegmentSource,
+        speaker: Option<u32>,
+    ) -> Result<bool, StorageError> {
+        let conn = self.conn()?;
+        let speaker = if source == SegmentSource::Me {
+            None
+        } else {
+            speaker
+        };
+        Ok(conn.execute(
+            "UPDATE meeting_segments SET text = ?1, source = ?2, speaker = ?3 WHERE id = ?4",
+            params![text, source.as_str(), speaker, id.0],
+        )? > 0)
+    }
+
+    /// Replaces every segment of a meeting in one transaction (a new transcription of its
+    /// recording). The names given to speakers are dropped: the new speaker numbers may not
+    /// match the old ones.
+    pub fn replace_segments(
+        &self,
+        meeting: MeetingId,
+        segments: &[NewSegment],
+    ) -> Result<(), StorageError> {
+        let mut conn = self.conn()?;
+        let tx = conn.transaction()?;
+        if fetch_meeting(&tx, meeting).is_err() {
+            return Err(StorageError::MeetingNotFound(meeting));
+        }
+        tx.execute(
+            "DELETE FROM meeting_segments WHERE meeting_id = ?1",
+            [meeting.0],
+        )?;
+        tx.execute(
+            "DELETE FROM meeting_speakers WHERE meeting_id = ?1",
+            [meeting.0],
+        )?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT INTO meeting_segments (meeting_id, source, start_ms, end_ms, text, speaker)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?;
+            for s in segments {
+                stmt.execute(params![
+                    meeting.0,
+                    s.source.as_str(),
+                    s.start_ms,
+                    s.end_ms,
+                    s.text,
+                    s.speaker
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Meetings left recording or transcribing (the app stopped before they were finished),
+    /// oldest first.
+    pub fn unfinished_meetings(&self) -> Result<Vec<Meeting>, StorageError> {
+        let conn = self.conn()?;
+        let sql = format!(
+            "SELECT {COLS} FROM meetings WHERE status IN ('recording', 'transcribing')
+             ORDER BY started_at, id"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let mut out = Vec::new();
+        for row in stmt.query_map([], map_meeting)? {
+            out.push(row??);
+        }
+        Ok(out)
+    }
+
     /// Deletes one segment (e.g. a microphone echo of the other participants).
     pub fn delete_segment(&self, id: SegmentId) -> Result<bool, StorageError> {
         let conn = self.conn()?;
@@ -572,6 +650,93 @@ mod tests {
             .query_row("SELECT count(*) FROM meeting_speakers", [], |r| r.get(0))
             .unwrap();
         assert_eq!(n, 0);
+    }
+
+    #[test]
+    fn corrects_a_segment_and_me_has_no_speaker() {
+        let (_t, s) = store();
+        let m = meeting(&s, "M", 0, None);
+        seg(&s, m, SegmentSource::Them, 0, 1000, "helo");
+        let id = s.list_segments(m).unwrap()[0].id;
+        assert!(
+            s.update_segment(id, "hello", SegmentSource::Them, Some(2))
+                .unwrap()
+        );
+        let got = &s.list_segments(m).unwrap()[0];
+        assert_eq!(
+            (got.text.as_str(), got.source, got.speaker),
+            ("hello", SegmentSource::Them, Some(2))
+        );
+        assert!(
+            s.update_segment(id, "hello", SegmentSource::Me, Some(2))
+                .unwrap()
+        );
+        let got = &s.list_segments(m).unwrap()[0];
+        assert_eq!((got.source, got.speaker), (SegmentSource::Me, None));
+        assert!(
+            !s.update_segment(SegmentId(9999), "x", SegmentSource::Me, None)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn replace_segments_swaps_all_lines_and_forgets_speaker_names() {
+        let (_t, s) = store();
+        let m = meeting(&s, "M", 0, None);
+        let other = meeting(&s, "Other", 0, None);
+        seg(&s, m, SegmentSource::Me, 0, 1000, "old");
+        seg(&s, other, SegmentSource::Me, 0, 1000, "kept");
+        s.set_speaker_name(m, 0, "Ana").unwrap();
+        let new = |a: i64, text: &str, source| NewSegment {
+            meeting_id: m,
+            source,
+            start_ms: a,
+            end_ms: a + 500,
+            text: text.into(),
+            speaker: (source == SegmentSource::Them).then_some(1),
+        };
+        s.replace_segments(
+            m,
+            &[
+                new(2000, "second", SegmentSource::Them),
+                new(0, "first", SegmentSource::Me),
+            ],
+        )
+        .unwrap();
+        let texts: Vec<_> = s
+            .list_segments(m)
+            .unwrap()
+            .into_iter()
+            .map(|x| (x.text, x.speaker))
+            .collect();
+        assert_eq!(
+            texts,
+            vec![("first".into(), None), ("second".into(), Some(1))]
+        );
+        assert!(s.speaker_names(m).unwrap().is_empty());
+        assert_eq!(s.list_segments(other).unwrap()[0].text, "kept");
+        assert!(matches!(
+            s.replace_segments(MeetingId(999), &[]),
+            Err(StorageError::MeetingNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn unfinished_meetings_are_the_recording_and_transcribing_ones() {
+        let (_t, s) = store();
+        let a = meeting(&s, "A", 10, None);
+        let b = meeting(&s, "B", 5, None);
+        let c = meeting(&s, "C", 1, None);
+        s.update_meeting_status(b, MeetingStatus::Transcribing)
+            .unwrap();
+        s.update_meeting_status(c, MeetingStatus::Done).unwrap();
+        let ids: Vec<_> = s
+            .unfinished_meetings()
+            .unwrap()
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        assert_eq!(ids, vec![b, a]);
     }
 
     #[test]

@@ -31,8 +31,20 @@ pub(crate) fn failure(e: &LlmError) -> FailureKind {
 /// Records the provider's explanation of an error for the UI, and returns its category.
 pub(crate) fn report(sv: &Services, e: &LlmError) -> FailureKind {
     let detail = e.detail();
+    let kind = failure(e);
+    let provider = sv.settings().ai.provider;
+    cv_storage::diagnostic::log(
+        "ai",
+        &format!(
+            "{provider:?} failed: {kind:?}{}",
+            detail
+                .as_deref()
+                .map(|d| format!(" ({})", d.chars().take(300).collect::<String>()))
+                .unwrap_or_default()
+        ),
+    );
     sv.state.update(|s| s.ai_error_detail = detail);
-    failure(e)
+    kind
 }
 
 /// API key of a provider, from the Keychain.

@@ -15,8 +15,21 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
     user_name(ui, app, view, t);
     appearance(ui, app, t);
     login_item(ui, app, t);
+    let label = app.t("settings-show-in-dock");
+    toggle(
+        ui,
+        app,
+        &label,
+        |s| s.show_in_dock,
+        |s, v| {
+            s.show_in_dock = v;
+        },
+    );
+    super::switch_hint(ui, &app.t("settings-show-in-dock-hint"));
     widgets::section_header(ui, t, &app.t("settings-updates"));
     updates(ui, app, t);
+    widgets::section_header(ui, t, &app.t("settings-diagnostic"));
+    super::diagnostic::show(ui, app, t);
     widgets::section_header(ui, t, &app.t("settings-about"));
     about(ui, app, view, t);
 }

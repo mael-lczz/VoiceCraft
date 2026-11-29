@@ -103,6 +103,22 @@ pub struct DictationSettings {
     pub lower_volume: bool,
     /// Show the words recognised so far in the pill while dictating.
     pub live_preview: bool,
+    /// Where the pill sits at the bottom of the screen.
+    pub pill_position: PillPosition,
+}
+
+/// Where the recording pill sits at the bottom of the screen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PillPosition {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
+impl PillPosition {
+    pub const ALL: [Self; 3] = [Self::Left, Self::Center, Self::Right];
 }
 
 /// Kind of app the dictation goes to, from its bundle identifier.
@@ -291,6 +307,7 @@ impl Default for DictationSettings {
             press_enter: PressEnter::default(),
             lower_volume: true,
             live_preview: true,
+            pill_position: PillPosition::Center,
         }
     }
 }
@@ -321,6 +338,9 @@ pub struct MeetingSettings {
     pub keep_audio: bool,
     /// Recordings older than this many days are deleted; `None` = keep until deleted by hand.
     pub audio_retention_days: Option<u32>,
+    /// Write the summary by itself when a meeting (or a transcribed file) is finished, with the
+    /// AI provider of the settings.
+    pub auto_summary: bool,
 }
 
 /// Retention periods offered in the settings (`None` = forever).
@@ -341,6 +361,7 @@ impl Default for MeetingSettings {
             identify_speakers: true,
             keep_audio: true,
             audio_retention_days: None,
+            auto_summary: true,
         }
     }
 }
@@ -517,6 +538,8 @@ pub struct Settings {
     pub user_name: String,
     /// Speech recognition model (open-source Parakeet models only).
     pub transcription_model: TranscriptionModel,
+    /// Show VoiceCraft in the Dock (otherwise only in the menu bar).
+    pub show_in_dock: bool,
 }
 
 /// Open-source speech recognition models VoiceCraft can run (Core ML, on the Mac).
@@ -563,6 +586,7 @@ impl Default for Settings {
             onboarding_done: false,
             user_name: String::new(),
             transcription_model: TranscriptionModel::default(),
+            show_in_dock: false,
         }
     }
 }
@@ -588,6 +612,9 @@ mod tests {
         assert_eq!(d.max_duration_secs, 600);
         assert_eq!(d.dictation_languages, ["fr", "en"]);
         assert!(d.show_resting_pill);
+        assert_eq!(d.pill_position, PillPosition::Center);
+        assert!(!s.show_in_dock);
+        assert!(s.meetings.auto_summary);
         assert!(s.meetings.capture_system_audio);
         assert!(s.meetings.keep_audio);
         assert_eq!(s.meetings.audio_retention_days, None);

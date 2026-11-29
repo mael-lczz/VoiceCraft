@@ -84,6 +84,11 @@ impl AppPaths {
         self.root.join("meeting-audio").join(id.to_string())
     }
 
+    /// Diagnostic log folder (events and errors, never what was said).
+    pub fn logs(&self) -> PathBuf {
+        self.root.join("logs")
+    }
+
     /// Audio of dictations that could not be transcribed, kept for "Retry".
     pub fn failed_dictations(&self) -> PathBuf {
         self.root.join("failed-dictations")

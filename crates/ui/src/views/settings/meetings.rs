@@ -44,6 +44,17 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
         },
     );
     super::switch_hint(ui, &app.t("settings-identify-speakers-hint"));
+    let label = app.t("settings-auto-summary");
+    toggle(
+        ui,
+        app,
+        &label,
+        |s| s.meetings.auto_summary,
+        |s, v| {
+            s.meetings.auto_summary = v;
+        },
+    );
+    super::switch_hint(ui, &app.t("settings-auto-summary-hint"));
     summary_language(ui, app, t);
 
     widgets::section_header(ui, t, &app.t("settings-provider"));

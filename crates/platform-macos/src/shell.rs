@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::sync::OnceLock;
 
 use objc2::rc::Retained;
-use objc2::runtime::NSObject;
+use objc2::runtime::{AnyObject, NSObject};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSImage, NSMenu, NSMenuItem, NSStatusBar,
@@ -29,6 +29,73 @@ pub fn on_main(f: impl FnOnce(MainThreadMarker) + Send + 'static) {
 pub fn set_accessory_app(mtm: MainThreadMarker) {
     NSApplication::sharedApplication(mtm)
         .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+}
+
+type ReopenCallback = Box<dyn Fn() + Send + Sync>;
+static REOPEN_CALLBACK: OnceLock<ReopenCallback> = OnceLock::new();
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "CVReopenHandler"]
+    struct ReopenHandler;
+
+    impl ReopenHandler {
+        /// The "reopen" Apple event: the Dock icon was clicked while the app runs.
+        #[unsafe(method(handleReopen:withReplyEvent:))]
+        fn handle_reopen(&self, _event: &AnyObject, _reply: &AnyObject) {
+            if let Some(cb) = REOPEN_CALLBACK.get() {
+                cb();
+            }
+        }
+    }
+);
+
+thread_local! {
+    static REOPEN_HANDLER: RefCell<Option<Retained<ReopenHandler>>> = const { RefCell::new(None) };
+}
+
+/// Shows the app in the Dock (`true`) or only in the menu bar (`false`). The first call
+/// installs `on_reopen`, run on the main thread when the Dock icon is clicked.
+pub fn set_dock_visible(visible: bool, on_reopen: impl Fn() + Send + Sync + 'static) {
+    let _ = REOPEN_CALLBACK.set(Box::new(on_reopen));
+    // Later, not now: at launch the window library sets its own policy once the loop runs.
+    on_main_later(move |mtm| {
+        REOPEN_HANDLER.with(|h| {
+            if h.borrow().is_some() {
+                return;
+            }
+            let this = ReopenHandler::alloc(mtm).set_ivars(());
+            // SAFETY: plain NSObject initialisation.
+            let handler: Retained<ReopenHandler> = unsafe { msg_send![super(this), init] };
+            // 'aevt' / 'rapp' (kCoreEventClass / kAEReopenApplication).
+            const CORE_EVENT_CLASS: u32 = u32::from_be_bytes(*b"aevt");
+            const REOPEN_APPLICATION: u32 = u32::from_be_bytes(*b"rapp");
+            // SAFETY: the handler implements the selector with the expected two object
+            // arguments, and is kept alive for the whole session (REOPEN_HANDLER).
+            unsafe {
+                let manager = objc2_foundation::NSAppleEventManager::sharedAppleEventManager();
+                let target: &AnyObject = &handler;
+                let _: () = msg_send![
+                    &*manager,
+                    setEventHandler: target,
+                    andSelector: sel!(handleReopen:withReplyEvent:),
+                    forEventClass: CORE_EVENT_CLASS,
+                    andEventID: REOPEN_APPLICATION
+                ];
+            }
+            *h.borrow_mut() = Some(handler);
+        });
+        let policy = if visible {
+            NSApplicationActivationPolicy::Regular
+        } else {
+            NSApplicationActivationPolicy::Accessory
+        };
+        let app = NSApplication::sharedApplication(mtm);
+        if app.activationPolicy() != policy {
+            app.setActivationPolicy(policy);
+        }
+    });
 }
 
 /// Brings the app to the front (used when opening a window from the pill or the menu).
@@ -332,4 +399,14 @@ pub fn set_window_ghost(title: &str, ghost: bool) {
 /// Gives the keyboard back to the app used before (after the main window was put away).
 pub fn deactivate_app() {
     on_main(|mtm| NSApplication::sharedApplication(mtm).deactivate());
+}
+
+/// The macOS version, e.g. "15.2" (or "15.2.1").
+pub fn macos_version() -> String {
+    let v = objc2_foundation::NSProcessInfo::processInfo().operatingSystemVersion();
+    if v.patchVersion > 0 {
+        format!("{}.{}.{}", v.majorVersion, v.minorVersion, v.patchVersion)
+    } else {
+        format!("{}.{}", v.majorVersion, v.minorVersion)
+    }
 }

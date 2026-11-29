@@ -87,11 +87,11 @@ pub fn duration_secs(path: &Path) -> Result<Option<f64>, MediaError> {
     })
 }
 
-fn audio_settings() -> Retained<NSDictionary<NSString, AnyObject>> {
+fn audio_settings(channels: u32) -> Retained<NSDictionary<NSString, AnyObject>> {
     // The AVAudioSettings constants are NSStrings equal to their own names.
     let format_id = NSNumber::new_u32(objc2_core_audio_types::kAudioFormatLinearPCM);
     let rate = NSNumber::new_u32(TARGET_RATE);
-    let channels = NSNumber::new_u32(1);
+    let channels = NSNumber::new_u32(channels);
     let bits = NSNumber::new_u32(32);
     let yes = NSNumber::new_bool(true);
     let no = NSNumber::new_bool(false);
@@ -119,9 +119,55 @@ pub fn decode_to_16k_mono(
     on_progress: &mut dyn FnMut(f32),
     cancel: &AtomicBool,
 ) -> Result<Vec<f32>, MediaError> {
-    let duration = duration_secs(path)?;
-    let expected = duration.map(|d| d * f64::from(TARGET_RATE));
+    decode_to_16k(path, 1, on_progress, cancel)
+}
+
+/// Decodes a stereo file (a meeting recording: microphone left, system audio right) into two
+/// 16 kHz channels. A mono file gives the same samples on both sides.
+pub fn decode_to_16k_stereo(
+    path: &Path,
+    on_progress: &mut dyn FnMut(f32),
+    cancel: &AtomicBool,
+) -> Result<(Vec<f32>, Vec<f32>), MediaError> {
+    let interleaved = decode_to_16k(path, 2, on_progress, cancel)?;
+    let left = interleaved.iter().step_by(2).copied().collect();
+    let right = interleaved.iter().skip(1).step_by(2).copied().collect();
+    Ok((left, right))
+}
+
+/// Decodes to 16 kHz f32 with `channels` interleaved channels (1 or 2).
+fn decode_to_16k(
+    path: &Path,
+    channels: u32,
+    on_progress: &mut dyn FnMut(f32),
+    cancel: &AtomicBool,
+) -> Result<Vec<f32>, MediaError> {
+    let expected = duration_secs(path)?.map(|d| d * f64::from(TARGET_RATE) * f64::from(channels));
     let mut out: Vec<f32> = Vec::with_capacity(expected.map_or(0, |e| e as usize));
+    decode_16k_chunks(
+        path,
+        channels,
+        &mut |chunk| out.extend_from_slice(chunk),
+        on_progress,
+        cancel,
+    )?;
+    Ok(out)
+}
+
+/// Decodes to 16 kHz f32 (`channels` interleaved, 1 or 2) and hands the audio to `on_chunk`
+/// piece by piece, so a long recording never has to fit in memory at once. `on_chunk` may take
+/// its time (decoding simply waits).
+pub fn decode_16k_chunks(
+    path: &Path,
+    channels: u32,
+    on_chunk: &mut dyn FnMut(&[f32]),
+    on_progress: &mut dyn FnMut(f32),
+    cancel: &AtomicBool,
+) -> Result<(), MediaError> {
+    let duration = duration_secs(path)?;
+    let expected = duration.map(|d| d * f64::from(TARGET_RATE) * f64::from(channels));
+    let mut buf: Vec<f32> = Vec::new();
+    let mut total: usize = 0;
 
     let (reader, output) = autoreleasepool(|_| -> Result<_, MediaError> {
         let asset = open_asset(path)?;
@@ -129,7 +175,7 @@ pub fn decode_to_16k_mono(
         // SAFETY: the asset is a valid AVAsset.
         let reader = unsafe { AVAssetReader::assetReaderWithAsset_error(&asset) }
             .map_err(|e| MediaError::Decode(e.localizedDescription().to_string()))?;
-        let settings = audio_settings();
+        let settings = audio_settings(channels);
         // SAFETY: tracks come from this asset and are audio; settings are linear PCM keys.
         let output = unsafe {
             AVAssetReaderAudioMixOutput::assetReaderAudioMixOutputWithAudioTracks_audioSettings(
@@ -173,9 +219,9 @@ pub fn decode_to_16k_mono(
             if count == 0 {
                 return Ok(true);
             }
-            let start = out.len();
-            out.resize(start + count, 0.0);
-            let dest = NonNull::from(&mut out[start]).cast::<c_void>();
+            buf.clear();
+            buf.resize(count, 0.0);
+            let dest = NonNull::from(&mut buf[0]).cast::<c_void>();
             // SAFETY: `dest` points to `count * 4` writable bytes (just allocated).
             let status = unsafe { block.copy_data_bytes(0, count * size_of::<f32>(), dest) };
             if status != 0 {
@@ -183,10 +229,15 @@ pub fn decode_to_16k_mono(
                     "CoreMedia error {status} while copying audio"
                 )));
             }
+            total += count;
             Ok(true)
         })?;
+        if !buf.is_empty() {
+            on_chunk(&buf);
+            buf.clear();
+        }
         if let Some(e) = expected.filter(|e| *e > 0.0) {
-            on_progress(((out.len() as f64 / e) as f32).clamp(0.0, 1.0));
+            on_progress(((total as f64 / e) as f32).clamp(0.0, 1.0));
         }
         if !more {
             break;
@@ -199,7 +250,7 @@ pub fn decode_to_16k_mono(
         return Err(MediaError::Decode(reader_error(&reader)));
     }
     on_progress(1.0);
-    Ok(out)
+    Ok(())
 }
 
 fn reader_error(reader: &AVAssetReader) -> String {
@@ -368,6 +419,38 @@ mod tests {
         assert!(m > 1_000 && m * 4 < w, "wav {w} bytes, m4a {m} bytes");
         let d = duration_secs(&m4a).expect("duration").expect("known");
         assert!((d - 3.0).abs() < 0.2, "duration {d}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stereo_decoding_keeps_the_two_sides_apart_even_after_compression() {
+        let dir = tempdir_for_test("stereo");
+        // Left: a tone during the first second only; right: a tone during the last second.
+        let frames: Vec<(i16, i16)> = (0..16_000 * 3)
+            .map(|i| {
+                let t = f64::from(i) / 16_000.0;
+                let s = ((t * 440.0 * std::f64::consts::TAU).sin() * 8000.0) as i16;
+                (if t < 1.0 { s } else { 0 }, if t >= 2.0 { s } else { 0 })
+            })
+            .collect();
+        let wav = dir.join("s.wav");
+        let m4a = dir.join("s.m4a");
+        std::fs::write(&wav, wav_bytes(16_000, 2, &frames)).expect("write wav");
+        encode_aac(&wav, &m4a).expect("encode");
+        let energy = |x: &[f32]| x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32;
+        for file in [&wav, &m4a] {
+            let (left, right) =
+                decode_to_16k_stereo(file, &mut |_| {}, &AtomicBool::new(false)).expect("decode");
+            assert!((left.len() as i64 - 48_000).abs() < 4_000, "{}", left.len());
+            assert_eq!(left.len(), right.len());
+            let (l1, l3) = (energy(&left[2_000..14_000]), energy(&left[34_000..46_000]));
+            let (r1, r3) = (
+                energy(&right[2_000..14_000]),
+                energy(&right[34_000..46_000]),
+            );
+            assert!(l1 > 100.0 * l3.max(1e-9), "left {l1} {l3}");
+            assert!(r3 > 100.0 * r1.max(1e-9), "right {r1} {r3}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

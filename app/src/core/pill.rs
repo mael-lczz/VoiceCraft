@@ -1,7 +1,10 @@
 //! Drives the recording pill from the live state, and routes pill clicks.
 
+use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
+
+use crossbeam_channel::{Receiver, Sender, bounded};
 
 use cv_domain::app::{
     Command, CopyReason, DictationNotice, DictationPhase, FailureKind, FocusTarget, LiveState,
@@ -17,6 +20,31 @@ const NOTICE_MS: u64 = 2_200;
 const DONE_MS: u64 = 900;
 /// Refresh period: fast enough for a smooth waveform.
 const TICK: Duration = Duration::from_millis(33);
+/// While nothing happens (no dictation, meeting, message or call offer) the loop sleeps until
+/// the state changes ([`wake`]), checking at least this often (settings, language).
+const IDLE_TICK: Duration = Duration::from_secs(1);
+
+static WAKE: OnceLock<(Sender<()>, Receiver<()>)> = OnceLock::new();
+
+fn wake_channel() -> &'static (Sender<()>, Receiver<()>) {
+    WAKE.get_or_init(|| bounded(1))
+}
+
+/// Tells the pill loop that the live state changed (cheap; never blocks).
+pub fn wake() {
+    let _ = wake_channel().0.try_send(());
+}
+
+/// True when the pill shows nothing that moves or expires (a message counts until it is
+/// gone).
+fn is_still(s: &LiveState, now: u64) -> bool {
+    matches!(s.dictation, DictationPhase::Idle)
+        && s.meeting.is_none()
+        && s.notice
+            .as_ref()
+            .is_none_or(|(_, at)| now.saturating_sub(*at) > NOTICE_MS)
+        && s.call_suggestion.is_none()
+}
 
 fn failure_key(kind: FailureKind) -> &'static str {
     match kind {
@@ -133,13 +161,19 @@ pub fn spawn(sv: Services) -> anyhow::Result<()> {
         .name("vc-pill".into())
         .spawn(move || {
             let mut last = PillState::Hidden;
+            let wake = &wake_channel().1;
             loop {
-                let next = content(&sv, &sv.state.get(), now_ms());
+                let state = sv.state.get();
+                let next = content(&sv, &state, now_ms());
                 if next != last {
                     pill::set(next.clone());
                     last = next;
                 }
-                thread::sleep(TICK);
+                if is_still(&state, now_ms()) {
+                    let _ = wake.recv_timeout(IDLE_TICK);
+                } else {
+                    thread::sleep(TICK);
+                }
             }
         })?;
     Ok(())
@@ -188,7 +222,22 @@ fn on_click(sv: &Services, click: PillClick) {
 
 #[cfg(test)]
 mod tests {
-    use super::elapsed;
+    use super::{NOTICE_MS, elapsed, is_still};
+    use cv_domain::app::{DictationNotice, DictationPhase, LiveState};
+
+    #[test]
+    fn the_pill_loop_only_rests_when_nothing_moves() {
+        let mut s = LiveState::default();
+        assert!(is_still(&s, 10_000));
+        s.notice = Some((DictationNotice::Pasted, 10_000));
+        assert!(!is_still(&s, 10_500));
+        assert!(is_still(&s, 10_001 + NOTICE_MS));
+        s.dictation = DictationPhase::Transcribing;
+        assert!(!is_still(&s, 100_000));
+        s.dictation = DictationPhase::Idle;
+        s.call_suggestion = Some("Zoom".into());
+        assert!(!is_still(&s, 100_000));
+    }
 
     #[test]
     fn elapsed_formats_minutes_and_hours() {

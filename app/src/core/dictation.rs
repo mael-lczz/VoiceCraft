@@ -156,6 +156,9 @@ impl Worker {
     }
 
     fn notice(&self, n: DictationNotice) {
+        if let DictationNotice::Failed(kind) = &n {
+            cv_storage::diagnostic::log("dictation", &format!("failed: {kind:?}"));
+        }
         self.sv.set_state(|s| {
             s.notice = Some((n, now_ms()));
             s.dictation = DictationPhase::Idle;

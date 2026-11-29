@@ -1,7 +1,7 @@
 //! Post-processing of the raw transcript (pure functions).
 //!
 //! Order: voice commands -> light clean-up -> vocabulary -> normalisation.
-//! Voice commands and light clean-up only run for English.
+//! Voice commands only run for English; the light clean-up runs for English and French.
 
 const NBSP: char = '\u{00A0}';
 const NNBSP: char = '\u{202F}';
@@ -48,8 +48,12 @@ pub fn postprocess(raw: &str, opts: &PostOptions<'_>) -> String {
     if english && opts.voice_commands {
         toks = voice_commands(toks);
     }
-    if english && opts.light_cleanup {
-        toks = light_cleanup(toks);
+    if opts.light_cleanup {
+        if english {
+            toks = light_cleanup(toks, FILLERS, KEEP_DOUBLED_EN);
+        } else if opts.is_lang("fr") {
+            toks = light_cleanup(toks, FILLERS_FR, KEEP_DOUBLED_FR);
+        }
     }
     if !opts.vocabulary.is_empty() {
         toks = apply_vocabulary(toks, opts.vocabulary);
@@ -342,14 +346,70 @@ fn capitalise_after_commands(toks: &mut [Tok]) {
 // -------------------------------------------------------- light clean-up
 
 const FILLERS: &[&str] = &["um", "umm", "uh", "uhh", "uhm", "erm", "hmm", "hmmm"];
+/// French hesitations (only sounds that are never real words).
+const FILLERS_FR: &[&str] = &[
+    "euh", "euhh", "euuh", "euhm", "heu", "heuu", "hum", "humm", "hmm", "hmmm", "mmh", "mmm",
+];
+/// Words that are often said twice on purpose ("very very", numbers like "twenty twenty").
+const KEEP_DOUBLED_EN: &[&str] = &[
+    "very", "really", "no", "yes", "bye", "so", "one", "two", "three", "four", "five", "six",
+    "seven", "eight", "nine", "ten", "eleven", "twelve", "twenty", "thirty", "forty", "fifty",
+    "sixty", "seventy", "eighty", "ninety", "hundred", "thousand",
+];
+/// French words that are repeated on purpose: reflexive verbs ("nous nous sommes vus"),
+/// emphasis ("très très", "si si") and numbers ("vingt vingt", "deux deux").
+const KEEP_DOUBLED_FR: &[&str] = &[
+    "nous",
+    "vous",
+    "très",
+    "trop",
+    "si",
+    "non",
+    "oui",
+    "bien",
+    "vite",
+    "encore",
+    "beaucoup",
+    "tout",
+    "plus",
+    "ah",
+    "oh",
+    "ha",
+    "un",
+    "une",
+    "deux",
+    "trois",
+    "quatre",
+    "cinq",
+    "six",
+    "sept",
+    "huit",
+    "neuf",
+    "dix",
+    "onze",
+    "douze",
+    "treize",
+    "quatorze",
+    "quinze",
+    "seize",
+    "vingt",
+    "trente",
+    "quarante",
+    "cinquante",
+    "soixante",
+    "cent",
+    "mille",
+    "bye",
+    "allez",
+];
 
-fn light_cleanup(toks: Vec<Tok>) -> Vec<Tok> {
+fn light_cleanup(toks: Vec<Tok>, fillers: &[&str], keep_doubled: &[&str]) -> Vec<Tok> {
     let mut out: Vec<Tok> = Vec::with_capacity(toks.len());
     let mut cap_next = false;
     let mut i = 0;
     while i < toks.len() {
         let t = &toks[i];
-        if t.is_word() && FILLERS.contains(&t.lower().as_str()) {
+        if t.is_word() && fillers.contains(&t.lower().as_str()) {
             let boundary = out
                 .last()
                 .is_none_or(|p| p.kind == Kind::Newline || p.is_punct_in(".?!"));
@@ -371,6 +431,7 @@ fn light_cleanup(toks: Vec<Tok>) -> Vec<Tok> {
         // Immediate stutter: "I I think" -> "I think".
         let stutter = t.is_word()
             && t.text.chars().any(char::is_alphabetic)
+            && !keep_doubled.contains(&t.lower().as_str())
             && out
                 .last()
                 .is_some_and(|p| p.is_word() && p.lower() == t.lower());
@@ -716,10 +777,61 @@ mod tests {
     }
 
     #[test]
-    fn french_is_untouched_by_english_rules() {
-        let s = "euh il y a a un um problème comma period";
+    fn french_is_untouched_by_english_commands() {
+        let s = "il y a un um problème comma period";
         assert_eq!(postprocess(s, &fr()), s);
-        assert_eq!(postprocess("hmm, bon, bon", &fr()), "hmm, bon, bon");
+        assert_eq!(postprocess("bon, bon", &fr()), "bon, bon");
+    }
+
+    fn run_fr(s: &str) -> String {
+        postprocess(s, &fr())
+    }
+
+    #[test]
+    fn french_hesitations_are_removed() {
+        assert_eq!(
+            run_fr("alors euh je pense que heu ça marche"),
+            "alors je pense que ça marche"
+        );
+        assert_eq!(run_fr("Euh, bonjour à tous"), "Bonjour à tous");
+        assert_eq!(run_fr("bon, euh, on y va"), "bon, on y va");
+        assert_eq!(run_fr("C'est fini. Hum, la suite"), "C'est fini. La suite");
+        assert_eq!(run_fr("d'accord euh."), "d'accord.");
+        // Real words that only look like hesitations are left alone.
+        assert_eq!(run_fr("un heureux humoriste"), "un heureux humoriste");
+    }
+
+    #[test]
+    fn french_words_said_twice_by_mistake_are_removed() {
+        assert_eq!(run_fr("le le projet avance"), "le projet avance");
+        assert_eq!(run_fr("je je pense que que oui"), "je pense que oui");
+        assert_eq!(run_fr("il euh il viendra"), "il viendra");
+    }
+
+    #[test]
+    fn french_words_repeated_on_purpose_stay() {
+        assert_eq!(run_fr("nous nous sommes vus"), "nous nous sommes vus");
+        assert_eq!(run_fr("vous vous trompez"), "vous vous trompez");
+        assert_eq!(run_fr("c'est très très bien"), "c'est très très bien");
+        assert_eq!(run_fr("si si, je t'assure"), "si si, je t'assure");
+        assert_eq!(run_fr("en vingt vingt"), "en vingt vingt");
+        assert_eq!(run_fr("non, non merci"), "non, non merci");
+    }
+
+    #[test]
+    fn english_numbers_and_emphasis_said_twice_stay() {
+        assert_eq!(run("back in twenty twenty"), "back in twenty twenty");
+        assert_eq!(run("it is very very good"), "it is very very good");
+    }
+
+    #[test]
+    fn french_cleanup_can_be_turned_off_and_other_languages_are_left_alone() {
+        let mut o = fr();
+        o.light_cleanup = false;
+        assert_eq!(postprocess("euh le le chat", &o), "euh le le chat");
+        let mut de = fr();
+        de.language = Some("de".into());
+        assert_eq!(postprocess("äh das das ist", &de), "äh das das ist");
     }
 
     // ---- vocabulary

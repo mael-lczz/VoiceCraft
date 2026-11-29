@@ -4,6 +4,7 @@
 mod backup;
 mod chat;
 mod db;
+pub mod diagnostic;
 mod error;
 mod history;
 mod meeting_audio;

@@ -82,8 +82,17 @@ impl ModelController {
             .spawn(move || {
                 sv.set_state(|s| s.model = ModelState::Loading);
                 let state = match sv.engine.load(dir) {
-                    Ok(()) => ModelState::Ready,
-                    Err(_) => ModelState::Failed(ModelFailure::LoadFailed),
+                    Ok(()) => {
+                        cv_storage::diagnostic::log("model", &format!("{} ready", spec.id));
+                        ModelState::Ready
+                    }
+                    Err(e) => {
+                        cv_storage::diagnostic::log(
+                            "model",
+                            &format!("{} could not be loaded: {e}", spec.id),
+                        );
+                        ModelState::Failed(ModelFailure::LoadFailed)
+                    }
                 };
                 sv.set_state(|s| s.model = state);
             });

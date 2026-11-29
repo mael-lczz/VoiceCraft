@@ -2,6 +2,7 @@
 
 pub(crate) mod audio;
 pub(crate) mod chat;
+mod correction;
 mod detail;
 pub mod export;
 mod merge;
@@ -598,6 +599,12 @@ impl MeetingsView {
     /// Shows a given tab of the open meeting (development snapshot tour).
     pub fn tour_tab(&mut self, tab: MeetingTab) {
         self.detail.tour_tab(tab);
+    }
+
+    /// Opens the correction of the second transcript line, with a vocabulary offer
+    /// (development snapshot tour).
+    pub fn tour_line_edit(&mut self) {
+        self.detail.tour_line_edit();
     }
 
     /// First loaded meeting (used by the development snapshot tour).

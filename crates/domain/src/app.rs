@@ -111,6 +111,16 @@ pub struct FileJob {
 }
 
 /// A meeting currently being recorded.
+/// A meeting being transcribed again from its recording.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Retranscription {
+    pub meeting: MeetingId,
+    /// 0 to 1.
+    pub progress: f32,
+    /// Finishing a meeting the app could not finish last time (crash, quit, Mac turned off).
+    pub recovering: bool,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct LiveMeeting {
     pub id: MeetingId,
@@ -183,6 +193,10 @@ pub struct LiveState {
     pub meeting_level: f32,
     /// File being transcribed (Meetings › Transcribe a file).
     pub file_job: Option<FileJob>,
+    /// A meeting being transcribed again from its recording (one at a time).
+    pub retranscription: Option<Retranscription>,
+    /// A transcription of a meeting's recording failed (shown once by the meeting view).
+    pub retranscription_failed: Option<MeetingId>,
     /// Speech models fully downloaded on this Mac.
     pub installed_models: Vec<crate::settings::TranscriptionModel>,
     /// A speech model downloading in the background (the one in use keeps working).
@@ -368,6 +382,8 @@ pub enum Command {
     DismissCallSuggestion,
     /// Transcribe an audio or video file into a new meeting.
     TranscribeFile(std::path::PathBuf),
+    /// Transcribes a meeting again from its kept recording (replaces its lines).
+    RetranscribeMeeting(MeetingId),
     /// Stop the file transcription (what is done so far is kept), or dismiss its error.
     CancelFileJob,
     CancelAi,

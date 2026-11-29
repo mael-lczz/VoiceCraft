@@ -119,7 +119,7 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
 }
 
 /// One recording: title, date and size, and its three buttons. Returns a requested deletion.
-fn audio_row(ui: &mut Ui, app: &CraftApp, t: &Tokens, row: &AudioRow) -> Option<Confirm> {
+fn audio_row(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, row: &AudioRow) -> Option<Confirm> {
     let mut action = None;
     ui.push_id(row.id.0, |ui| {
         ui.horizontal(|ui| {
@@ -153,7 +153,7 @@ fn audio_row(ui: &mut Ui, app: &CraftApp, t: &Tokens, row: &AudioRow) -> Option<
                     )
                     .clicked()
                 {
-                    cv_platform_macos::shell::open_file(&row.path);
+                    crate::player::listen(app, &row.path);
                 }
                 let width = ui.available_width();
                 ui.allocate_ui_with_layout(
@@ -181,6 +181,10 @@ fn audio_row(ui: &mut Ui, app: &CraftApp, t: &Tokens, row: &AudioRow) -> Option<
                 );
             });
         });
+        if crate::player::is_open(app, &row.path) {
+            ui.add_space(space::XS);
+            crate::player::bar(ui, app, t, &row.path);
+        }
     });
     action
 }
@@ -230,6 +234,8 @@ fn confirm(
     if !confirmed {
         return;
     }
+    // Stop the sound first: the file being listened to may be the one going away.
+    crate::player::stop_all(app);
     match which {
         Confirm::One(id) => {
             cv_storage::audio::delete_audio(&app.shared.paths, id);

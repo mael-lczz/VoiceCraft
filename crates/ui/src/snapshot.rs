@@ -18,6 +18,9 @@ enum Screen {
     Section(Section),
     MeetingDetail,
     MeetingTranscript,
+    MeetingPlayer,
+    MeetingLineEdit,
+    MeetingRetranscribing,
     MeetingTab(MeetingTab),
     PromptsChat,
     AskAll,
@@ -79,6 +82,14 @@ const STEPS: &[(&str, Screen, bool)] = &[
     ("19-meetings-selected", Screen::MeetingsSelected, false),
     ("20-merge-dialog", Screen::MergeDialog, false),
     ("21-meeting-transcript", Screen::MeetingTranscript, false),
+    ("21b-meeting-player", Screen::MeetingPlayer, false),
+    ("21c-meeting-line-edit", Screen::MeetingLineEdit, false),
+    (
+        "21d-meeting-retranscribing",
+        Screen::MeetingRetranscribing,
+        false,
+    ),
+    ("21e-meeting-line-edit-dark", Screen::MeetingLineEdit, true),
     ("22-history-selected-dark", Screen::HistorySelected, true),
     (
         "23-meeting-transcript-dark",
@@ -156,6 +167,7 @@ impl Tour {
             ThemePreference::Light
         });
         app.search.open = false;
+        app.shared.state.update(|s| s.retranscription = None);
         match screen {
             Screen::Onboarding(step) => {
                 app.onboarding_forced = true;
@@ -174,6 +186,39 @@ impl Tour {
                 app.onboarding_forced = false;
                 app.section = Section::Meetings;
                 app.requested_meeting = app.meetings.last_meeting_id();
+            }
+            Screen::MeetingPlayer => {
+                app.onboarding_forced = false;
+                app.section = Section::Meetings;
+                app.requested_meeting = app.meetings.last_meeting_id();
+                app.meetings.tour_tab(MeetingTab::Transcript);
+                if let Some(id) = app.requested_meeting
+                    && let Some(path) = cv_storage::audio::audio_file(&app.shared.paths, id)
+                {
+                    crate::player::open_paused(app, &path, 0.35);
+                }
+            }
+            Screen::MeetingLineEdit => {
+                app.onboarding_forced = false;
+                app.section = Section::Meetings;
+                app.requested_meeting = app.meetings.last_meeting_id();
+                app.meetings.tour_tab(MeetingTab::Transcript);
+                app.meetings.tour_line_edit();
+            }
+            Screen::MeetingRetranscribing => {
+                app.onboarding_forced = false;
+                app.section = Section::Meetings;
+                app.requested_meeting = app.meetings.last_meeting_id();
+                app.meetings.tour_tab(MeetingTab::Transcript);
+                if let Some(meeting) = app.requested_meeting {
+                    app.shared.state.update(|s| {
+                        s.retranscription = Some(cv_domain::app::Retranscription {
+                            meeting,
+                            progress: 0.42,
+                            recovering: false,
+                        });
+                    });
+                }
             }
             Screen::MeetingTab(tab) => {
                 app.onboarding_forced = false;

@@ -108,6 +108,8 @@ pub struct CraftApp {
     pub stats: crate::views::stats::StatsView,
     pub settings_view: SettingsView,
     pub panel: PanelState,
+    /// The meeting recording being listened to in the app (see `player`).
+    pub playback: Option<crate::player::Playback>,
     /// Application icon, uploaded on the first frame.
     icon: Option<TextureHandle>,
     icon_loaded: bool,
@@ -141,6 +143,7 @@ impl CraftApp {
             stats: crate::views::stats::StatsView::default(),
             settings_view: SettingsView::default(),
             panel: PanelState::default(),
+            playback: None,
             icon: None,
             icon_loaded: false,
             copied: None,
@@ -417,6 +420,7 @@ impl CraftApp {
 impl eframe::App for CraftApp {
     fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.refresh(ctx);
+        crate::player::end_unseen(self);
         // The floating panel is drawn here, not in `ui`: eframe skips `ui` while the main
         // window is put away (invisible), but keeps calling `logic`.
         self.show_meeting_panel(ctx);

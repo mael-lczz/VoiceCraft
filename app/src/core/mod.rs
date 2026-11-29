@@ -13,7 +13,9 @@ pub mod menu;
 pub mod model;
 pub mod pill;
 pub mod recording;
+pub mod retranscribe;
 pub mod speakers;
+pub mod tidy;
 
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
@@ -66,6 +68,7 @@ impl Services {
     /// Updates the live state and asks the UI to redraw.
     pub fn set_state(&self, f: impl FnOnce(&mut LiveState)) {
         self.state.update(f);
+        pill::wake();
         (self.repaint)();
     }
 
@@ -168,6 +171,17 @@ impl Core {
         let _ = thread::Builder::new()
             .name("cv-prune".into())
             .spawn(move || {
+                // Meetings the last run could not finish are finished first (speech model needed).
+                if prune_sv
+                    .storage
+                    .unfinished_meetings()
+                    .is_ok_and(|m| !m.is_empty())
+                {
+                    while prune_sv.state.get().model != cv_domain::app::ModelState::Ready {
+                        thread::sleep(Duration::from_secs(1));
+                    }
+                    retranscribe::recover_unfinished(&prune_sv);
+                }
                 meeting::retitle_old_defaults(&prune_sv);
                 if recording::prune(&prune_sv) {
                     prune_sv.data_changed();
@@ -178,6 +192,7 @@ impl Core {
                         .forget_history_audio(&gone.to_string_lossy());
                 }
             });
+        apply_window_settings(&core.services);
         pill::spawn(core.services.clone())?;
         menu::install(&core.services);
         thread::Builder::new()
@@ -314,6 +329,7 @@ impl Core {
                     *slot = i18n;
                 }
                 let _ = self.dictation.send(dictation::Input::SettingsChanged);
+                apply_window_settings(sv);
                 crate::updates::apply_preferences(&sv.settings());
                 menu::refresh(sv);
             }
@@ -400,6 +416,12 @@ impl Core {
                 }
             }
             Command::TranscribeFile(path) => self.files.start(sv, path),
+            Command::RetranscribeMeeting(id) => {
+                let live = sv.state.get().meeting.is_some_and(|m| m.id == id);
+                if !live {
+                    retranscribe::start(sv, id);
+                }
+            }
             Command::DismissCallSuggestion => self.calls.dismiss(sv),
             Command::RetryDictation(id) => retry_dictation(sv, id),
             Command::CancelFileJob => self.files.cancel(sv),
@@ -412,6 +434,25 @@ impl Core {
             _ => {}
         }
     }
+}
+
+/// Applies the pill position and the Dock icon setting. A click on the Dock icon brings the
+/// main window back.
+fn apply_window_settings(sv: &Services) {
+    use cv_domain::settings::PillPosition;
+    use cv_platform_macos::pill::{PillAnchor, set_anchor};
+    let settings = sv.settings();
+    set_anchor(match settings.dictation.pill_position {
+        PillPosition::Left => PillAnchor::Left,
+        PillPosition::Center => PillAnchor::Center,
+        PillPosition::Right => PillAnchor::Right,
+    });
+    let reopen_sv = sv.clone();
+    cv_platform_macos::shell::set_dock_visible(settings.show_in_dock, move || {
+        reopen_sv.set_state(|s| {
+            s.focus_request = Some((cv_domain::app::FocusTarget::Main, now_ms()));
+        });
+    });
 }
 
 /// Shared slot for the shortcut recorder (`Some` while recording a new shortcut).

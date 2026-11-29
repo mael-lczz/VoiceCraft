@@ -106,7 +106,8 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
             finish(sv, id, 0, MeetingStatus::Failed, false);
             return;
         }
-        Err(_) => {
+        Err(e) => {
+            cv_storage::diagnostic::log("file", &format!("cannot decode the file: {e:?}"));
             finish(sv, id, 0, MeetingStatus::Failed, true);
             return;
         }
@@ -122,6 +123,7 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
     drop(samples);
 
     let speakers = SpeakerWorker::start(sv);
+    let tidy = super::tidy::Tidy::new(sv);
     let total = parts.len().max(1) as f32;
     let mut saved_any = false;
     for (index, part) in parts.into_iter().enumerate() {
@@ -147,7 +149,7 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
         else {
             continue;
         };
-        let text = join_words(&words);
+        let text = tidy.line(&join_words(&words));
         if text.trim().is_empty() {
             continue;
         }
@@ -170,6 +172,9 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
         MeetingStatus::Failed
     };
     finish(sv, id, duration_ms, status, false);
+    if status == MeetingStatus::Done {
+        super::meeting::summarize_when_finished(sv, id);
+    }
 }
 
 fn finish(sv: &Services, id: MeetingId, duration_ms: u64, status: MeetingStatus, failed: bool) {

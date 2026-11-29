@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use cv_domain::app::{AiTask, Command};
-use cv_domain::{MeetingId, PromptId};
+use cv_domain::{MeetingId, PromptId, SegmentId};
 use cv_storage::{ChatMessage, Meeting, MeetingStatus, Prompt, PromptKind, Segment, SegmentSource};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{FontId, Id, RichText, ScrollArea, TextEdit, Ui};
@@ -88,6 +88,33 @@ pub struct DetailState {
     audio: Option<(PathBuf, u64)>,
     audio_checked: Option<Instant>,
     confirm_delete_audio: bool,
+    confirm_retranscribe: bool,
+    /// The transcript line being corrected.
+    editing: Option<LineEdit>,
+    /// A corrected word offered to the vocabulary: (what was heard, what it should be).
+    vocab_offer: Option<(String, String)>,
+    /// Development snapshot tour: open the correction of a line on the next frame.
+    tour_edit: bool,
+}
+
+/// Who said a line, as chosen when correcting it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Who {
+    Me,
+    /// One of the identified participants (0-based).
+    Person(u32),
+    /// The others, not told apart.
+    Unknown,
+}
+
+/// A transcript line being corrected.
+struct LineEdit {
+    id: SegmentId,
+    text: String,
+    original: String,
+    who: Who,
+    /// Source of the lines that are not "Me" in this meeting (live: Them, file: File).
+    other: SegmentSource,
 }
 
 impl DetailState {
@@ -181,6 +208,11 @@ impl DetailState {
         self.tab = Some(tab);
     }
 
+    /// Corrects the second line and offers a word to the vocabulary (development snapshot tour).
+    pub fn tour_line_edit(&mut self) {
+        self.tour_edit = true;
+    }
+
     /// Saves the title and the notes once the user left the field.
     fn save_edits(&mut self, app: &mut CraftApp, title_focus: bool, notes_focus: bool) {
         let Some(id) = self.id else { return };
@@ -212,6 +244,11 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, st: &mut DetailState, id: MeetingId
     let t = theme::tokens(ui.ctx());
     st.load(app, id);
     st.refresh_audio(app, id);
+    if app.state.retranscription_failed == Some(id) {
+        app.notice = Some(app.t("meetings-retranscribe-failed"));
+        app.state.retranscription_failed = None;
+        app.shared.state.update(|s| s.retranscription_failed = None);
+    }
     let mut back = false;
     let (mut title_focus, mut notes_focus) = (false, false);
 
@@ -446,16 +483,41 @@ fn audio_card(
             ui.label(widgets::small_muted(t, app.t("meetings-audio-in-progress")));
             return;
         }
+        let redoing = app
+            .state
+            .retranscription
+            .clone()
+            .filter(|r| r.meeting == meeting.id);
+        if let Some(job) = redoing {
+            let key = if job.recovering {
+                "meetings-recovering"
+            } else {
+                "meetings-retranscribing"
+            };
+            let percent = (job.progress * 100.0).round() as u64;
+            ui.label(widgets::small_muted(
+                t,
+                app.t_args(key, &[("percent", num(percent))]),
+            ));
+            ui.add_space(space::XS);
+            widgets::progress_bar(ui, t, job.progress);
+            return;
+        }
+        let listening = crate::player::is_open(app, &path);
+        if listening {
+            crate::player::bar(ui, app, t, &path);
+            ui.add_space(space::S);
+        }
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .add(
-                    widgets::secondary_button(t, &app.t("meetings-audio-listen"))
-                        .icon(crate::icons::Icon::Play),
-                )
-                .clicked()
-                && !cv_platform_macos::shell::open_file(&path)
+            if !listening
+                && ui
+                    .add(
+                        widgets::secondary_button(t, &app.t("meetings-audio-listen"))
+                            .icon(crate::icons::Icon::Play),
+                    )
+                    .clicked()
             {
-                app.notice = Some(app.t("common-error-generic"));
+                crate::player::listen(app, &path);
             }
             if ui
                 .add(
@@ -484,6 +546,18 @@ fn audio_card(
                     "meetings-export-failed"
                 }));
             }
+            let free = app.state.retranscription.is_none();
+            if ui
+                .add_enabled(
+                    free,
+                    widgets::secondary_button(t, &app.t("meetings-retranscribe"))
+                        .icon(crate::icons::Icon::Refresh),
+                )
+                .on_hover_text(app.t("meetings-retranscribe-hint"))
+                .clicked()
+            {
+                st.confirm_retranscribe = true;
+            }
             if ui
                 .add(
                     widgets::danger_button(t, &app.t("meetings-audio-delete"))
@@ -495,6 +569,27 @@ fn audio_card(
             }
         });
     });
+    if st.confirm_retranscribe {
+        let text = widgets::ConfirmText {
+            title: &app.t("meetings-retranscribe-title"),
+            body: &app.t("meetings-retranscribe-body"),
+            confirm: &app.t("meetings-retranscribe-confirm"),
+            cancel: &app.t("common-cancel"),
+        };
+        if let Some(confirmed) = widgets::confirm_modal(
+            ui.ctx(),
+            t,
+            Id::unique(("meeting-retranscribe", meeting.id.0)),
+            &text,
+        ) {
+            st.confirm_retranscribe = false;
+            if confirmed {
+                st.editing = None;
+                st.vocab_offer = None;
+                app.send(Command::RetranscribeMeeting(meeting.id));
+            }
+        }
+    }
     ui.add_space(space::S);
     if st.confirm_delete_audio {
         let text = widgets::ConfirmText {
@@ -514,6 +609,7 @@ fn audio_card(
         }
     }
     if deleted {
+        crate::player::stop(app, &path);
         cv_storage::audio::delete_audio(&app.shared.paths, meeting.id);
         st.audio = None;
         st.audio_checked = None;
@@ -823,7 +919,45 @@ fn transcript_section(
     }
     ui.add_space(space::XS);
     speakers_row(ui, app, t, st, &speakers);
-    for segment in &st.segments {
+    vocab_offer(ui, app, t, st);
+    let live = app
+        .state
+        .meeting
+        .as_ref()
+        .is_some_and(|m| m.id == meeting.id);
+    let redoing = app
+        .state
+        .retranscription
+        .as_ref()
+        .is_some_and(|r| r.meeting == meeting.id);
+    // Clicking the time of a line plays the recording from there (not while recording).
+    let audio = st
+        .audio
+        .as_ref()
+        .filter(|_| !live && !redoing)
+        .map(|(p, _)| p.clone());
+    let playing_ms = audio
+        .as_ref()
+        .and_then(|p| crate::player::position(app, p))
+        .map(|secs| (secs * 1000.0) as i64);
+    let can_edit = !live && !redoing;
+    if !can_edit {
+        st.editing = None;
+    }
+    let (listen_label, edit_label) = (app.t("meetings-line-listen"), app.t("meetings-line-edit"));
+    let mut listen_from: Option<f64> = None;
+    let mut start_edit: Option<SegmentId> = None;
+    let touring = std::mem::take(&mut st.tour_edit);
+    if touring {
+        start_edit = st.segments.get(1).map(|s| s.id);
+    }
+    let segments = std::mem::take(&mut st.segments);
+    for segment in &segments {
+        if st.editing.as_ref().is_some_and(|e| e.id == segment.id) {
+            line_editor(ui, app, t, st, &speakers, &labels);
+            ui.add_space(space::XS);
+            continue;
+        }
         let color = match segment.source {
             SegmentSource::Me => t.violet,
             SegmentSource::Them | SegmentSource::File => t.muted,
@@ -836,7 +970,6 @@ fn transcript_section(
             ..Default::default()
         };
         let mut job = LayoutJob::default();
-        job.append(&format!("{clock}  "), 0.0, body(t.muted));
         job.append(
             &format!("{name}  "),
             0.0,
@@ -846,8 +979,245 @@ fn transcript_section(
             },
         );
         job.append(segment.text.trim(), 0.0, body(t.ink));
-        ui.add(egui::Label::new(job));
-        ui.add_space(space::XS);
+        let current = playing_ms.is_some_and(|ms| {
+            ms >= segment.start_ms && ms < segment.end_ms.max(segment.start_ms + 1)
+        });
+        let fill = if current {
+            t.surface_alt
+        } else {
+            egui::Color32::TRANSPARENT
+        };
+        egui::Frame::new()
+            .fill(fill)
+            .corner_radius(egui::CornerRadius::same(theme::radius::CONTROL))
+            .inner_margin(egui::Margin::symmetric(4, 2))
+            .show(ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    let clock_text = RichText::new(format!("{clock} ")).size(size::BODY);
+                    if audio.is_some() {
+                        let r = ui
+                            .add(
+                                egui::Label::new(clock_text.color(t.violet))
+                                    .sense(egui::Sense::click()),
+                            )
+                            .on_hover_text(&listen_label)
+                            .on_hover_cursor(egui::CursorIcon::PointingHand);
+                        if r.clicked() {
+                            listen_from = Some(segment.start_ms as f64 / 1000.0);
+                        }
+                    } else {
+                        ui.label(clock_text.color(t.muted));
+                    }
+                    let side = 22.0;
+                    let width = (ui.available_width() - side - space::S).max(80.0);
+                    ui.allocate_ui(egui::vec2(width, 0.0), |ui| {
+                        ui.add(egui::Label::new(job).wrap());
+                    });
+                    if can_edit {
+                        let row = ui.min_rect();
+                        let (rect, r) =
+                            ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::click());
+                        r.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, &edit_label)
+                        });
+                        let shown = ui.rect_contains_pointer(row.union(rect)) || r.has_focus();
+                        if shown && ui.is_rect_visible(rect) {
+                            let tint = if r.hovered() { t.ink } else { t.muted };
+                            crate::icons::paint(
+                                ui.painter(),
+                                rect.shrink(3.0),
+                                crate::icons::Icon::Pencil,
+                                tint,
+                            );
+                        }
+                        if r.on_hover_text(&edit_label)
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .clicked()
+                        {
+                            start_edit = Some(segment.id);
+                        }
+                    }
+                });
+            });
+    }
+    // Lines reloaded while drawing (a correction saved) win over the copy taken above.
+    if st.segments.is_empty() {
+        st.segments = segments;
+    }
+    if let (Some(secs), Some(path)) = (listen_from, audio.as_ref()) {
+        crate::player::listen_at(app, path, secs);
+    }
+    if let Some(id) = start_edit
+        && let Some(segment) = st.segments.iter().find(|s| s.id == id)
+    {
+        let other = if segment.source == SegmentSource::Me {
+            if st.segments.iter().any(|s| s.source == SegmentSource::File) {
+                SegmentSource::File
+            } else {
+                SegmentSource::Them
+            }
+        } else {
+            segment.source
+        };
+        let who = match (segment.source, segment.speaker) {
+            (SegmentSource::Me, _) => Who::Me,
+            (_, Some(n)) => Who::Person(n),
+            (_, None) => Who::Unknown,
+        };
+        st.editing = Some(LineEdit {
+            id,
+            text: segment.text.trim().to_owned(),
+            original: segment.text.trim().to_owned(),
+            who,
+            other,
+        });
+        st.vocab_offer = touring.then(|| ("Cravoïs".into(), "VoiceCraft".into()));
+    }
+}
+
+/// The editor that replaces a transcript line while it is corrected: its text and who said it.
+fn line_editor(
+    ui: &mut Ui,
+    app: &mut CraftApp,
+    t: &Tokens,
+    st: &mut DetailState,
+    speakers: &[String],
+    labels: &ExportLabels<'_>,
+) {
+    let Some(edit) = st.editing.as_mut() else {
+        return;
+    };
+    let mut options: Vec<(Who, String)> = vec![(Who::Me, labels.me.to_owned())];
+    let unknown = if edit.other == SegmentSource::File {
+        labels.file
+    } else {
+        labels.them
+    };
+    options.push((Who::Unknown, unknown.to_owned()));
+    let count = u32::try_from(speakers.len()).unwrap_or(0);
+    for n in 0..=count {
+        let label = speakers
+            .get(n as usize)
+            .cloned()
+            .unwrap_or_else(|| app.person_label(n + 1));
+        options.push((Who::Person(n), label));
+    }
+    let (mut save, mut cancel) = (false, false);
+    widgets::card(ui, t, |ui| {
+        let response = ui.add(
+            TextEdit::multiline(&mut edit.text)
+                .id(Id::unique(("line-edit", edit.id.0)))
+                .desired_rows(2)
+                .desired_width(f32::INFINITY),
+        );
+        if !response.has_focus() && !response.lost_focus() && ui.memory(|m| m.focused().is_none()) {
+            response.request_focus();
+        }
+        ui.add_space(space::S);
+        ui.horizontal_wrapped(|ui| {
+            let who_label = app.t("meetings-line-who");
+            ui.label(widgets::small_muted(t, &who_label));
+            if let Some(who) =
+                widgets::dropdown(ui, ("line-who", edit.id.0), &who_label, &edit.who, &options)
+            {
+                edit.who = who;
+            }
+            save = ui
+                .add(widgets::primary_button(t, &app.t("meetings-line-save")))
+                .clicked();
+            cancel = ui
+                .add(widgets::secondary_button(t, &app.t("common-cancel")))
+                .clicked();
+        });
+        let keys = ui.input(|i| {
+            (
+                i.key_pressed(egui::Key::Enter) && i.modifiers.command,
+                i.key_pressed(egui::Key::Escape),
+            )
+        });
+        save |= keys.0;
+        cancel |= keys.1;
+    });
+    if cancel {
+        st.editing = None;
+        return;
+    }
+    if !save {
+        return;
+    }
+    let Some(edit) = st.editing.take() else {
+        return;
+    };
+    let text = edit.text.trim();
+    if text.is_empty() {
+        app.notice = Some(app.t("meetings-line-empty"));
+        st.editing = Some(edit);
+        return;
+    }
+    let (source, speaker) = match edit.who {
+        Who::Me => (SegmentSource::Me, None),
+        Who::Person(n) => (edit.other, Some(n)),
+        Who::Unknown => (edit.other, None),
+    };
+    match app
+        .shared
+        .storage
+        .update_segment(edit.id, text, source, speaker)
+    {
+        Ok(_) => {
+            st.vocab_offer = super::correction::single_change(&edit.original, text);
+            st.segments.clear();
+            app.state.data_version += 1;
+        }
+        Err(_) => app.notice = Some(app.t("common-error-generic")),
+    }
+}
+
+/// After a correction that replaced one word (or a few), offers to add it to the vocabulary so
+/// the next dictations and meetings write it right.
+fn vocab_offer(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, st: &mut DetailState) {
+    let Some((heard, meant)) = st.vocab_offer.clone() else {
+        return;
+    };
+    let (mut add, mut dismiss) = (false, false);
+    widgets::card(ui, t, |ui| {
+        ui.label(app.t_args(
+            "meetings-vocab-offer",
+            &[
+                ("heard", heard.clone().into()),
+                ("meant", meant.clone().into()),
+            ],
+        ));
+        ui.add_space(space::S);
+        ui.horizontal_wrapped(|ui| {
+            add = ui
+                .add(
+                    widgets::primary_button(t, &app.t("meetings-vocab-offer-add"))
+                        .icon(crate::icons::Icon::Plus),
+                )
+                .clicked();
+            dismiss = ui
+                .add(widgets::secondary_button(
+                    t,
+                    &app.t("meetings-vocab-offer-no"),
+                ))
+                .clicked();
+        });
+    });
+    ui.add_space(space::S);
+    if add {
+        app.notice = Some(match app.shared.storage.add_vocab(&heard, &meant) {
+            Ok(_) => app.t("meetings-vocab-offer-done"),
+            Err(cv_storage::StorageError::VocabularyFull) => app.t_args(
+                "vocab-error-full",
+                &[("max", num(cv_storage::MAX_VOCABULARY as u64))],
+            ),
+            Err(_) => app.t("meetings-vocab-offer-exists"),
+        });
+        app.state.data_version += 1;
+        st.vocab_offer = None;
+    } else if dismiss {
+        st.vocab_offer = None;
     }
 }
 

@@ -4,6 +4,27 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - 2026-11-29
+
+### Added
+
+- Meeting recordings play inside the app: play/pause button, a seek bar to click or drag, elapsed and total time (meeting page and Settings › My data).
+- Click the time of a transcript line to listen from that moment; the line being played is highlighted.
+- Correct a transcript line (text and who said it); a corrected word can be added to the vocabulary in one click.
+- Transcribe a meeting again from its recording (current model, vocabulary and settings; speakers worked out again).
+- Summary written by itself at the end of a meeting or a transcribed file (Settings › Meetings, on by default).
+- Light clean-up in French: hesitations ("euh", "heu") and words said twice by mistake are removed (words repeated on purpose, like "nous nous" or "très très", stay).
+- Pill position: bottom left, centre or right (Settings › Dictation).
+- Show VoiceCraft in the Dock (Settings › General); clicking its icon, or opening the app again from the Finder, brings the window back.
+- Settings › General › Help: copy a diagnostic (version, state, technical log; never what was said) and show the log file.
+
+### Fixed
+
+- A meeting interrupted by a crash, a quit or the Mac turning off is finished at the next launch: its recording is repaired and transcribed.
+- The vocabulary and the light clean-up now apply to meeting lines too, not only to dictations.
+- Numbers and emphasis said twice ("twenty twenty", "very very") are no longer cut by the clean-up.
+- The pill's background loop rests while nothing happens instead of waking up 30 times a second.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added

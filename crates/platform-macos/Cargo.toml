@@ -13,7 +13,7 @@ half = "2"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
 objc2-application-services = "0.3"
-objc2-avf-audio = { version = "0.3", features = ["AVAudioFile", "AVAudioBuffer", "AVAudioFormat", "AVAudioTypes"] }
+objc2-avf-audio = { version = "0.3", features = ["AVAudioFile", "AVAudioBuffer", "AVAudioFormat", "AVAudioPlayer", "AVAudioTypes"] }
 objc2-av-foundation = { version = "0.3", features = ["objc2-core-media"] }
 objc2-core-audio = "0.3"
 objc2-core-audio-types = "0.3"

@@ -4,6 +4,7 @@ mod audio;
 mod backup;
 mod choices;
 mod data;
+mod diagnostic;
 mod dictation;
 mod export;
 mod general;
