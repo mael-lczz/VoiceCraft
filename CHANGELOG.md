@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Updates are now published on GitHub (public `mael-lczz/voicecraft-releases` page): the app finds new versions by itself, or with Settings › General › Check now.
+- Updates are now published on GitHub (github.com/mael-lczz/VoiceCraft): the app finds new versions by itself, or with Settings › General › Check now.
 
 ## [0.4.0] - 2026-11-29
 

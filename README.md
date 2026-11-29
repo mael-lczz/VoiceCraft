@@ -58,7 +58,9 @@ Dictation and transcription need no AI service. Summaries, questions and the AI 
 
 ## Installing
 
-There is no ready-made download yet: build the app from the source code (see [Building](#building)), then move `dist/VoiceCraft.app` into your **Applications** folder and open it.
+Download `VoiceCraft-<version>.zip` from the **[latest release](https://github.com/mael-lczz/VoiceCraft/releases/latest)**, open it, and move **VoiceCraft** into your **Applications** folder. Later versions install themselves (Settings › General › Updates).
+
+You can also build the app yourself (see [Building](#building)).
 
 The app is not notarised by Apple. The first time you open it on another Mac, right-click it and choose **Open**.
 

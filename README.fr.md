@@ -58,7 +58,9 @@ La dictée et la transcription n'ont besoin d'aucun service d'IA. Les résumés,
 
 ## Installation
 
-Il n'y a pas encore de version prête à télécharger : construisez l'application à partir du code source (voir [Construire l'application](#construire-lapplication)), puis déplacez `dist/VoiceCraft.app` dans le dossier **Applications** et ouvrez-la.
+Téléchargez `VoiceCraft-<version>.zip` depuis la **[dernière version](https://github.com/mael-lczz/VoiceCraft/releases/latest)**, ouvrez-le, puis déplacez **VoiceCraft** dans le dossier **Applications**. Les versions suivantes s'installent toutes seules (Réglages › Général › Mises à jour).
+
+Vous pouvez aussi construire l'application vous-même (voir [Construire l'application](#construire-lapplication)).
 
 L'application n'est pas notarisée par Apple. La première fois que vous l'ouvrez sur un autre Mac, faites un clic droit dessus et choisissez **Ouvrir**.
 

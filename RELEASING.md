@@ -26,18 +26,19 @@ Updates are delivered with **Sparkle 2**. Every archive is signed with an EdDSA 
    scripts/release.sh
    ```
    It builds `dist/VoiceCraft.app`, signs it, notarizes it when `VOICECRAFT_NOTARY_PROFILE` is set, creates `releases/feed/VoiceCraft-<version>.zip`, copies the release notes and updates `releases/feed/appcast.xml` with `generate_appcast` (EdDSA signature from the Keychain) plus English and French release-notes links.
-4. Publish:
+4. Push the release commit (`git push origin main`), then publish:
    ```bash
    scripts/publish-release.sh
    ```
-   It pushes `releases/feed/` to the public `mael-lczz/voicecraft-releases` repository (served by GitHub Pages at `https://mael-lczz.github.io/voicecraft-releases/`, the address baked into the app) and creates a GitHub release `v<version>` with the archive for manual downloads. Needs `gh auth login` once, and `releases/feed/` cloned from that repository (`git clone https://github.com/mael-lczz/voicecraft-releases.git releases/feed`). The source code stays in the private `mael-lczz/VoiceCraft` repository.
+   Everything goes to the public `mael-lczz/VoiceCraft` repository: a GitHub release `v<version>` with the archive (downloaded by the app and by people), then `appcast.xml` and the release notes on the `gh-pages` branch, served by GitHub Pages at `https://mael-lczz.github.io/VoiceCraft/` (the feed address baked into the app). Needs `gh auth login` once. `releases/pages/` is a local worktree of `gh-pages`, created by the script.
 
 ### Settings used by the scripts
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `VOICECRAFT_FEED_URL` | `https://mael-lczz.github.io/voicecraft-releases/appcast.xml` | Feed address baked into the app (`SUFeedURL`). `http://127.0.0.1:8765/appcast.xml` for the local test below. |
-| `VOICECRAFT_DOWNLOAD_PREFIX` | `https://mael-lczz.github.io/voicecraft-releases/` | Where archives and notes are served. `http://127.0.0.1:8765/` for the local test below. |
+| `VOICECRAFT_FEED_URL` | `https://mael-lczz.github.io/VoiceCraft/appcast.xml` | Feed address baked into the app (`SUFeedURL`). `http://127.0.0.1:8765/appcast.xml` for the local test below. |
+| `VOICECRAFT_DOWNLOAD_PREFIX` | `https://github.com/mael-lczz/VoiceCraft/releases/download/v<version>/` | Where the archive is served. `http://127.0.0.1:8765/` for the local test below. |
+| `VOICECRAFT_NOTES_PREFIX` | `https://mael-lczz.github.io/VoiceCraft/` | Where the release notes are served. `http://127.0.0.1:8765/` for the local test below. |
 | `VOICECRAFT_SIGN_IDENTITY` | `-` (ad hoc) | `Developer ID Application: …` once an Apple Developer account exists. |
 | `VOICECRAFT_NOTARY_PROFILE` | — | `xcrun notarytool store-credentials` profile name; enables notarization. |
 
@@ -49,7 +50,7 @@ Without an Apple Developer account the app is signed locally (certificate above,
 
 ## Local update test (0.1.0 → 0.1.1)
 
-For this test, run `release.sh` with `VOICECRAFT_FEED_URL=http://127.0.0.1:8765/appcast.xml VOICECRAFT_DOWNLOAD_PREFIX=http://127.0.0.1:8765/`, and never run `publish-release.sh` with a test build (it would publish it).
+For this test, run `release.sh` with `VOICECRAFT_FEED_URL=http://127.0.0.1:8765/appcast.xml VOICECRAFT_DOWNLOAD_PREFIX=http://127.0.0.1:8765/ VOICECRAFT_NOTES_PREFIX=http://127.0.0.1:8765/`, and never run `publish-release.sh` with a test build (it would publish it).
 
 Verified on 2026-11-27: 0.1.0 found, downloaded and installed 0.1.1 by itself (automatic install on, `VOICECRAFT_DEV_UPDATE_CHECK=1` to check at launch); data folder and model untouched. The same test with a tampered 0.1.1 archive: downloaded, refused, the app stayed at 0.1.0.
 
