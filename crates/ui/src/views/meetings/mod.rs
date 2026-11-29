@@ -79,6 +79,7 @@ impl Default for MeetingsView {
 pub fn show(ui: &mut Ui, app: &mut CraftApp) {
     let mut view = std::mem::take(&mut app.meetings);
     if let Some(id) = app.requested_meeting.take() {
+        cv_storage::diagnostic::log("panel", &format!("main window opens meeting {}", id.0));
         view.open = Some(id);
     }
     view.ui(ui, app);

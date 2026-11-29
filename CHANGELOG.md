@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- The floating meeting panel uses less energy: it redraws once a second (its recording dot blinks with the timer) instead of about 16 times a second. Measured during a meeting: 8.8 % → 6.9 % of one processor core with the panel open.
+- Stop in the floating panel opens that meeting's page in the main window.
+- The floating panel stays visible on every desktop (Space) and over full-screen apps.
+
 ## [0.4.1] - 2026-11-29
 
 ### Changed

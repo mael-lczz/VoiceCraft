@@ -555,6 +555,18 @@ pub fn pulse_dot(ui: &mut Ui, t: &Tokens) -> Response {
     response
 }
 
+/// Coral recording dot that blinks with the clock: full when `on`, faded otherwise. Unlike
+/// [`pulse_dot`] it asks for no frames of its own (the caller already redraws every second).
+pub fn blink_dot(ui: &mut Ui, t: &Tokens, on: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let opacity = if on { 1.0 } else { 0.5 };
+        ui.painter()
+            .circle_filled(rect.center(), 5.0, Tokens::faded(t.coral, opacity));
+    }
+    response
+}
+
 // ---------------------------------------------------------------------------------------------
 // Navigation, tabs, toggles
 // ---------------------------------------------------------------------------------------------

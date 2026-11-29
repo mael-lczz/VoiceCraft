@@ -38,6 +38,8 @@ pub struct PanelState {
     /// Questions and answers about the meeting in progress.
     chat: Vec<cv_storage::ChatMessage>,
     chat_box: crate::views::meetings::chat::ChatBox,
+    /// The panel window was set to show on every desktop (redone each time it is created).
+    on_all_spaces: bool,
 }
 
 impl PanelState {
@@ -48,6 +50,8 @@ impl PanelState {
 
     pub fn close_for(&mut self, id: MeetingId) {
         self.closed_for = Some(id);
+        // The window goes away; the next one must be set again.
+        self.on_all_spaces = false;
     }
 
     /// Shows the panel again for that meeting after the user closed it.
@@ -66,6 +70,19 @@ enum PanelAction {
     AllMeetings,
     Closed,
     AllowSystemAudio,
+}
+
+/// Writes `what` and the state of every app window to the diagnostic log.
+fn log_windows(what: &str) {
+    let windows = cv_platform_macos::shell::window_report().join(" | ");
+    cv_storage::diagnostic::log("panel", &format!("{what} — {windows}"));
+}
+
+/// Time until the meeting clock shows the next second (plus a small margin so the frame lands
+/// after the change).
+fn until_next_second(started_at_ms: u64, now_ms: u64) -> std::time::Duration {
+    let into = now_ms.saturating_sub(started_at_ms) % 1000;
+    std::time::Duration::from_millis(1000 - into + 15)
 }
 
 /// Top-left corner that puts the panel near the top-right of the screen.
@@ -87,7 +104,9 @@ impl CraftApp {
         if !self.panel.visible_for(Some(live.id)) {
             return;
         }
-        ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        // One frame per second, just after the clock turns: the timer and the blinking dot
+        // need nothing more (energy: no animation frames during long meetings).
+        ctx.request_repaint_after(until_next_second(live.started_at_ms, now_unix_ms()));
         let version = (live.id, self.state.data_version);
         if self.panel.loaded != Some(version) {
             let segments = self
@@ -143,6 +162,13 @@ impl CraftApp {
                 draw(ui, view, &t, &live, &mut actions);
             },
         );
+        // Every frame (one per second): the window may be created again by the toolkit, and the
+        // setting must follow it. Cheap: a few windows to look at.
+        let set = cv_platform_macos::shell::set_window_on_all_spaces(&self.t("panel-title"));
+        if set != self.panel.on_all_spaces {
+            self.panel.on_all_spaces = set;
+            log_windows(&format!("panel on every desktop: {set}"));
+        }
         for action in actions {
             self.apply_panel_action(ctx, live.id, action);
         }
@@ -150,7 +176,14 @@ impl CraftApp {
 
     fn apply_panel_action(&mut self, ctx: &Context, id: MeetingId, action: PanelAction) {
         match action {
-            PanelAction::Stop => self.send(Command::StopMeeting),
+            PanelAction::Stop => {
+                self.send(Command::StopMeeting);
+                // Show the meeting just recorded in the main window.
+                self.section = Section::Meetings;
+                self.requested_meeting = Some(id);
+                self.show_main_window(ctx);
+                log_windows("stop from the panel: main window brought back");
+            }
             PanelAction::SetMuted(muted) => self.send(Command::SetMeetingMicMuted(muted)),
             PanelAction::Closed => self.panel.close_for(id),
             PanelAction::AllowSystemAudio => {
@@ -306,7 +339,7 @@ fn panel_chat(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &LiveMeeting) {
 fn header(ui: &mut Ui, app: &CraftApp, t: &Tokens, live: &LiveMeeting) {
     ui.horizontal(|ui| {
         let secs = elapsed_secs(live.started_at_ms, now_unix_ms());
-        widgets::pulse_dot(ui, t);
+        widgets::blink_dot(ui, t, secs.is_multiple_of(2));
         ui.label(
             RichText::new(format_clock(secs))
                 .font(egui::FontId::new(TIMER_SIZE, theme::serif()))
@@ -526,6 +559,26 @@ mod tests {
         panel.close_for(MeetingId(1));
         assert!(!panel.visible_for(Some(MeetingId(1))));
         assert!(panel.visible_for(Some(MeetingId(2))));
+    }
+
+    #[test]
+    fn the_panel_wakes_just_after_each_second() {
+        let ms = |d: std::time::Duration| d.as_millis();
+        assert_eq!(ms(until_next_second(10_000, 10_000)), 1015);
+        assert_eq!(ms(until_next_second(10_000, 10_990)), 25);
+        assert_eq!(ms(until_next_second(10_000, 12_400)), 615);
+        // A clock earlier than the start never panics.
+        assert_eq!(ms(until_next_second(10_000, 9_000)), 1015);
+    }
+
+    #[test]
+    fn closing_forgets_the_desktop_setting() {
+        let mut p = PanelState {
+            on_all_spaces: true,
+            ..PanelState::default()
+        };
+        p.close_for(MeetingId(1));
+        assert!(!p.on_all_spaces);
     }
 
     #[test]

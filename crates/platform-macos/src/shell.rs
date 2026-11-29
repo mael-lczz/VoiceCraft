@@ -380,9 +380,12 @@ pub fn set_window_ghost(title: &str, ghost: bool) {
                 window.setAlphaValue(0.0);
                 window.setIgnoresMouseEvents(true);
                 window.setExcludedFromWindowsMenu(true);
+                // On every desktop, so the floating panel drawn from its frames keeps updating
+                // when the user switches desktops.
                 window.setCollectionBehavior(
                     NSWindowCollectionBehavior::Transient
-                        | NSWindowCollectionBehavior::IgnoresCycle,
+                        | NSWindowCollectionBehavior::IgnoresCycle
+                        | NSWindowCollectionBehavior::CanJoinAllSpaces,
                 );
                 window.orderBack(None);
             } else {
@@ -394,6 +397,53 @@ pub fn set_window_ghost(title: &str, ghost: bool) {
             }
         }
     });
+}
+
+/// Shows the window titled `title` on every desktop (Space), also over full-screen apps.
+/// Main thread only; returns false when the window does not exist (yet) or off the main thread.
+pub fn set_window_on_all_spaces(title: &str) -> bool {
+    use objc2::ClassType;
+    use objc2_app_kit::{NSPanel, NSWindowCollectionBehavior};
+    use objc2_foundation::NSObjectProtocol;
+    let Some(mtm) = MainThreadMarker::new() else {
+        return false;
+    };
+    let mut found = false;
+    for window in NSApplication::sharedApplication(mtm).windows().iter() {
+        if window.isKindOfClass(NSPanel::class()) || window.title().to_string() != title {
+            continue;
+        }
+        let behavior = (window.collectionBehavior()
+            - NSWindowCollectionBehavior::MoveToActiveSpace)
+            | NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::FullScreenAuxiliary;
+        window.setCollectionBehavior(behavior);
+        found = true;
+    }
+    found
+}
+
+/// One line per app window (title, desktop behaviour bits, alpha, visible, on this desktop),
+/// for the diagnostic log and window checks. Main thread only (empty otherwise).
+pub fn window_report() -> Vec<String> {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Vec::new();
+    };
+    NSApplication::sharedApplication(mtm)
+        .windows()
+        .iter()
+        .map(|w| {
+            format!(
+                "{:?} behavior={:#x} alpha={} visible={} active_space={} level={}",
+                w.title().to_string(),
+                w.collectionBehavior().0,
+                w.alphaValue(),
+                w.isVisible(),
+                w.isOnActiveSpace(),
+                w.level()
+            )
+        })
+        .collect()
 }
 
 /// Gives the keyboard back to the app used before (after the main window was put away).
