@@ -25,6 +25,9 @@ ED_KEY="${VOICECRAFT_ED_PUBLIC_KEY:-$(cat packaging/sparkle_public_key.txt)}"
 APP=dist/VoiceCraft.app
 
 echo "Building VoiceCraft $VERSION ($BUILD)…"
+# Strip local folder names (they contain the Mac user name) from the paths compiled into the
+# binary: the app is published.
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=~ --remap-path-prefix=$PWD=."
 VOICECRAFT_FEED_URL="$FEED_URL" cargo build --release -p voicecraft
 
 rm -rf "$APP"
