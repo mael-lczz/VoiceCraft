@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.1] - 2026-11-29
+
+### Changed
+
+- Updates are now published on GitHub (public `mael-lczz/voicecraft-releases` page): the app finds new versions by itself, or with Settings › General › Check now.
+
 ## [0.4.0] - 2026-11-29
 
 ### Added

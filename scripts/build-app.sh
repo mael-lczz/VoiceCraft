@@ -9,7 +9,7 @@ source "$HOME/.cargo/env" 2>/dev/null || true
 
 VERSION=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')
 BUILD="${VOICECRAFT_BUILD:-$VERSION}"
-FEED_URL="${VOICECRAFT_FEED_URL:-http://127.0.0.1:8765/appcast.xml}"
+FEED_URL="${VOICECRAFT_FEED_URL:-https://mael-lczz.github.io/voicecraft-releases/appcast.xml}"
 # Signing identity: explicit choice, else the local certificate created by
 # scripts/create-local-signing-identity.sh (stable signature: macOS keeps permissions across
 # builds and updates), else ad hoc.

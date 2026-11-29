@@ -2,8 +2,8 @@
 # Builds, signs, archives VoiceCraft and updates the Sparkle feed in releases/feed/.
 #
 # Env (all optional):
-#   VOICECRAFT_FEED_URL         feed address baked into the app (default: local test feed)
-#   VOICECRAFT_DOWNLOAD_PREFIX  where archives and notes will be served (default: local test feed)
+#   VOICECRAFT_FEED_URL         feed address baked into the app (default: the public feed on GitHub Pages)
+#   VOICECRAFT_DOWNLOAD_PREFIX  where archives and notes will be served (default: the public feed on GitHub Pages)
 #   VOICECRAFT_SIGN_IDENTITY    "Developer ID Application: …" when available (default: ad hoc)
 #   VOICECRAFT_NOTARY_PROFILE   notarytool keychain profile; notarizes when set
 #   VOICECRAFT_BUILD            CFBundleVersion (default: the marketing version)
@@ -11,8 +11,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')
-export VOICECRAFT_FEED_URL="${VOICECRAFT_FEED_URL:-http://127.0.0.1:8765/appcast.xml}"
-PREFIX="${VOICECRAFT_DOWNLOAD_PREFIX:-http://127.0.0.1:8765/}"
+export VOICECRAFT_FEED_URL="${VOICECRAFT_FEED_URL:-https://mael-lczz.github.io/voicecraft-releases/appcast.xml}"
+PREFIX="${VOICECRAFT_DOWNLOAD_PREFIX:-https://mael-lczz.github.io/voicecraft-releases/}"
 FEED=releases/feed
 NAME="VoiceCraft-$VERSION"
 
