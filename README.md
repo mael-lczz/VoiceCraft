@@ -1,58 +1,100 @@
 # VoiceCraft
 
-Local dictation and meeting notes for macOS on Apple Silicon. Speech recognition runs on the Mac's Neural Engine with Parakeet Ultra. No telemetry.
+**Speak instead of typing, and keep notes of your meetings, all on your Mac.**
+
+VoiceCraft is a macOS app for Apple Silicon. Hold a key, speak, and your words appear in whatever app you are using. Start a meeting and VoiceCraft writes the transcript as people talk, then summarises it for you.
+
+Speech recognition runs **on your Mac**, on the Neural Engine. Your voice is never sent anywhere. There is no account and no telemetry.
+
+*[Lire en français](README.fr.md)*
+
+---
+
+## What it does
+
+### 🎙️ Dictation, everywhere
+- Hold **⌥ Space**, speak, release: the text is pasted into the active app (mail, notes, chat, code editor…).
+- Three ways to use the shortcut: hold or tap, hold only, or toggle. **Esc** cancels.
+- A small floating pill shows that VoiceCraft is listening, with a live preview of your words.
+- Light clean-up in English and French: hesitations and words said twice by mistake are removed.
+- Numbers are written as digits, English voice commands ("comma", "new line", "scratch that"), and your own vocabulary for names and jargon.
+- Optional tidy-up by an AI, with a tone suited to each kind of app (email, messaging, notes, code).
+
+### 🗓️ Meetings
+- Records your microphone ("Me") and the Mac's sound ("Them") at the same time, so it works with any video-call app.
+- Live transcript with timestamps. Other speakers are told apart ("Person 1", "Person 2"…) and can be renamed.
+- Click a line to listen from that moment, correct a line, or transcribe the whole meeting again.
+- A summary is written at the end: overview, key points, decisions, actions. You can tune the prompt.
+- Ask questions about one meeting, or about all of them, and get answers with quotes.
+- Your own notes next to the transcript. Export to PDF, or copy as Markdown.
+- Transcribe audio or video files by dropping them in.
+
+### 🔒 Your data stays yours
+- Everything is stored on your Mac, in `~/Library/Application Support/VoiceCraft/`.
+- API keys for AI providers are kept in the macOS Keychain.
+- Retention settings for history and meeting audio. Delete one item or everything.
+- Backup and restore of all your data in one file.
+- The network is used only to download the speech model, for the AI provider you choose (if any) and to check for updates.
+
+### ✨ And also
+- Searchable history of your dictations, global search with **⌘K**.
+- Light and dark themes.
+- English and French interface.
+- Updates signed and checked before they are installed, never during a recording.
+
+## AI summaries: your choice
+
+Dictation and transcription need no AI service. Summaries, questions and the AI tidy-up use the provider you set in **Settings › Meetings**:
+
+- **Ollama**, running locally on your Mac (nothing leaves the computer), or
+- **Claude**, **ChatGPT** or **Mistral**, with your own API key, or
+- any other service compatible with the OpenAI API (address, model and key).
 
 ## Requirements
 
-- Apple Silicon Mac
-- macOS 14.2 or later (system audio capture for meetings needs 14.2)
-- About 1 GB free disk space for the speech model (632 MB download)
+- A Mac with Apple Silicon (M1 or later)
+- macOS 14.2 or later
+- About 1 GB of free disk space for the speech model (632 MB download)
 
-## Install
+## Installing
 
-Build the app (see [Build](#build)), then move `dist/VoiceCraft.app` to `/Applications` and open it.
+There is no ready-made download yet: build the app from the source code (see [Building](#building)), then move `dist/VoiceCraft.app` into your **Applications** folder and open it.
 
-The app is signed locally (ad hoc). On another Mac, right-click the app and choose Open the first time.
+The app is not notarised by Apple. The first time you open it on another Mac, right-click it and choose **Open**.
 
-## First launch
+### First launch
 
-Onboarding:
+A short guided set-up:
 
-1. Asks for the required permissions.
-2. Downloads Parakeet Ultra (with progress, resume, and SHA-256 check) into `~/Library/Application Support/VoiceCraft/models/`.
-3. Lets you try a dictation.
+1. Your first name (used in meetings instead of "Me").
+2. The macOS permissions VoiceCraft needs.
+3. The speech model download (Parakeet Ultra), with progress and resume.
+4. A first dictation to try it out.
 
-## macOS permissions
+### macOS permissions
 
-| Permission | Used for | How to grant |
+| Permission | What for | How to grant it |
 | --- | --- | --- |
-| Microphone | Record your voice | Prompted by the app. |
-| Accessibility | Read the dictation shortcut and paste into the active app | System Settings › Privacy & Security › Accessibility, enable VoiceCraft. |
-| System audio recording | Meetings: the other participants | Prompted at the first meeting. Or System Settings › Privacy & Security › Screen & System Audio Recording › System Audio Recording Only. |
+| Microphone | Hearing your voice | The app asks for it. |
+| Accessibility | The dictation shortcut, and pasting into the active app | System Settings › Privacy & Security › Accessibility, turn on VoiceCraft. |
+| System audio recording | Meetings: hearing the other participants | Asked at your first meeting, or System Settings › Privacy & Security › Screen & System Audio Recording › System Audio Recording Only. |
 
-With local ad hoc signing, macOS may ask again for Accessibility after you rebuild or update the app.
+After rebuilding the app, macOS may ask for Accessibility again. Running `scripts/create-local-signing-identity.sh` once avoids this (see [RELEASING.md](RELEASING.md)).
 
-## Using it
+## Building
 
-**Dictation.** Hold ⌥ Space (default), speak, then release. The text is pasted into the active app. Modes: hold or tap, hold only, or toggle. Esc cancels.
+VoiceCraft is written entirely in Rust.
 
-**Meetings.** Start a meeting from the menu-bar icon or the Meetings tab. Only the Stop button in the meeting view stops a recording.
+1. Install Rust with [rustup](https://rustup.rs). The right version is picked automatically from `rust-toolchain.toml`.
+2. Build the app:
 
-**Summaries.** Summaries need an AI provider configured in Settings › Meetings: Ollama running locally, or any OpenAI-compatible endpoint. The API key is stored in the Keychain.
+   ```sh
+   scripts/build-app.sh
+   ```
 
-## Build
+   This downloads the pinned Sparkle update framework the first time, builds the release version and assembles a signed `dist/VoiceCraft.app`.
 
-Install Rust with [rustup](https://rustup.rs).
-
-Build the app:
-
-```sh
-scripts/build-app.sh
-```
-
-On first run this downloads the pinned Sparkle framework via `scripts/fetch-sparkle.sh`, builds the release binary, and assembles and signs `dist/VoiceCraft.app`.
-
-Development:
+For development:
 
 ```sh
 cargo test --workspace
@@ -60,32 +102,27 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 ```
 
-Command-line transcription (16 kHz mono WAV):
+Transcribe a file from the command line (16 kHz mono WAV):
 
 ```sh
 dist/VoiceCraft.app/Contents/MacOS/voicecraft --transcribe-file file.wav
 ```
 
-## Data
-
-Everything is stored in `~/Library/Application Support/VoiceCraft/`:
-
-- SQLite database with a versioned schema
-- `settings.json`
-- `models/`
-- Backups made before migrations
-
-The network is used only for the model download, the AI provider you configure, and update checks.
-
 ## Project documents
 
-- [ARCHITECTURE.md](ARCHITECTURE.md)
-- [DECISIONS.md](DECISIONS.md)
-- [FEATURES.md](FEATURES.md)
-- [RELEASING.md](RELEASING.md)
-- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-- [CHANGELOG.md](CHANGELOG.md)
+| Document | Contents |
+| --- | --- |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
+| [FEATURES.md](FEATURES.md) | Full feature list and status (in French) |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | How the code is organised |
+| [DECISIONS.md](DECISIONS.md) | Design decisions and why they were made |
+| [RELEASING.md](RELEASING.md) | How to sign and publish a release |
+| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Licences of the components and models used |
 
 ## Licence
 
-PolyForm Noncommercial 1.0.0. See [LICENSE](LICENSE). Third-party components keep their own licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+VoiceCraft is released under the [PolyForm Noncommercial 1.0.0](LICENSE) licence. You may use, study, change and share it for any **non-commercial** purpose. Commercial use is not allowed without permission.
+
+Third-party components and models keep their own licences: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+© 2026 mael_lczz

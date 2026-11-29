@@ -305,8 +305,11 @@ mod tests {
 
     #[test]
     fn sample_pdf_written() {
-        let dir = "/tmp/voicecraft-sample";
-        if std::path::Path::new(dir).is_dir() {
+        // Writes a sample PDF for a visual check when VOICECRAFT_SAMPLE_PDF_DIR is set.
+        let Ok(dir) = std::env::var("VOICECRAFT_SAMPLE_PDF_DIR") else {
+            return;
+        };
+        if std::path::Path::new(&dir).is_dir() {
             let bytes = meeting_pdf(
                 &meeting(),
                 "28/11/2026 à 19:04",
