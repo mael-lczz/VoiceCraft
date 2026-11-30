@@ -218,6 +218,8 @@ pub struct LiveState {
     pub data_version: u64,
     /// Ask the UI to show a given screen (e.g. the pill was clicked during a meeting).
     pub focus_request: Option<(FocusTarget, u64)>,
+    /// Progress of learning the user's voice, 0–1 (1: known).
+    pub my_voice: f32,
     /// Recording a new dictation shortcut (Settings › Dictation).
     pub shortcut_capture: ShortcutCapture,
     /// Models offered by an AI provider (Settings › Meetings), loaded on request.
@@ -384,6 +386,8 @@ pub enum Command {
     TranscribeFile(std::path::PathBuf),
     /// Transcribes a meeting again from its kept recording (replaces its lines).
     RetranscribeMeeting(MeetingId),
+    /// Erase what was learnt of the user's voice.
+    ForgetMyVoice,
     /// Stop the file transcription (what is done so far is kept), or dismiss its error.
     CancelFileJob,
     CancelAi,

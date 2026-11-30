@@ -21,7 +21,7 @@ use cv_storage::{Meeting, MeetingStatus, NewSegment, SegmentSource};
 use cv_transcription::tokenizer::join_words;
 
 use super::engine::{Priority, TranscribeResult};
-use super::speakers::SpeakerWorker;
+use super::speakers::{self, Heard, SpeakerWorker, Spoken, Who};
 use super::tidy::Tidy;
 use super::{Services, echo, recording};
 
@@ -169,7 +169,7 @@ struct Pending {
     start_ms: u64,
     end_ms: u64,
     rx: Receiver<TranscribeResult>,
-    speaker: Option<Receiver<Option<u32>>>,
+    speaker: Option<Receiver<Heard>>,
 }
 
 struct Job<'a> {
@@ -179,7 +179,7 @@ struct Job<'a> {
     speakers: Option<SpeakerWorker>,
     tidy: Tidy,
     pending: VecDeque<Pending>,
-    done: Vec<NewSegment>,
+    done: Vec<(NewSegment, Spoken)>,
 }
 
 impl Job<'_> {
@@ -189,12 +189,10 @@ impl Job<'_> {
         }
         let start_ms = seg.start_sample * 1000 / RATE;
         let end_ms = start_ms + seg.samples.len() as u64 * 1000 / RATE;
-        let speaker = match (&self.speakers, source) {
-            (Some(worker), SegmentSource::Them) => {
-                Some(worker.identify(seg.samples.clone(), end_ms - start_ms))
-            }
-            _ => None,
-        };
+        let speaker = self
+            .speakers
+            .as_ref()
+            .map(|worker| worker.identify(seg.samples.clone(), end_ms - start_ms, source));
         let rx = self.sv.engine.transcribe(seg.samples, Priority::Background);
         self.pending.push_back(Pending {
             source,
@@ -219,15 +217,22 @@ impl Job<'_> {
         if text.trim().is_empty() {
             return;
         }
-        let speaker = p.speaker.and_then(|rx| rx.recv().ok().flatten());
-        self.done.push(NewSegment {
+        let heard = p.speaker.and_then(|rx| rx.recv().ok());
+        let line = NewSegment {
             meeting_id: self.meeting,
             source: p.source,
             start_ms: i64::try_from(p.start_ms).unwrap_or(0),
             end_ms: i64::try_from(p.end_ms).unwrap_or(0),
             text,
-            speaker,
-        });
+            speaker: None,
+        };
+        let spoken = Spoken {
+            source: p.source,
+            duration_ms: p.end_ms - p.start_ms,
+            embedding: heard.and_then(|h| h.embedding),
+            who: Who::default_for(p.source),
+        };
+        self.done.push((line, spoken));
     }
 }
 
@@ -293,16 +298,22 @@ fn transcribe_recording(
     while !job.pending.is_empty() {
         job.wait_oldest();
     }
-    let mut segments = drop_echoes(job.done);
-    segments.sort_by_key(|s| (s.start_ms, s.source == SegmentSource::Them));
+    let mut lines = drop_echoes(job.done, |(s, _)| s);
+    lines.sort_by_key(|(s, _)| (s.start_ms, s.source == SegmentSource::Them));
+    let (mut segments, spoken): (Vec<NewSegment>, Vec<Spoken>) = lines.into_iter().unzip();
+    let my_voice = job.speakers.as_ref().and_then(SpeakerWorker::my_voice);
+    for (s, who) in segments.iter_mut().zip(speakers::settle(&spoken, my_voice)) {
+        (s.source, s.speaker) = who.stored(s.source);
+    }
     Some((segments, frames * 1000 / RATE))
 }
 
 /// Without headphones the microphone also hears the other participants: a "Me" line that
 /// repeats what "Them" said at the same moment is dropped (as during the meeting).
-fn drop_echoes(segments: Vec<NewSegment>) -> Vec<NewSegment> {
+fn drop_echoes<T>(segments: Vec<T>, line: impl Fn(&T) -> &NewSegment) -> Vec<T> {
     let theirs: Vec<(i64, i64, String)> = segments
         .iter()
+        .map(&line)
         .filter(|s| s.source == SegmentSource::Them)
         .map(|s| (s.start_ms, s.end_ms, s.text.clone()))
         .collect();
@@ -311,7 +322,8 @@ fn drop_echoes(segments: Vec<NewSegment>) -> Vec<NewSegment> {
     }
     segments
         .into_iter()
-        .filter(|s| {
+        .filter(|item| {
+            let s = line(item);
             if s.source != SegmentSource::Me {
                 return true;
             }
@@ -586,6 +598,66 @@ mod tests {
         assert_eq!(audio.extension().and_then(|e| e.to_str()), Some("m4a"));
     }
 
+    /// Transcribes a meeting of a *copy* of a data folder again and prints how the voices were
+    /// shared out: `VOICECRAFT_TEST_DATA=/copy VOICECRAFT_TEST_MEETING=20 cargo test --release
+    /// -p voicecraft retranscribes_a_copy -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "needs the installed speech model and a copy of a data folder"]
+    fn retranscribes_a_copy() {
+        use crate::core::{Services, engine::Engine};
+        use cv_domain::app::SharedState;
+        use cv_domain::{Activity, Settings};
+        use cv_storage::{AppPaths, Storage};
+        use std::collections::BTreeMap;
+        use std::sync::{Arc, RwLock};
+        let (Ok(data), Ok(meeting)) = (
+            std::env::var("VOICECRAFT_TEST_DATA"),
+            std::env::var("VOICECRAFT_TEST_MEETING"),
+        ) else {
+            return;
+        };
+        let id = MeetingId(meeting.parse().expect("id"));
+        let paths = AppPaths::new(&data);
+        let storage = Arc::new(Storage::open(&paths).expect("db"));
+        let mut settings = Settings::default();
+        settings.meetings.auto_summary = false;
+        let activity = Activity::new();
+        let engine = Engine::spawn(activity.clone()).expect("engine");
+        let store = cv_models::ModelStore::new(AppPaths::default_root().expect("home").models());
+        engine
+            .load(store.dir(crate::core::model::spec_of(settings.transcription_model)))
+            .expect("model");
+        let (commands, _rx) = crate::core::command_channel();
+        let sv = Services {
+            storage: storage.clone(),
+            paths,
+            state: SharedState::default(),
+            settings: Arc::new(RwLock::new(settings)),
+            activity,
+            engine,
+            i18n: Arc::new(RwLock::new(
+                cv_i18n::I18n::new(cv_i18n::Lang::Fr).expect("i18n"),
+            )),
+            system_lang: cv_i18n::Lang::Fr,
+            repaint: Arc::new(|| {}),
+            commands,
+        };
+        let started = std::time::Instant::now();
+        assert!(retranscribe(&sv, id, false));
+        eprintln!("done in {:?}", started.elapsed());
+        let mut share: BTreeMap<String, (usize, i64)> = BTreeMap::new();
+        for l in storage.list_segments(id).expect("lines") {
+            let e = share
+                .entry(format!("{:?} {:?}", l.source, l.speaker))
+                .or_default();
+            e.0 += 1;
+            e.1 += l.end_ms - l.start_ms;
+        }
+        for (who, (lines, ms)) in share {
+            eprintln!("{who}: {lines} lines, {} s", ms / 1000);
+        }
+    }
+
     fn line(source: SegmentSource, a: i64, text: &str) -> NewSegment {
         NewSegment {
             meeting_id: MeetingId(1),
@@ -612,11 +684,14 @@ mod tests {
             ),
             line(SegmentSource::Me, 9000, "sounds good to me, let us do that"),
         ];
-        let kept: Vec<String> = drop_echoes(lines).into_iter().map(|s| s.text).collect();
+        let kept: Vec<String> = drop_echoes(lines, |l| l)
+            .into_iter()
+            .map(|s| s.text)
+            .collect();
         assert_eq!(kept.len(), 2);
         assert!(kept[1].starts_with("sounds good"));
         // Without system audio nothing is filtered.
         let mine = vec![line(SegmentSource::Me, 0, "hello")];
-        assert_eq!(drop_echoes(mine).len(), 1);
+        assert_eq!(drop_echoes(mine, |l| l).len(), 1);
     }
 }

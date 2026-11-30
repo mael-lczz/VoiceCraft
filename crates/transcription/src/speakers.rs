@@ -56,8 +56,7 @@ impl SpeakerEmbedder {
 
     fn embed_window(&mut self, samples: &[f32]) -> Result<Vec<f32>, SpeakerError> {
         let n = samples.len().min(WINDOW_SAMPLES);
-        let mut audio = vec![0f32; WINDOW_SAMPLES];
-        audio[..n].copy_from_slice(&samples[..n]);
+        let audio = fill_window(&samples[..n]);
         let fb = self.fbank.predict(&[(
             "audio",
             TensorIn::F32 {
@@ -69,7 +68,7 @@ impl SpeakerEmbedder {
         if feats.shape != FBANK_SHAPE {
             return Err(SpeakerError::Shape(format!("fbank {:?}", feats.shape)));
         }
-        let weights = frame_weights(n);
+        let weights = frame_weights(WINDOW_SAMPLES);
         let out = self.embedding.predict(&[
             (
                 "fbank_features",
@@ -93,6 +92,21 @@ impl SpeakerEmbedder {
         normalize(&mut e);
         Ok(e)
     }
+}
+
+/// A full window of audio. A short clip is repeated rather than completed with silence: the
+/// model normalises over the whole window, so silence changes the embedding so much that short
+/// and long clips of the same person look like two people (measured on real lectures).
+fn fill_window(samples: &[f32]) -> Vec<f32> {
+    if samples.is_empty() {
+        return vec![0.0; WINDOW_SAMPLES];
+    }
+    samples
+        .iter()
+        .copied()
+        .cycle()
+        .take(WINDOW_SAMPLES)
+        .collect()
 }
 
 /// The windows to embed: the whole clip when it fits, else its first and last 10 s.
@@ -139,11 +153,16 @@ pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
 }
 
 /// A new embedding joins the most similar speaker when the cosine is at least this.
-/// Measured with TTS voices (Thomas, Amélie, Daniel, Samantha; 10 samples): same voice
-/// 0.90-0.93, different voices 0.23-0.50. Real voices overlap more, so the cut sits at 0.6.
-pub const THRESHOLD: f32 = 0.6;
+/// Measured on two real lectures (90 min each, one microphone in the room): clips of the same
+/// person against their average 0.55-0.86 (median 0.75), the same person in two recordings 0.97
+/// (averages), different people mostly below 0.4; text-to-speech voices: same 0.91-0.93,
+/// different 0.09-0.33.
+pub const THRESHOLD: f32 = 0.45;
 /// Segments shorter than this (ms) never create a speaker.
 pub const MIN_NEW_SPEAKER_MS: u64 = 1_500;
+/// Once somebody is known, a new voice needs a clip this long (ms): short interjections and
+/// noises are too uncertain while the meeting runs (they are sorted out at the end).
+pub const MIN_OTHER_SPEAKER_MS: u64 = 4_000;
 /// Most speakers tracked in one meeting.
 pub const MAX_SPEAKERS: usize = 10;
 
@@ -188,6 +207,7 @@ impl SpeakerClusters {
             }
             Some((i, _)) if short || self.speakers.len() >= MAX_SPEAKERS => u32::try_from(i).ok(),
             _ if short => None,
+            Some((i, _)) if duration_ms < MIN_OTHER_SPEAKER_MS => u32::try_from(i).ok(),
             _ => {
                 self.speakers.push((embedding.to_vec(), 1));
                 u32::try_from(self.speakers.len() - 1).ok()
@@ -202,6 +222,177 @@ impl SpeakerClusters {
             *count += 1;
         }
     }
+}
+
+/// Average similarity above which two groups of clips are one voice.
+const LINK: f32 = 0.4;
+/// Two groups whose averages are this close are the same person.
+const SAME: f32 = 0.62;
+/// Clips shorter than this (ms) do not shape the groups; they join one at the end.
+const MIN_SHAPING_MS: u64 = 2_500;
+/// Most clips compared two by two (the longest ones); the others join a group at the end.
+const MAX_SHAPING: usize = 2_000;
+/// A voice heard less than this share of the speech, within these bounds (ms), is not told
+/// apart: its clips join the closest voice.
+const MIN_SHARE: f32 = 0.02;
+const MIN_TOTAL_MS: (u64, u64) = (4_000, 15_000);
+/// Above this much speech (ms), one single clip is not enough to make a voice.
+const SEVERAL_CLIPS_FROM_MS: u64 = 300_000;
+
+/// Groups the voices of a finished meeting, with everything known (much steadier than the
+/// answers given while it runs). `clips` are (embedding, duration in ms); returns the group of
+/// each clip, groups numbered by first appearance.
+pub fn group(clips: &[(&[f32], u64)]) -> Vec<usize> {
+    if clips.is_empty() {
+        return Vec::new();
+    }
+    let unit: Vec<Vec<f32>> = clips
+        .iter()
+        .map(|(e, _)| {
+            let mut v = e.to_vec();
+            normalize(&mut v);
+            v
+        })
+        .collect();
+    let mut shaping: Vec<usize> = (0..clips.len())
+        .filter(|i| clips[*i].1 >= MIN_SHAPING_MS)
+        .collect();
+    if shaping.is_empty() {
+        shaping = (0..clips.len()).collect();
+    }
+    shaping.sort_by_key(|i| std::cmp::Reverse(clips[*i].1));
+    shaping.truncate(MAX_SHAPING);
+
+    let mut groups: Vec<Vec<usize>> = link(&unit, &shaping);
+    let average = |members: &[usize]| -> Vec<f32> {
+        let mut sum = vec![0.0; unit[0].len()];
+        for i in members {
+            let weight = clips[*i].1 as f32;
+            sum.iter_mut()
+                .zip(&unit[*i])
+                .for_each(|(s, x)| *s += x * weight);
+        }
+        normalize(&mut sum);
+        sum
+    };
+    let mut centres: Vec<Vec<f32>> = groups.iter().map(|g| average(g)).collect();
+    // Same person split in two (far and near the microphone…).
+    loop {
+        let mut best: Option<(f32, usize, usize)> = None;
+        for i in 0..centres.len() {
+            for j in 0..i {
+                let s = cosine(&centres[i], &centres[j]);
+                if s >= SAME && best.is_none_or(|(b, _, _)| s > b) {
+                    best = Some((s, i, j));
+                }
+            }
+        }
+        let Some((_, i, j)) = best else { break };
+        let moved = groups.swap_remove(i);
+        centres.swap_remove(i);
+        groups[j].extend(moved);
+        centres[j] = average(&groups[j]);
+    }
+    let length = |members: &[usize]| members.iter().map(|i| clips[*i].1).sum::<u64>();
+    let speech: u64 = length(&shaping);
+    let needed = ((speech as f32 * MIN_SHARE) as u64).clamp(MIN_TOTAL_MS.0, MIN_TOTAL_MS.1);
+    groups.sort_by_key(|g| std::cmp::Reverse(length(g)));
+    let mut kept: Vec<Vec<usize>> = groups
+        .iter()
+        .filter(|g| length(g) >= needed && (speech < SEVERAL_CLIPS_FROM_MS || g.len() > 1))
+        .take(MAX_SPEAKERS)
+        .cloned()
+        .collect();
+    if kept.is_empty() {
+        kept.extend(groups.into_iter().next());
+    }
+    let mut centres: Vec<Vec<f32>> = kept.iter().map(|g| average(g)).collect();
+    let closest = |centres: &[Vec<f32>], e: &[f32]| -> (usize, f32) {
+        centres
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (i, cosine(c, e)))
+            .fold((0, f32::MIN), |a, b| if b.1 > a.1 { b } else { a })
+    };
+    // The averages follow the clips that clearly belong to them.
+    for _ in 0..2 {
+        let mut members: Vec<Vec<usize>> = vec![Vec::new(); centres.len()];
+        for i in &shaping {
+            let (g, s) = closest(&centres, &unit[*i]);
+            if s >= THRESHOLD {
+                members[g].push(*i);
+            }
+        }
+        for (centre, members) in centres.iter_mut().zip(&members) {
+            if !members.is_empty() {
+                *centre = average(members);
+            }
+        }
+    }
+    let of: Vec<usize> = unit.iter().map(|e| closest(&centres, e).0).collect();
+    // Numbered by first appearance.
+    let mut numbers: Vec<Option<usize>> = vec![None; centres.len()];
+    let mut next = 0;
+    of.into_iter()
+        .map(|g| {
+            *numbers[g].get_or_insert_with(|| {
+                next += 1;
+                next - 1
+            })
+        })
+        .collect()
+}
+
+/// Average-linkage grouping of the clips `of` (unit vectors).
+fn link(unit: &[Vec<f32>], of: &[usize]) -> Vec<Vec<usize>> {
+    let n = of.len();
+    let dot = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>();
+    let mut sim = vec![f32::MIN; n * n];
+    for i in 0..n {
+        for j in 0..i {
+            let s = dot(&unit[of[i]], &unit[of[j]]);
+            sim[i * n + j] = s;
+            sim[j * n + i] = s;
+        }
+    }
+    let mut groups: Vec<Vec<usize>> = of.iter().map(|i| vec![*i]).collect();
+    let mut alive = vec![true; n];
+    // Closest other group of each group.
+    let nearest = |sim: &[f32], alive: &[bool], i: usize| -> (f32, usize) {
+        (0..n)
+            .filter(|j| *j != i && alive[*j])
+            .map(|j| (sim[i * n + j], j))
+            .fold((f32::MIN, i), |a, b| if b.0 > a.0 { b } else { a })
+    };
+    let mut best: Vec<(f32, usize)> = (0..n).map(|i| nearest(&sim, &alive, i)).collect();
+    while let Some(i) = (0..n)
+        .filter(|i| alive[*i])
+        .max_by(|a, b| best[*a].0.total_cmp(&best[*b].0))
+    {
+        let (s, j) = best[i];
+        if s < LINK || i == j {
+            break;
+        }
+        let (a, b) = (groups[i].len() as f32, groups[j].len() as f32);
+        let moved = std::mem::take(&mut groups[j]);
+        groups[i].extend(moved);
+        alive[j] = false;
+        for k in (0..n).filter(|k| *k != i && alive[*k]) {
+            let s = (sim[i * n + k] * a + sim[j * n + k] * b) / (a + b);
+            sim[i * n + k] = s;
+            sim[k * n + i] = s;
+        }
+        best[i] = nearest(&sim, &alive, i);
+        for k in 0..n {
+            if alive[k] && k != i && (best[k].1 == i || best[k].1 == j) {
+                best[k] = nearest(&sim, &alive, k);
+            } else if alive[k] && k != i && sim[k * n + i] > best[k].0 {
+                best[k] = (sim[k * n + i], i);
+            }
+        }
+    }
+    groups.retain(|g| !g.is_empty());
+    groups
 }
 
 #[cfg(test)]
@@ -248,7 +439,8 @@ mod tests {
         let b = unit(&[0.0, 1.0, 0.0]);
         assert_eq!(c.assign(&a, 3000), Some(0));
         assert_eq!(c.assign(&a2, 3000), Some(0));
-        assert_eq!(c.assign(&b, 3000), Some(1));
+        assert_eq!(c.assign(&b, 3000), Some(0));
+        assert_eq!(c.assign(&b, 5000), Some(1));
         assert_eq!(c.assign(&a, 3000), Some(0));
         assert_eq!(c.len(), 2);
     }
@@ -264,6 +456,55 @@ mod tests {
         // Short and unlike anyone: nearest speaker.
         assert_eq!(c.assign(&b, 800), Some(0));
         assert_eq!(c.len(), 1);
+    }
+
+    /// Clip of voice `v`, slightly different each time.
+    fn clip(v: usize, k: usize) -> Vec<f32> {
+        let mut e = vec![0.0; 16];
+        e[v] = 1.0;
+        e[8 + (v * 3 + k) % 8] = 0.6;
+        unit(&e)
+    }
+
+    fn grouped(clips: &[(Vec<f32>, u64)]) -> Vec<usize> {
+        let refs: Vec<(&[f32], u64)> = clips.iter().map(|(e, d)| (e.as_slice(), *d)).collect();
+        group(&refs)
+    }
+
+    #[test]
+    fn a_short_clip_fills_the_window_by_repeating() {
+        let w = fill_window(&[1.0, 2.0, 3.0]);
+        assert_eq!(w.len(), WINDOW_SAMPLES);
+        assert_eq!(&w[..5], &[1.0, 2.0, 3.0, 1.0, 2.0]);
+        assert!(fill_window(&[]).iter().all(|x| *x == 0.0));
+    }
+
+    #[test]
+    fn voices_are_grouped_whatever_their_order() {
+        let order = [2, 0, 0, 1, 2, 0, 1, 1, 2, 0];
+        let clips: Vec<(Vec<f32>, u64)> = order
+            .iter()
+            .enumerate()
+            .map(|(k, v)| (clip(*v, k), 6_000))
+            .collect();
+        // Numbered by first appearance.
+        assert_eq!(grouped(&clips), vec![0, 1, 1, 2, 0, 1, 2, 2, 0, 1]);
+        assert!(grouped(&[]).is_empty());
+        assert_eq!(grouped(&[(clip(0, 0), 900)]), vec![0]);
+    }
+
+    #[test]
+    fn noises_do_not_become_people_in_a_long_meeting() {
+        // Ten minutes of one voice, one cough and one short remark.
+        let mut clips: Vec<(Vec<f32>, u64)> = (0..60).map(|k| (clip(0, k), 10_000)).collect();
+        clips.insert(20, (clip(5, 1), 3_000));
+        clips.push((clip(6, 2), 1_000));
+        assert!(grouped(&clips).iter().all(|g| *g == 0));
+        // Somebody who really takes part is a person.
+        clips.extend((0..4).map(|k| (clip(3, k), 5_000)));
+        let of = grouped(&clips);
+        assert!(of[of.len() - 4..].iter().all(|g| *g == 1));
+        assert!(of.iter().all(|g| *g < 2));
     }
 
     #[test]

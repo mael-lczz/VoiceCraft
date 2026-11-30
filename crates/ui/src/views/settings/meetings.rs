@@ -33,6 +33,17 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
         },
     );
     super::switch_hint(ui, &app.t("settings-detect-calls-hint"));
+    let label = app.t("settings-open-panel");
+    toggle(
+        ui,
+        app,
+        &label,
+        |s| s.meetings.open_panel,
+        |s, v| {
+            s.meetings.open_panel = v;
+        },
+    );
+    super::switch_hint(ui, &app.t("settings-open-panel-hint"));
     let label = app.t("settings-identify-speakers");
     toggle(
         ui,
@@ -44,6 +55,9 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
         },
     );
     super::switch_hint(ui, &app.t("settings-identify-speakers-hint"));
+    if app.settings.meetings.identify_speakers {
+        my_voice(ui, app, t);
+    }
     let label = app.t("settings-auto-summary");
     toggle(
         ui,
@@ -76,6 +90,38 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
     test_row(ui, app, t);
     ui.add_space(space::S);
     ui.label(widgets::muted(t, app.t("settings-provider-note")));
+}
+
+/// "Recognise my voice": the switch, what is known, and a button to forget it.
+fn my_voice(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
+    let label = app.t("settings-my-voice");
+    toggle(
+        ui,
+        app,
+        &label,
+        |s| s.meetings.learn_my_voice,
+        |s, v| {
+            s.meetings.learn_my_voice = v;
+        },
+    );
+    super::switch_hint(ui, &app.t("settings-my-voice-hint"));
+    let progress = app.state.my_voice;
+    ui.horizontal(|ui| {
+        let (key, kind) = if progress >= 1.0 {
+            ("settings-my-voice-known", TagKind::Mint)
+        } else {
+            ("settings-my-voice-learning", TagKind::Sun)
+        };
+        widgets::tag(ui, t, &app.t(key), kind);
+        if progress > 0.0
+            && ui
+                .add(widgets::secondary_button(t, &app.t("settings-my-voice-forget")).small())
+                .clicked()
+        {
+            app.send(Command::ForgetMyVoice);
+        }
+    });
+    ui.add_space(space::S);
 }
 
 fn summary_language(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {

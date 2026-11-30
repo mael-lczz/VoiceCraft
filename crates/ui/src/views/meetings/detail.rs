@@ -74,8 +74,6 @@ pub struct DetailState {
     missing: bool,
     title: String,
     saved_title: String,
-    notes: String,
-    saved_notes: String,
     prompts: Vec<Prompt>,
     prompt: Option<PromptId>,
     loaded_key: Option<(u64, bool)>,
@@ -140,11 +138,7 @@ impl DetailState {
                 if self.title == self.saved_title {
                     self.title = meeting.title.clone();
                 }
-                if self.notes == self.saved_notes {
-                    self.notes = meeting.my_notes.clone();
-                }
                 self.saved_title = meeting.title.clone();
-                self.saved_notes = meeting.my_notes.clone();
                 self.meeting = Some(meeting);
             }
             Err(_) => {
@@ -213,8 +207,8 @@ impl DetailState {
         self.tour_edit = true;
     }
 
-    /// Saves the title and the notes once the user left the field.
-    fn save_edits(&mut self, app: &mut CraftApp, title_focus: bool, notes_focus: bool) {
+    /// Saves the title once the user left the field.
+    fn save_edits(&mut self, app: &mut CraftApp, title_focus: bool) {
         let Some(id) = self.id else { return };
         if !title_focus && self.title != self.saved_title {
             if self.title.trim().is_empty() {
@@ -228,12 +222,6 @@ impl DetailState {
                     Ok(()) => self.saved_title = self.title.clone(),
                     Err(_) => app.notice = Some(app.t("common-error-generic")),
                 }
-            }
-        }
-        if !notes_focus && self.notes != self.saved_notes {
-            match app.shared.storage.update_my_notes(id, &self.notes) {
-                Ok(()) => self.saved_notes = self.notes.clone(),
-                Err(_) => app.notice = Some(app.t("common-error-generic")),
             }
         }
     }
@@ -250,7 +238,7 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, st: &mut DetailState, id: MeetingId
         app.shared.state.update(|s| s.retranscription_failed = None);
     }
     let mut back = false;
-    let (mut title_focus, mut notes_focus) = (false, false);
+    let mut title_focus = false;
 
     ui.horizontal(|ui| {
         ui.set_min_height(CONTROL_HEIGHT);
@@ -328,24 +316,11 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, st: &mut DetailState, id: MeetingId
         MeetingTab::Notes => {
             ui.label(widgets::small_muted(&t, app.t("meetings-notes-autosave")));
             ui.add_space(space::S);
-            ScrollArea::vertical()
-                .id_salt(("meeting-notes-scroll", id.0))
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    let rows = ((ui.available_height() - space::L) / 22.0).max(6.0) as usize;
-                    let notes = ui.add(
-                        TextEdit::multiline(&mut st.notes)
-                            .id(Id::unique(("meeting-notes", id.0)))
-                            .hint_text(app.t("meetings-notes-hint"))
-                            .desired_width(f32::INFINITY)
-                            .desired_rows(rows),
-                    );
-                    notes_focus = notes.has_focus();
-                });
+            crate::notes::editor(ui, app, &t, id, "main");
         }
         MeetingTab::Chat => chat_section(ui, app, &t, st, id),
     }
-    st.save_edits(app, title_focus, notes_focus);
+    st.save_edits(app, title_focus);
     back
 }
 
@@ -725,7 +700,7 @@ fn summary_section(
                 )
                 .clicked()
             {
-                save_pdf(app, meeting, &st.notes, &st.segments, PdfPart::Summary);
+                save_pdf(app, meeting, &st.segments, PdfPart::Summary);
             }
             if ui
                 .add(
@@ -734,7 +709,7 @@ fn summary_section(
                 )
                 .clicked()
             {
-                save_pdf(app, meeting, &st.notes, &st.segments, PdfPart::All);
+                save_pdf(app, meeting, &st.segments, PdfPart::All);
             }
         }
     });
@@ -868,7 +843,7 @@ fn transcript_section(
             let date = format_local(meeting.started_at_ms, &app.t("datetime-format"));
             let mut shown = meeting.clone();
             shown.title = display_title(app, meeting);
-            shown.my_notes = st.notes.clone();
+            shown.my_notes = app.notes_text(meeting.id);
             let text = export::markdown(&shown, &date, &st.segments, &labels);
             app.copy_text(ui.ctx(), COPY_MARKDOWN, &text);
         }
@@ -910,7 +885,7 @@ fn transcript_section(
             )
             .clicked()
         {
-            save_pdf(app, meeting, &st.notes, &st.segments, PdfPart::Transcript);
+            save_pdf(app, meeting, &st.segments, PdfPart::Transcript);
         }
     });
     if st.segments.is_empty() {
@@ -1235,17 +1210,11 @@ fn save_markdown(app: &mut CraftApp, default_name: &str, text: &str) {
 }
 
 /// Builds a PDF of the meeting, asks where to save it, writes it, and tells the user how it went.
-fn save_pdf(
-    app: &mut CraftApp,
-    meeting: &Meeting,
-    notes: &str,
-    segments: &[Segment],
-    part: PdfPart,
-) {
+fn save_pdf(app: &mut CraftApp, meeting: &Meeting, segments: &[Segment], part: PdfPart) {
     let date = format_local(meeting.started_at_ms, &app.t("datetime-format"));
     let mut shown = meeting.clone();
     shown.title = display_title(app, meeting);
-    shown.my_notes = notes.to_owned();
+    shown.my_notes = app.notes_text(meeting.id);
     let (summary, my_notes, transcript) = (
         app.t("meetings-summary"),
         app.t("meetings-my-notes"),

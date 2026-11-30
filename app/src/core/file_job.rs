@@ -15,7 +15,7 @@ use cv_storage::{MeetingStatus, NewMeeting, NewSegment, SegmentSource};
 use cv_transcription::tokenizer::join_words;
 
 use super::engine::Priority;
-use super::speakers::SpeakerWorker;
+use super::speakers::{self, SpeakerWorker, Spoken, Who};
 use super::{Services, now_ms};
 
 const RATE: u64 = 16_000;
@@ -126,6 +126,7 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
     let tidy = super::tidy::Tidy::new(sv);
     let total = parts.len().max(1) as f32;
     let mut saved_any = false;
+    let mut voices = Vec::new();
     for (index, part) in parts.into_iter().enumerate() {
         if cancel.load(Ordering::SeqCst) {
             break;
@@ -141,7 +142,7 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
         let end_ms = start_ms + part.samples.len() as u64 * 1000 / RATE;
         let who = speakers
             .as_ref()
-            .map(|w| w.identify(part.samples.clone(), end_ms - start_ms));
+            .map(|w| w.identify(part.samples.clone(), end_ms - start_ms, SegmentSource::File));
         let Ok(Ok(words)) = sv
             .engine
             .transcribe(part.samples, Priority::Background)
@@ -153,19 +154,33 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
         if text.trim().is_empty() {
             continue;
         }
-        let _ = sv.storage.add_segment(NewSegment {
+        let heard = who.and_then(|rx| rx.recv().ok());
+        let who = heard.as_ref().map_or(Who::Unknown, |h| h.who);
+        let (source, speaker) = who.stored(SegmentSource::File);
+        if let Ok(segment) = sv.storage.add_segment(NewSegment {
             meeting_id: id,
-            source: SegmentSource::File,
+            source,
             start_ms: i64::try_from(start_ms).unwrap_or(0),
             end_ms: i64::try_from(end_ms).unwrap_or(0),
             text,
-            speaker: who.and_then(|rx| rx.recv().ok().flatten()),
-        });
+            speaker,
+        }) && let Some(heard) = heard
+        {
+            let spoken = Spoken {
+                source: SegmentSource::File,
+                duration_ms: end_ms - start_ms,
+                embedding: heard.embedding,
+                who,
+            };
+            voices.push((segment, spoken));
+        }
         saved_any = true;
         if index % 5 == 0 {
             sv.data_changed();
         }
     }
+    let my_voice = speakers.as_ref().and_then(SpeakerWorker::my_voice);
+    speakers::settle_meeting(sv, id, &voices, my_voice);
     let status = if saved_any || !cancel.load(Ordering::SeqCst) {
         MeetingStatus::Done
     } else {

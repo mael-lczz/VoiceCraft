@@ -69,6 +69,11 @@ impl AppPaths {
         self.root.join("settings.json")
     }
 
+    /// The user's own voice, learnt from their dictations (numbers only, never audio).
+    pub fn my_voice(&self) -> PathBuf {
+        self.root.join("my-voice.json")
+    }
+
     /// Downloaded models folder.
     pub fn models(&self) -> PathBuf {
         self.root.join("models")

@@ -188,10 +188,10 @@ fn seed_meetings(storage: &Storage, paths: &AppPaths) -> Result<(), Box<dyn std:
     }
     storage.set_meeting_end(first, now - 90_000_000 + 1_800_000)?;
     storage.update_meeting_status(first, MeetingStatus::Done)?;
-    storage.update_my_notes(first, "Follow up with legal on Friday.")?;
+    storage.update_my_notes(first, "# Notes du projet\n\n## À retenir 📌\n- **Budget** : à *valider*\n  - sous-point avec `code`\n- Calendrier\n\n1. Cadrage\n2. Maquette\n3. Livraison\n\n---\n\n- [ ] Envoyer le devis\n- [x] Relire le contrat\n\n> Une citation utile\n\nTexte normal.")?;
     storage.set_summary(
         first,
-        "## Overview\nA short sync on the **release plan**: the beta is ready and only waits for the *legal review*.\n\n## Decisions\n- The beta ships once the legal review is done.\n\n## Actions\n1. Anna sends the notes tomorrow morning, together with the full list of open legal questions, the updated release calendar and the slides from last week's customer review.\n2. Follow up with legal on Friday.\n   - Ask about the `privacy` section.",
+        "# 📌 Overview\nA short sync on the **release plan** → the beta is ready ✅ and only waits for the *legal review* (≥ 2 days, ½ day of buffer).\n\n---\n\n## 🎬 **Formats**\n\n| **Criterion** | **Ad** | **Reel** |\n|---|---|---|\n| **Ratio** | 16:9 | **9:16** |\n| **Hook** | Free | **< 3 seconds** (the first image matters most, in a busy feed) |\n\n## 🗓 Decisions\n- The beta ships once the legal review is done.\n- [x] Slides sent 🎨\n- [ ] Budget ~~2 k~~ 3 k€\n\n## 🎯 Actions\n1. Anna sends the notes tomorrow morning, together with the full list of open legal questions, the updated release calendar and the slides from last week's customer review.\n2. Follow up with legal on Friday 👩‍🏫.\n   - Ask about the `privacy` section.\n\n```text\nlet x = 1;\n```\n> Quote 漢字 🇫🇷",
         None,
         Some("en"),
     )?;

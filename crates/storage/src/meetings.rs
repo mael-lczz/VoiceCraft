@@ -43,7 +43,7 @@ impl MeetingStatus {
 }
 
 /// Who spoke.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SegmentSource {
     /// The user (microphone).
     Me,
@@ -354,6 +354,43 @@ impl Storage {
         Ok(())
     }
 
+    /// Who said a segment, as told by the voices (the text is left alone).
+    pub fn set_segment_who(
+        &self,
+        id: SegmentId,
+        source: SegmentSource,
+        speaker: Option<u32>,
+    ) -> Result<(), StorageError> {
+        let speaker = speaker.filter(|_| source != SegmentSource::Me);
+        self.conn()?.execute(
+            "UPDATE meeting_segments SET source = ?1, speaker = ?2 WHERE id = ?3",
+            params![source.as_str(), speaker, id.0],
+        )?;
+        Ok(())
+    }
+
+    /// Replaces the names given to the speakers of a meeting.
+    pub fn replace_speaker_names(
+        &self,
+        meeting: MeetingId,
+        names: &HashMap<u32, String>,
+    ) -> Result<(), StorageError> {
+        let mut conn = self.conn()?;
+        let tx = conn.transaction()?;
+        tx.execute(
+            "DELETE FROM meeting_speakers WHERE meeting_id = ?1",
+            [meeting.0],
+        )?;
+        for (speaker, name) in names {
+            tx.execute(
+                "INSERT INTO meeting_speakers (meeting_id, speaker, name) VALUES (?1, ?2, ?3)",
+                params![meeting.0, speaker, name],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Names the user gave to speakers of a meeting (speaker index → name).
     pub fn speaker_names(&self, meeting: MeetingId) -> Result<HashMap<u32, String>, StorageError> {
         let conn = self.conn()?;
@@ -570,13 +607,60 @@ impl Storage {
             params![title, started, ended, serde_json::to_string(&merged_from)?],
         )?;
         let new_id = MeetingId(tx.last_insert_rowid());
+        // Speakers get new numbers; those the user gave the same name are one person.
+        let mut next: u32 = 0;
+        let mut named: HashMap<String, u32> = HashMap::new();
         for m in &metas {
+            let names: HashMap<u32, String> = {
+                let mut stmt =
+                    tx.prepare("SELECT speaker, name FROM meeting_speakers WHERE meeting_id = ?1")?;
+                let rows = stmt.query_map([m.id.0], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                rows.collect::<Result<_, _>>()?
+            };
+            let speakers: Vec<u32> = {
+                let mut stmt = tx.prepare(
+                    "SELECT speaker FROM meeting_segments
+                     WHERE meeting_id = ?1 AND speaker IS NOT NULL
+                     GROUP BY speaker ORDER BY MIN(start_ms)",
+                )?;
+                let rows = stmt.query_map([m.id.0], |r| r.get(0))?;
+                rows.collect::<Result<_, _>>()?
+            };
+            let mut new_number: HashMap<u32, u32> = HashMap::new();
+            for old in speakers {
+                let name = names.get(&old).map(|n| n.trim().to_owned());
+                let known = name.as_ref().and_then(|n| named.get(n).copied());
+                let number = known.unwrap_or_else(|| {
+                    next += 1;
+                    next - 1
+                });
+                new_number.insert(old, number);
+                if let Some(name) = name.filter(|_| known.is_none()) {
+                    tx.execute(
+                        "INSERT INTO meeting_speakers (meeting_id, speaker, name)
+                         VALUES (?1, ?2, ?3)",
+                        params![new_id.0, number, name],
+                    )?;
+                    named.insert(name, number);
+                }
+            }
             tx.execute(
                 "INSERT INTO meeting_segments (meeting_id, source, start_ms, end_ms, text)
                  SELECT ?1, source, start_ms + ?2, end_ms + ?2, text
-                 FROM meeting_segments WHERE meeting_id = ?3 ORDER BY start_ms, id",
+                 FROM meeting_segments WHERE meeting_id = ?3 AND speaker IS NULL
+                 ORDER BY start_ms, id",
                 params![new_id.0, m.started_at_ms - started, m.id.0],
             )?;
+            for (old, number) in new_number {
+                tx.execute(
+                    "INSERT INTO meeting_segments
+                         (meeting_id, source, start_ms, end_ms, text, speaker)
+                     SELECT ?1, source, start_ms + ?2, end_ms + ?2, text, ?5
+                     FROM meeting_segments WHERE meeting_id = ?3 AND speaker = ?4
+                     ORDER BY start_ms, id",
+                    params![new_id.0, m.started_at_ms - started, m.id.0, old, number],
+                )?;
+            }
         }
         tx.commit()?;
         Ok(new_id)
@@ -614,6 +698,60 @@ mod tests {
     }
 
     #[test]
+    fn merging_keeps_the_speakers() {
+        let (_d, s) = store();
+        let (a, b) = (
+            meeting(&s, "a", 0, Some(5_000)),
+            meeting(&s, "b", 10_000, Some(15_000)),
+        );
+        let add = |m: MeetingId, start: i64, speaker: Option<u32>| {
+            s.add_segment(NewSegment {
+                meeting_id: m,
+                source: if speaker.is_some() {
+                    SegmentSource::Them
+                } else {
+                    SegmentSource::Me
+                },
+                start_ms: start,
+                end_ms: start + 500,
+                text: format!("{start}"),
+                speaker,
+            })
+            .unwrap();
+        };
+        add(a, 0, Some(0));
+        add(a, 1_000, Some(1));
+        add(a, 2_000, None);
+        add(b, 0, Some(0));
+        add(b, 1_000, Some(1));
+        s.set_speaker_name(a, 1, "Anna").unwrap();
+        s.set_speaker_name(b, 0, "Anna").unwrap();
+        s.set_speaker_name(b, 1, "Ben").unwrap();
+        let merged = s.create_merged_meeting("m", &[a, b]).unwrap();
+        let got: Vec<(i64, Option<u32>)> = s
+            .list_segments(merged)
+            .unwrap()
+            .into_iter()
+            .map(|x| (x.start_ms, x.speaker))
+            .collect();
+        // Anna is one person; the two unnamed "0" of other meetings are not mixed up.
+        assert_eq!(
+            got,
+            vec![
+                (0, Some(0)),
+                (1_000, Some(1)),
+                (2_000, None),
+                (10_000, Some(1)),
+                (11_000, Some(2))
+            ]
+        );
+        assert_eq!(
+            s.speaker_names(merged).unwrap(),
+            HashMap::from([(1, "Anna".to_owned()), (2, "Ben".to_owned())])
+        );
+    }
+
+    #[test]
     fn speakers_and_names_roundtrip() {
         let (_t, s) = store();
         let m = meeting(&s, "Weekly", 1000, None);
@@ -632,6 +770,21 @@ mod tests {
         assert_eq!((l[0].speaker, l[1].speaker), (Some(1), None));
         s.set_segment_speaker(id, Some(0)).unwrap();
         assert_eq!(s.list_segments(m).unwrap()[0].speaker, Some(0));
+        // Who said it, from the voices: the user's own lines carry no speaker number.
+        s.set_segment_who(id, SegmentSource::Me, Some(3)).unwrap();
+        let first = s.list_segments(m).unwrap()[0].clone();
+        assert_eq!((first.source, first.speaker), (SegmentSource::Me, None));
+        s.set_segment_who(id, SegmentSource::Them, Some(2)).unwrap();
+        assert_eq!(s.list_segments(m).unwrap()[0].speaker, Some(2));
+        s.set_speaker_name(m, 1, "Old").unwrap();
+        s.replace_speaker_names(m, &HashMap::from([(2, "Anna".to_owned())]))
+            .unwrap();
+        assert_eq!(
+            s.speaker_names(m).unwrap(),
+            HashMap::from([(2, "Anna".to_owned())])
+        );
+        s.replace_speaker_names(m, &HashMap::new()).unwrap();
+        s.set_segment_who(id, SegmentSource::Them, Some(0)).unwrap();
 
         assert!(s.speaker_names(m).unwrap().is_empty());
         s.set_speaker_name(m, 1, "  Alice ").unwrap();

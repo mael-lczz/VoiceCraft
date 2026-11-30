@@ -341,6 +341,11 @@ pub struct MeetingSettings {
     /// Write the summary by itself when a meeting (or a transcribed file) is finished, with the
     /// AI provider of the settings.
     pub auto_summary: bool,
+    /// Learn the user's voice from their dictations (on this Mac), to tell them from the other
+    /// people the microphone hears.
+    pub learn_my_voice: bool,
+    /// Show the floating panel by itself when a meeting starts. Off: a click on the pill shows it.
+    pub open_panel: bool,
 }
 
 /// Retention periods offered in the settings (`None` = forever).
@@ -362,6 +367,8 @@ impl Default for MeetingSettings {
             keep_audio: true,
             audio_retention_days: None,
             auto_summary: true,
+            learn_my_voice: true,
+            open_panel: true,
         }
     }
 }
@@ -614,7 +621,7 @@ mod tests {
         assert!(d.show_resting_pill);
         assert_eq!(d.pill_position, PillPosition::Center);
         assert!(!s.show_in_dock);
-        assert!(s.meetings.auto_summary);
+        assert!(s.meetings.auto_summary && s.meetings.open_panel);
         assert!(s.meetings.capture_system_audio);
         assert!(s.meetings.keep_audio);
         assert_eq!(s.meetings.audio_retention_days, None);

@@ -22,7 +22,7 @@ use objc2_app_kit::{
     NSAccessibility, NSAccessibilityButtonRole, NSBackingStoreType, NSBezierPath, NSColor, NSEvent,
     NSFont, NSFontAttributeName, NSFontWeightMedium, NSForegroundColorAttributeName,
     NSLineCapStyle, NSLineJoinStyle, NSPanel, NSScreen, NSStringDrawing, NSTrackingArea,
-    NSTrackingAreaOptions, NSView, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSTrackingAreaOptions, NSView, NSWindowStyleMask,
 };
 use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString, NSTimer};
 
@@ -935,8 +935,14 @@ fn anchored_x(anchor: u8, left: f64, screen_width: f64, width: f64) -> f64 {
 }
 
 fn place(ui: &Ui, mtm: MainThreadMarker, size: (f64, f64)) {
-    if size.0 < 1.0 || size.1 < 1.0 {
-        ui.panel.orderOut(None);
+    // Never ordered out: a window that comes back loses its place on the other desktops. Hidden
+    // means fully transparent and click-through.
+    let shown = size.0 >= 1.0 && size.1 >= 1.0;
+    if !shown {
+        if ui.panel.alphaValue() > 0.0 {
+            ui.panel.setAlphaValue(0.0);
+            ui.panel.setIgnoresMouseEvents(true);
+        }
         return;
     }
     let anchor = ANCHOR.load(Ordering::Relaxed);
@@ -953,6 +959,13 @@ fn place(ui: &Ui, mtm: MainThreadMarker, size: (f64, f64)) {
     );
     if !ui.panel.isVisible() {
         ui.panel.orderFrontRegardless();
+        crate::spaces::pin(&ui.panel);
+    }
+    if ui.panel.alphaValue() < 1.0 {
+        ui.panel.setAlphaValue(1.0);
+        ui.panel.setIgnoresMouseEvents(false);
+        ui.panel.orderFrontRegardless();
+        crate::spaces::repair(&ui.panel);
     }
 }
 
@@ -1019,12 +1032,7 @@ fn create(mtm: MainThreadMarker) -> Ui {
     panel.setHasShadow(true);
     panel.setBackgroundColor(Some(&NSColor::clearColor()));
     panel.setLevel(25);
-    panel.setCollectionBehavior(
-        NSWindowCollectionBehavior::CanJoinAllSpaces
-            | NSWindowCollectionBehavior::Stationary
-            | NSWindowCollectionBehavior::FullScreenAuxiliary
-            | NSWindowCollectionBehavior::IgnoresCycle,
-    );
+    crate::spaces::keep_panel(&panel);
     // SAFETY: the panel is retained by `Ui` for the whole session.
     unsafe { panel.setReleasedWhenClosed(false) };
     let view = PillView::new(mtm, rect);

@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.3] - 2026-11-30
+
+### Added
+
+- Voices are told apart in what the microphone hears too (lectures, people in the room), not only in the Mac's sound; all the voices are grouped once more at the end of the meeting. Merged meetings keep their speakers.
+- "Recognise my voice" (Settings › Meetings): a voice print learnt from dictations, kept on this Mac, tells the user's lines from the others. "Forget my voice" erases it.
+- "Open the floating panel when a meeting starts" (Settings › Meetings, on by default).
+- Notes editor: lists (bullets, numbers, check boxes), quotes, titles, separators, bold, italic, struck and code are shown as they are typed; Return, Tab and Backspace follow the list; toolbar and shortcuts.
+- Tables, check lists, code blocks, struck text and links in summaries and answers.
+
+### Fixed
+
+- Every pill and the floating panel stay on every desktop: a window hidden then shown again only came back on the current one.
+- Voice prints of short lines (under about 7 s) looked like another person: short clips are repeated instead of completed with silence.
+- Emojis show in colour, and every other character (symbols, any script) shows, in the whole app and in PDF exports (now written by macOS's text engine).
+- Meeting notes are the same text in the main window and in the floating panel, at once.
+
 ## [0.4.2] - 2026-11-29
 
 ### Changed

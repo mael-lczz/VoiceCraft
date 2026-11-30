@@ -60,8 +60,8 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Transcription en direct, segments horodatés | File de transcription sérielle par réunion, avec nettoyage léger et vocabulaire. | 0.1 | ✅ |
 | Couper le micro pendant la réunion | Bouton dans la barre d'outils. | 0.1 | ✅ |
 | **Arrêt** | Seul le bouton **Stop** de la vue réunion (fenêtre principale ou panneau flottant) arrête. Fermer une fenêtre n'arrête jamais l'enregistrement ni la transcription. | 0.1 | ✅ |
-| Notes libres « Mes notes » | Modifiables pendant l'enregistrement. | 0.1 | ✅ |
-| Identification des locuteurs | « Personne 1 », « Personne 2 »… pour les autres participants (empreinte vocale pyannote community-1, Core ML), renommables. | 0.3 | ✅ |
+| Notes libres « Mes notes » | Modifiables pendant l'enregistrement ; éditeur avec listes, cases à cocher, titres, citations et séparateurs ; même texte dans l'app et le panneau flottant (0.4.3). | 0.1 | ✅ |
+| Identification des locuteurs | « Personne 1 », « Personne 2 »… (empreinte vocale pyannote community-1, Core ML), renommables ; aussi pour les voix entendues par le micro, et la voix de l'utilisateur apprise de ses dictées (0.4.3). | 0.3 | ✅ |
 | Suppression de l'écho du micro | v0.1 : filtre par le texte (une phrase de « Moi » qui répète ce que « Eux » vient de dire est retirée). Annulation d'écho acoustique en 0.2+. | 0.1 | 🟨 |
 | **Résumé** : aperçu, points clés, décisions, actions ; empreinte de la source ; condensation des textes longs | Prompt de résumé personnalisable : il remplace les instructions par défaut, pour tous les fournisseurs. Trois presets modifiables (compte rendu client, point d'équipe, entretien) et « Rétablir le prompt par défaut ». La langue du résumé s'applique toujours. | 0.1 | ✅ |
 | **Fusion de réunions** | Sélection multiple, puis fusion avec un prompt choisi dans une liste (prompt par défaut, prompts enregistrés, « Nouveau prompt », « Rétablir le prompt par défaut »). Crée une nouvelle réunion et conserve les réunions sources. L'édition des prompts se fait uniquement dans Réglages › Prompts. | 0.1 | ✅ |

@@ -25,6 +25,8 @@ cv-transcription = { version = "0.4.0", path = "../crates/transcription" }
 cv-ui = { version = "0.4.0", path = "../crates/ui" }
 cv-updater = { version = "0.4.0", path = "../crates/updater" }
 hound = "3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 
 [dev-dependencies]
 tempfile = "3.27.0"

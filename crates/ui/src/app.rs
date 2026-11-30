@@ -108,6 +108,8 @@ pub struct CraftApp {
     pub stats: crate::views::stats::StatsView,
     pub settings_view: SettingsView,
     pub panel: PanelState,
+    /// Meeting notes being typed, shared by the main window and the floating panel.
+    pub notes: crate::notes::Notes,
     /// The meeting recording being listened to in the app (see `player`).
     pub playback: Option<crate::player::Playback>,
     /// Application icon, uploaded on the first frame.
@@ -143,6 +145,7 @@ impl CraftApp {
             stats: crate::views::stats::StatsView::default(),
             settings_view: SettingsView::default(),
             panel: PanelState::default(),
+            notes: crate::notes::Notes::default(),
             playback: None,
             icon: None,
             icon_loaded: false,
@@ -424,6 +427,7 @@ impl eframe::App for CraftApp {
         // The floating panel is drawn here, not in `ui`: eframe skips `ui` while the main
         // window is put away (invisible), but keeps calling `logic`.
         self.show_meeting_panel(ctx);
+        self.save_notes(ctx);
         if let Some(mut tour) = self.tour.take() {
             tour.frame(self, ctx);
             self.tour = Some(tour);

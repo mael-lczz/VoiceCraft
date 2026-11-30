@@ -132,7 +132,7 @@ fn with_speakers(sv: &Services, body: String) -> String {
     match sv.settings().user_name() {
         Some(name) => format!(
             "{}\n\nIn the transcript, \"{name}\" is the user, who recorded the meeting; \"{}\" \
-             are the other participants. Refer to the user by this first name when relevant.",
+             and every other name are the other participants. Refer to the user by this first name when relevant.",
             body.trim_end(),
             sv.t("meeting-speaker-them")
         ),

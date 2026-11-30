@@ -44,7 +44,7 @@ impl eframe::App for App {
                 },
             );
             if !self.on_all_spaces {
-                self.on_all_spaces = cv_platform_macos::shell::set_window_on_all_spaces(PANEL);
+                self.on_all_spaces = cv_platform_macos::spaces::set_window_on_all_spaces(PANEL);
                 println!(
                     "t={t:.2}s set_window_on_all_spaces -> {}",
                     self.on_all_spaces

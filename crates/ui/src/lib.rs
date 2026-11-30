@@ -9,6 +9,7 @@ pub use eframe::egui;
 pub mod format;
 pub mod icons;
 pub mod markdown;
+mod notes;
 pub mod selection;
 mod snapshot;
 pub mod theme;

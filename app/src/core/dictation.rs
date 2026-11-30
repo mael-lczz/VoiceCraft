@@ -318,6 +318,7 @@ impl Worker {
         let duration_ms = samples.len() as u64 / 16;
         // Kept until the transcription succeeded, so a failure can be retried later.
         let backup = settings.history.enabled.then(|| samples.clone());
+        let voice_sample = settings.meetings.learn_my_voice.then(|| samples.clone());
         let result = self.sv.engine.transcribe(samples, Priority::Dictation);
         // Wait for the result while still honouring Esc / cancel.
         let words = loop {
@@ -350,6 +351,9 @@ impl Worker {
         };
         match self.session.finish_transcription(ticket, &out) {
             Outcome::Text(text) => {
+                if let Some(samples) = voice_sample {
+                    super::voice::learn(&self.sv, samples);
+                }
                 self.deliver(
                     &text,
                     &raw,

@@ -25,16 +25,14 @@ const TOP_OFFSET: f32 = 48.0;
 pub struct PanelState {
     /// Meeting for which the user closed the panel (a new meeting shows it again).
     closed_for: Option<MeetingId>,
+    /// Meeting whose first appearance was settled (opened by itself, or not: setting).
+    settled_for: Option<MeetingId>,
     /// Live transcript: (label of the other participant, `None` for me; text), most recent last.
     transcript: Vec<(Option<String>, String)>,
     /// (meeting, data version) the transcript was loaded for.
     loaded: Option<(MeetingId, u64)>,
     /// 0 transcript, 1 notes, 2 chat.
     tab: usize,
-    /// Notes being typed in the panel, the meeting they belong to, and when they last changed.
-    notes: String,
-    notes_for: Option<MeetingId>,
-    notes_changed: Option<std::time::Instant>,
     /// Questions and answers about the meeting in progress.
     chat: Vec<cv_storage::ChatMessage>,
     chat_box: crate::views::meetings::chat::ChatBox,
@@ -54,8 +52,19 @@ impl PanelState {
         self.on_all_spaces = false;
     }
 
+    /// The first time `id` is seen: leaves the panel closed unless it opens by itself.
+    fn settle(&mut self, id: MeetingId, open: bool) {
+        if self.settled_for != Some(id) {
+            self.settled_for = Some(id);
+            if !open {
+                self.close_for(id);
+            }
+        }
+    }
+
     /// Shows the panel again for that meeting after the user closed it.
     pub fn reopen_for(&mut self, id: MeetingId) {
+        self.settled_for = Some(id);
         if self.closed_for == Some(id) {
             self.closed_for = None;
         }
@@ -101,6 +110,8 @@ impl CraftApp {
             self.panel = PanelState::default();
             return;
         };
+        self.panel
+            .settle(live.id, self.settings.meetings.open_panel);
         if !self.panel.visible_for(Some(live.id)) {
             return;
         }
@@ -164,7 +175,7 @@ impl CraftApp {
         );
         // Every frame (one per second): the window may be created again by the toolkit, and the
         // setting must follow it. Cheap: a few windows to look at.
-        let set = cv_platform_macos::shell::set_window_on_all_spaces(&self.t("panel-title"));
+        let set = cv_platform_macos::spaces::set_window_on_all_spaces(&self.t("panel-title"));
         if set != self.panel.on_all_spaces {
             self.panel.on_all_spaces = set;
             log_windows(&format!("panel on every desktop: {set}"));
@@ -249,58 +260,13 @@ fn draw(
                 2 => panel_chat(ui, app, t, live),
                 _ => transcript(ui, app, t),
             }
-            save_panel_notes(app, live);
         });
 }
 
-/// The user's notes for the meeting in progress (the same notes as the meeting's "My notes").
+/// The user's notes for the meeting in progress (the same text as the meeting's "My notes").
 fn panel_notes(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &LiveMeeting) {
-    if app.panel.notes_for != Some(live.id) {
-        app.panel.notes = app
-            .shared
-            .storage
-            .get_meeting(live.id)
-            .map(|m| m.my_notes)
-            .unwrap_or_default();
-        app.panel.notes_for = Some(live.id);
-        app.panel.notes_changed = None;
-    }
     ui.label(widgets::small_muted(t, app.t("panel-notes-hint")));
-    let hint = app.t("meetings-notes-hint");
-    let height = (ui.available_height() - space::S).max(80.0);
-    egui::ScrollArea::vertical()
-        .id_salt("panel-notes")
-        .max_height(height)
-        .show(ui, |ui| {
-            let response = ui.add_sized(
-                [ui.available_width(), height],
-                egui::TextEdit::multiline(&mut app.panel.notes)
-                    .id(egui::Id::unique(("panel-notes", live.id.0)))
-                    .hint_text(hint),
-            );
-            if response.changed() {
-                app.panel.notes_changed = Some(std::time::Instant::now());
-            }
-        });
-}
-
-/// Saves the panel notes a moment after the last keystroke (and when leaving the tab).
-fn save_panel_notes(app: &mut CraftApp, live: &LiveMeeting) {
-    let Some(changed) = app.panel.notes_changed else {
-        return;
-    };
-    if app.panel.tab == 1 && changed.elapsed() < std::time::Duration::from_millis(1200) {
-        return;
-    }
-    if app.panel.notes_for == Some(live.id)
-        && app
-            .shared
-            .storage
-            .update_my_notes(live.id, &app.panel.notes)
-            .is_ok()
-    {
-        app.panel.notes_changed = None;
-    }
+    crate::notes::editor(ui, app, t, live.id, "panel");
 }
 
 /// Questions about the meeting in progress (same chat as the meeting's Chat tab).
@@ -533,6 +499,10 @@ pub fn show_preview(ui: &mut Ui, app: &mut CraftApp) {
         // Shows the "only your microphone" warning, to check its layout.
         capturing_system_audio: std::env::var_os("VOICECRAFT_PREVIEW_NO_SYSTEM_AUDIO").is_none(),
     };
+    // VOICECRAFT_PREVIEW_PANEL=notes shows the notes tab.
+    if std::env::var("VOICECRAFT_PREVIEW_PANEL").as_deref() == Ok("notes") {
+        app.panel.tab = 1;
+    }
     let t = theme::tokens(ui.ctx());
     let mut actions = Vec::new();
     draw(ui, app, &t, &live, &mut actions);
@@ -549,6 +519,26 @@ mod tests {
         assert!(!p.visible_for(Some(MeetingId(3))));
         p.reopen_for(MeetingId(3));
         assert!(p.visible_for(Some(MeetingId(3))));
+    }
+
+    #[test]
+    fn the_panel_opens_by_itself_only_when_asked() {
+        let id = MeetingId(4);
+        let mut p = PanelState::default();
+        p.settle(id, true);
+        assert!(p.visible_for(Some(id)));
+        let mut p = PanelState::default();
+        p.settle(id, false);
+        assert!(!p.visible_for(Some(id)));
+        // A click on the pill shows it, for good.
+        p.reopen_for(id);
+        p.settle(id, false);
+        assert!(p.visible_for(Some(id)));
+        // Clicked before the panel saw the meeting.
+        let mut p = PanelState::default();
+        p.reopen_for(id);
+        p.settle(id, false);
+        assert!(p.visible_for(Some(id)));
     }
 
     #[test]

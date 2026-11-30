@@ -155,6 +155,37 @@ impl MenuTarget {
     }
 }
 
+/// Identity of the menu-bar item, remembered by macOS (position, visibility).
+const STATUS_ITEM_NAME: &str = "VoiceCraft";
+
+/// Argument given to the app by [`reopen_as_own_app`].
+pub const REOPENED_ARG: &str = "--reopened";
+
+/// macOS files what an app shows (its menu-bar item, its permissions) under the app that started
+/// it when it was started from inside another one (a terminal, a development tool): the item is
+/// then listed with that app's name and without our icon. When that is the case, opens the app
+/// again the normal way and returns true: this process must end.
+pub fn reopen_as_own_app() -> bool {
+    /// Parent of every app opened by the Finder, the Dock, `open` or an update.
+    const LAUNCHD: u32 = 1;
+    let bundle = bundle_path();
+    let reopened = std::env::args().any(|a| a == REOPENED_ARG);
+    // Development runs (preview, snapshots) pass VOICECRAFT_… variables that would be lost.
+    let development =
+        std::env::vars_os().any(|(k, _)| k.to_string_lossy().starts_with("VOICECRAFT_"));
+    if std::os::unix::process::parent_id() == LAUNCHD
+        || reopened
+        || development
+        || !bundle.ends_with(".app")
+    {
+        return false;
+    }
+    std::process::Command::new("/usr/bin/open")
+        .args(["-n", &bundle, "--args", REOPENED_ARG])
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 struct MenuBar {
     item: Retained<objc2_app_kit::NSStatusItem>,
     target: Retained<MenuTarget>,
@@ -204,7 +235,11 @@ pub fn menubar_install(
     // Created once the AppKit event loop runs, so the status bar is ready.
     on_main_later(move |mtm| {
         let item = NSStatusBar::systemStatusBar().statusItemWithLength(-1.0);
+        // A fixed identity of its own (instead of "Item-0"), so macOS lists it as VoiceCraft.
+        item.setAutosaveName(Some(&NSString::from_str(STATUS_ITEM_NAME)));
+        item.setVisible(true);
         if let Some(button) = item.button(mtm) {
+            button.setToolTip(Some(&NSString::from_str(&accessibility_label)));
             let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
                 &NSString::from_str("waveform"),
                 Some(&NSString::from_str(&accessibility_label)),
@@ -397,30 +432,6 @@ pub fn set_window_ghost(title: &str, ghost: bool) {
             }
         }
     });
-}
-
-/// Shows the window titled `title` on every desktop (Space), also over full-screen apps.
-/// Main thread only; returns false when the window does not exist (yet) or off the main thread.
-pub fn set_window_on_all_spaces(title: &str) -> bool {
-    use objc2::ClassType;
-    use objc2_app_kit::{NSPanel, NSWindowCollectionBehavior};
-    use objc2_foundation::NSObjectProtocol;
-    let Some(mtm) = MainThreadMarker::new() else {
-        return false;
-    };
-    let mut found = false;
-    for window in NSApplication::sharedApplication(mtm).windows().iter() {
-        if window.isKindOfClass(NSPanel::class()) || window.title().to_string() != title {
-            continue;
-        }
-        let behavior = (window.collectionBehavior()
-            - NSWindowCollectionBehavior::MoveToActiveSpace)
-            | NSWindowCollectionBehavior::CanJoinAllSpaces
-            | NSWindowCollectionBehavior::FullScreenAuxiliary;
-        window.setCollectionBehavior(behavior);
-        found = true;
-    }
-    found
 }
 
 /// One line per app window (title, desktop behaviour bits, alpha, visible, on this desktop),

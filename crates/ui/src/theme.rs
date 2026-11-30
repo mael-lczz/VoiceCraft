@@ -309,6 +309,38 @@ pub fn install_fonts(ctx: &Context) {
         defs.families.insert(family, list);
     }
     ctx.set_fonts(defs);
+    install_system_glyphs(ctx);
+}
+
+/// Emojis in colour, and any character the fonts above do not have, drawn by macOS.
+fn install_system_glyphs(ctx: &Context) {
+    use egui::epaint::text::{FontPriority, GlyphRasterizer, GlyphRasterizerRequest};
+    use egui::epaint::text::{GlyphBitmap, RasterizedGlyph, has_emoji_presentation};
+    fn draw(request: &GlyphRasterizerRequest<'_>) -> Option<RasterizedGlyph> {
+        let g = cv_platform_macos::glyphs::draw(request.cluster, request.font_size_px)?;
+        Some(RasterizedGlyph {
+            bitmap: GlyphBitmap {
+                image: ColorImage::from_rgba_premultiplied([g.width, g.height], &g.rgba),
+                offset_px: egui::vec2(g.left, g.top),
+                is_color: g.color,
+            },
+            advance_px: g.advance,
+        })
+    }
+    ctx.add_glyph_rasterizer(
+        GlyphRasterizer::new("voicecraft::emojis", |request| {
+            let first = request.cluster.chars().next()?;
+            if first.is_ascii_alphanumeric() && request.cluster.len() == 1 {
+                return None;
+            }
+            (has_emoji_presentation(request.cluster)
+                || cv_platform_macos::glyphs::is_pictograph(first))
+            .then(|| draw(request))
+            .flatten()
+        })
+        .with_priority(FontPriority::Highest),
+    );
+    ctx.add_glyph_rasterizer(GlyphRasterizer::new("voicecraft::other-scripts", draw));
 }
 
 /// The application icon as a texture, uploaded once. `None` if the embedded PNG cannot be read.

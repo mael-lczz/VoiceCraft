@@ -63,6 +63,9 @@ fn seed_prompts(storage: &Storage, i18n: &I18n, lang: Lang) {
 }
 
 fn run_app() -> anyhow::Result<()> {
+    if shell::reopen_as_own_app() {
+        return Ok(());
+    }
     let paths = AppPaths::default_root().context("home folder")?;
     paths
         .migrate_legacy_root()

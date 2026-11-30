@@ -16,6 +16,7 @@ pub mod recording;
 pub mod retranscribe;
 pub mod speakers;
 pub mod tidy;
+pub mod voice;
 
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
@@ -193,6 +194,7 @@ impl Core {
                 }
             });
         apply_window_settings(&core.services);
+        voice::publish(&core.services);
         pill::spawn(core.services.clone())?;
         menu::install(&core.services);
         thread::Builder::new()
@@ -424,6 +426,7 @@ impl Core {
             }
             Command::DismissCallSuggestion => self.calls.dismiss(sv),
             Command::RetryDictation(id) => retry_dictation(sv, id),
+            Command::ForgetMyVoice => voice::forget(sv),
             Command::CancelFileJob => self.files.cancel(sv),
             Command::CancelAi => self.ai.cancel(),
             Command::TestAiProvider => self.ai.test(sv),
