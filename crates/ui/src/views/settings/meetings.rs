@@ -1,5 +1,6 @@
 //! Meetings: system audio, summary language, AI provider.
 
+use cv_domain::AutoSummary;
 use cv_domain::app::{AiModels, Command};
 use cv_domain::settings::{ProviderKind, SummaryLanguage};
 use egui::{Key, TextEdit, Ui};
@@ -66,9 +67,20 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
         |s| s.meetings.auto_summary,
         |s, v| {
             s.meetings.auto_summary = v;
+            // Switching it off takes the agreement back: switching it on asks again.
+            s.meetings.auto_summary_consent = None;
         },
     );
     super::switch_hint(ui, &app.t("settings-auto-summary-hint"));
+    if let Some(service) = app.settings.ai.online_service()
+        && app.settings.auto_summary() == AutoSummary::Allowed
+    {
+        super::switch_hint(
+            ui,
+            &app.t_args("auto-summary-allowed", &[("service", service.into())]),
+        );
+    }
+    crate::views::auto_summary_question(ui, app, t, None);
     summary_language(ui, app, t);
 
     widgets::section_header(ui, t, &app.t("settings-provider"));

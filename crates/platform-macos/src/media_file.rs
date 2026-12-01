@@ -33,6 +33,18 @@ pub enum MediaError {
     Cancelled,
 }
 
+impl MediaError {
+    /// The kind of error, without the system's message (it can hold a file name).
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Open => "cannot open",
+            Self::NoAudio => "no audio track",
+            Self::Decode(_) => "decoding failed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+
 fn open_asset(path: &Path) -> Result<Retained<AVURLAsset>, MediaError> {
     let path_str = path.to_str().ok_or(MediaError::Open)?;
     if !path.is_file() {

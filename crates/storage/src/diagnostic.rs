@@ -1,7 +1,8 @@
 //! Diagnostic log: one line per important step or error, in `<data>/logs/voicecraft.log`.
 //!
-//! It never contains what the user said or typed (no dictation text, transcript, notes or
-//! prompt): only events ("meeting started"), error kinds and technical details. When the file
+//! Callers only write events ("meeting started"), error kinds and numbers: no dictation text,
+//! transcript, notes, prompt, name, file name, nor any message made by the system or by an AI
+//! provider (it can quote such text). When the file
 //! passes [`MAX_BYTES`] it becomes `voicecraft.1.log` (the previous one is dropped), so the
 //! log never takes more than about 1 MB.
 
@@ -73,13 +74,57 @@ pub fn log(area: &str, message: &str) {
     }
 }
 
-/// The last `n` lines of the log (older file included when the current one is short).
+/// Lines written before 0.4.4 could hold a system or provider message: what is kept of them.
+fn scrub(line: &str) -> String {
+    let cut = |marker: &str, keep: usize| {
+        line.find(marker).map(|at| {
+            let end = at + keep;
+            line.get(..end).unwrap_or(line).trim_end().to_owned()
+        })
+    };
+    // "2026-11-29 12:47:51Z area: message"
+    let area = line
+        .split_once("Z ")
+        .and_then(|(_, rest)| rest.split_once(": "))
+        .map_or("", |(area, _)| area);
+    let message_cut = match area {
+        "crash" => cut(" stopped at ", " stopped at ".len()).map(|head| {
+            // The place ends at the line number; a message may follow.
+            let rest = line.get(head.len() + 1..).unwrap_or("");
+            let place: String = match rest.split_once(": ") {
+                Some((place, _)) => place.to_owned(),
+                None => rest.trim().to_owned(),
+            };
+            format!("{head} {place}")
+        }),
+        "ai" => {
+            // A bare "(HTTP 500)" at the end is a number, not a message.
+            let status = line
+                .rsplit_once(" (HTTP ")
+                .and_then(|(_, end)| end.strip_suffix(')'))
+                .is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()));
+            cut(" (", 0).filter(|_| !status)
+        }
+        "file" => cut("cannot decode the file", "cannot decode the file".len()),
+        "retranscribe" => cut(
+            "cannot read the recording",
+            "cannot read the recording".len(),
+        ),
+        "model" => cut("could not be loaded", "could not be loaded".len()),
+        "meeting" => cut("unavailable", "unavailable".len()),
+        _ => None,
+    };
+    message_cut.unwrap_or_else(|| line.to_owned())
+}
+
+/// The last `n` lines of the log (older file included when the current one is short), without
+/// the free text that versions before 0.4.4 could write.
 pub fn tail(paths: &AppPaths, n: usize) -> Vec<String> {
     let dir = paths.logs();
     let mut lines = read_lines(&dir.join(OLD_FILE));
     lines.extend(read_lines(&dir.join(FILE)));
     let skip = lines.len().saturating_sub(n);
-    lines.split_off(skip)
+    lines.split_off(skip).iter().map(|l| scrub(l)).collect()
 }
 
 fn read_lines(path: &Path) -> Vec<String> {
@@ -125,6 +170,40 @@ mod tests {
         assert_eq!(utc_stamp(0), "1970-01-01 00:00:00Z");
         assert_eq!(utc_stamp(951_782_400), "2000-02-29 00:00:00Z");
         assert_eq!(utc_stamp(1_795_957_509), "2026-11-29 13:05:09Z");
+    }
+
+    #[test]
+    fn free_text_of_older_versions_is_left_out() {
+        let keep = |line: &str| assert_eq!(scrub(line), line);
+        let secret = "SECRET: rendez-vous (chez) Claire";
+        for (line, kept) in [
+            (
+                format!("2026-11-29 12:00:00Z crash: thread a stopped at x.rs:12: {secret}"),
+                "2026-11-29 12:00:00Z crash: thread a stopped at x.rs:12",
+            ),
+            (
+                format!("2026-11-29 12:00:00Z ai: Mistral failed: AiOther ({secret})"),
+                "2026-11-29 12:00:00Z ai: Mistral failed: AiOther",
+            ),
+            (
+                format!("2026-11-29 12:00:00Z ai: Mistral failed: AiOther (HTTP 500 — {secret})"),
+                "2026-11-29 12:00:00Z ai: Mistral failed: AiOther",
+            ),
+            (
+                format!("2026-11-29 12:00:00Z file: cannot decode the file: Decode({secret})"),
+                "2026-11-29 12:00:00Z file: cannot decode the file",
+            ),
+            (
+                format!("2026-11-29 12:00:00Z meeting: microphone unavailable: {secret}"),
+                "2026-11-29 12:00:00Z meeting: microphone unavailable",
+            ),
+        ] {
+            assert_eq!(scrub(&line), kept);
+        }
+        keep("2026-11-29 12:00:00Z ai: Mistral failed: AiOther (HTTP 500)");
+        keep("2026-11-29 12:00:00Z crash: thread a stopped at x.rs:12");
+        keep("2026-11-29 12:00:00Z meeting: meeting 3 started");
+        keep("anything else");
     }
 
     #[test]

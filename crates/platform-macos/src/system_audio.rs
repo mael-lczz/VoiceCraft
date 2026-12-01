@@ -40,6 +40,16 @@ pub enum TapError {
     Os { step: &'static str, status: i32 },
 }
 
+impl TapError {
+    /// The kind of error, without free text (it can hold a device name).
+    pub fn kind(&self) -> String {
+        match self {
+            Self::Unavailable(_) => "not available".into(),
+            Self::Os { step, status } => format!("Core Audio error {status} in {step}"),
+        }
+    }
+}
+
 fn check(step: &'static str, status: i32) -> Result<(), TapError> {
     if status == 0 {
         Ok(())

@@ -28,6 +28,19 @@ pub enum CaptureError {
     Resample(#[from] ResampleError),
 }
 
+impl CaptureError {
+    /// The kind of error, without free text (it can hold a device name).
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::NoDevice => "no microphone found",
+            Self::PermissionDenied => "access denied",
+            Self::Device(_) => "device error",
+            Self::Format(_) => "unsupported format",
+            Self::Resample(_) => "resampling error",
+        }
+    }
+}
+
 /// An input device the user can pick.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InputDevice {

@@ -18,7 +18,7 @@ use cv_audio::level::{is_speech_with, threshold_for};
 use cv_audio::resample::Resampler;
 use cv_audio::segment::{LiveSegment, LiveSegmenter};
 use cv_domain::app::{AiTask, Command, FocusTarget, LiveMeeting, Permission};
-use cv_domain::{ActivityKind, MeetingId, SegmentId};
+use cv_domain::{ActivityKind, AutoSummary, MeetingId, SegmentId};
 use cv_platform_macos::system_audio::SystemAudioTap;
 use cv_storage::diagnostic::log;
 use cv_storage::{MeetingStatus, NewMeeting, NewSegment, SegmentSource};
@@ -137,7 +137,7 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     let mut mic = match Recorder::start(settings.dictation.microphone_uid.as_deref()) {
         Ok(m) => Some(m),
         Err(e) => {
-            log("meeting", &format!("microphone unavailable: {e}"));
+            log("meeting", &format!("microphone unavailable: {}", e.kind()));
             None
         }
     };
@@ -161,7 +161,12 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     }
     let start_tap = || {
         let tap = SystemAudioTap::start()
-            .map_err(|e| log("meeting", &format!("system audio unavailable: {e}")))
+            .map_err(|e| {
+                log(
+                    "meeting",
+                    &format!("system audio unavailable: {}", e.kind()),
+                )
+            })
             .ok()?;
         let resampler = Resampler::new(tap.sample_rate()).ok()?;
         Some((tap, resampler))
@@ -337,8 +342,16 @@ const AUTO_SUMMARY_MIN_WORDS: usize = 40;
 /// none yet, says enough, the AI provider has what it needs and no other AI task runs.
 pub fn summarize_when_finished(sv: &Services, id: MeetingId) {
     let settings = sv.settings();
-    if !settings.meetings.auto_summary {
-        return;
+    match settings.auto_summary() {
+        AutoSummary::Off => return,
+        AutoSummary::NeedsConsent(_) => {
+            log(
+                "summary",
+                "automatic summary skipped: no agreement yet to send text to this online service",
+            );
+            return;
+        }
+        AutoSummary::Allowed => {}
     }
     let state = sv.state.get();
     if !state.api_keys.get(settings.ai.provider) {
@@ -577,5 +590,65 @@ pub fn retitle_old_defaults(sv: &Services) {
     }
     if changed {
         sv.data_changed();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::engine::Engine;
+    use cv_domain::app::SharedState;
+    use cv_domain::{Activity, ProviderKind, Settings};
+    use cv_storage::{AppPaths, Storage};
+    use std::sync::RwLock;
+
+    #[test]
+    fn no_automatic_summary_goes_online_before_the_user_agrees() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let paths = AppPaths::new(tmp.path());
+        let storage = Arc::new(Storage::open(&paths).expect("db"));
+        let id = storage
+            .create_meeting(NewMeeting {
+                title: "M".into(),
+                started_at_ms: 0,
+            })
+            .expect("meeting");
+        storage
+            .add_segment(NewSegment {
+                meeting_id: id,
+                source: SegmentSource::Me,
+                start_ms: 0,
+                end_ms: 1000,
+                text: "word ".repeat(AUTO_SUMMARY_MIN_WORDS),
+                speaker: None,
+            })
+            .expect("line");
+        let mut settings = Settings::default();
+        settings.ai.provider = ProviderKind::Mistral;
+        let state = SharedState::default();
+        state.update(|s| s.api_keys.set(ProviderKind::Mistral, true));
+        let (commands, rx) = crate::core::command_channel();
+        let activity = Activity::new();
+        let sv = Services {
+            storage,
+            paths,
+            state,
+            settings: Arc::new(RwLock::new(settings)),
+            activity: activity.clone(),
+            engine: Engine::spawn(activity).expect("engine"),
+            i18n: Arc::new(RwLock::new(
+                cv_i18n::I18n::new(cv_i18n::Lang::Fr).expect("i18n"),
+            )),
+            system_lang: cv_i18n::Lang::Fr,
+            repaint: Arc::new(|| {}),
+            commands,
+        };
+        summarize_when_finished(&sv, id);
+        assert!(rx.try_recv().is_err(), "nothing may be sent");
+        if let Ok(mut s) = sv.settings.write() {
+            s.meetings.auto_summary_consent = s.ai.online_service();
+        }
+        summarize_when_finished(&sv, id);
+        assert!(matches!(rx.try_recv(), Ok(Command::Summarize { .. })));
     }
 }

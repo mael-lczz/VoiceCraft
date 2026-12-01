@@ -107,7 +107,7 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
             return;
         }
         Err(e) => {
-            cv_storage::diagnostic::log("file", &format!("cannot decode the file: {e:?}"));
+            cv_storage::diagnostic::log("file", &format!("cannot decode the file: {}", e.kind()));
             finish(sv, id, 0, MeetingStatus::Failed, true);
             return;
         }

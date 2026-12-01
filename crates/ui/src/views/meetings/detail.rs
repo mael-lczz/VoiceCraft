@@ -740,6 +740,11 @@ fn summary_section(
         }
         None => {
             ui.label(widgets::muted(t, app.t("meetings-summary-none")));
+            if ready && !busy {
+                ui.add_space(space::S);
+                let asked = crate::views::auto_summary_question(ui, app, t, Some((id, st.prompt)));
+                st.summary_requested |= asked;
+            }
         }
     }
 }
@@ -798,7 +803,7 @@ fn speakers_row(
             } else {
                 st.speaker_names.insert(n, name);
             }
-            app.state.data_version += 1;
+            app.data_changed();
         } else {
             app.notice = Some(app.t("common-error-generic"));
         }
@@ -1015,10 +1020,7 @@ fn transcript_section(
                 });
             });
     }
-    // Lines reloaded while drawing (a correction saved) win over the copy taken above.
-    if st.segments.is_empty() {
-        st.segments = segments;
-    }
+    put_lines_back(st, segments);
     if let (Some(secs), Some(path)) = (listen_from, audio.as_ref()) {
         crate::player::listen_at(app, path, secs);
     }
@@ -1120,6 +1122,18 @@ fn line_editor(
     if !save {
         return;
     }
+    save_correction(app, st);
+}
+
+/// Gives the lines taken out while drawing back to the view.
+fn put_lines_back(st: &mut DetailState, lines: Vec<Segment>) {
+    if st.segments.is_empty() {
+        st.segments = lines;
+    }
+}
+
+/// Saves the line being corrected.
+fn save_correction(app: &mut CraftApp, st: &mut DetailState) {
     let Some(edit) = st.editing.take() else {
         return;
     };
@@ -1141,8 +1155,7 @@ fn line_editor(
     {
         Ok(_) => {
             st.vocab_offer = super::correction::single_change(&edit.original, text);
-            st.segments.clear();
-            app.state.data_version += 1;
+            app.data_changed();
         }
         Err(_) => app.notice = Some(app.t("common-error-generic")),
     }
@@ -1189,7 +1202,7 @@ fn vocab_offer(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, st: &mut DetailState
             ),
             Err(_) => app.t("meetings-vocab-offer-exists"),
         });
-        app.state.data_version += 1;
+        app.data_changed();
         st.vocab_offer = None;
     } else if dismiss {
         st.vocab_offer = None;
@@ -1257,4 +1270,82 @@ fn save_pdf(app: &mut CraftApp, meeting: &Meeting, segments: &[Segment], part: P
         Ok(()) => app.t("meetings-export-done"),
         Err(_) => app.t("meetings-export-failed"),
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cv_domain::Settings;
+    use cv_domain::app::SharedState;
+    use cv_storage::{AppPaths, NewMeeting, NewSegment, Storage};
+    use std::sync::{Arc, OnceLock, RwLock};
+
+    /// What the window does at the start of every frame, then the view.
+    fn next_frame(app: &mut CraftApp, st: &mut DetailState, id: MeetingId) {
+        app.state = app.shared.state.get();
+        st.load(app, id);
+    }
+
+    fn correct(app: &mut CraftApp, st: &mut DetailState, text: &str, who: Who) {
+        let segment = st.segments[0].clone();
+        st.editing = Some(LineEdit {
+            id: segment.id,
+            text: text.into(),
+            original: segment.text,
+            who,
+            other: SegmentSource::Them,
+        });
+        // As when drawing: the lines are taken out while the editor is shown.
+        let taken = std::mem::take(&mut st.segments);
+        save_correction(app, st);
+        put_lines_back(st, taken);
+    }
+
+    #[test]
+    fn a_corrected_line_shows_at_once_and_a_second_correction_starts_from_it() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let paths = AppPaths::new(tmp.path());
+        let storage = Arc::new(Storage::open(&paths).expect("db"));
+        let id = storage
+            .create_meeting(NewMeeting {
+                title: "M".into(),
+                started_at_ms: 0,
+            })
+            .expect("meeting");
+        storage
+            .add_segment(NewSegment {
+                meeting_id: id,
+                source: SegmentSource::Them,
+                start_ms: 0,
+                end_ms: 1000,
+                text: "first text".into(),
+                speaker: None,
+            })
+            .expect("line");
+        let (commands, _rx) = crossbeam_channel::unbounded();
+        let mut app = CraftApp::new(crate::UiContext {
+            storage: storage.clone(),
+            paths,
+            state: SharedState::default(),
+            commands,
+            settings: Arc::new(RwLock::new(Settings::default())),
+            egui_slot: Arc::new(OnceLock::new()),
+            system_language: cv_i18n::Lang::En,
+            app_version: "test",
+        })
+        .expect("app");
+        let mut st = DetailState::default();
+        next_frame(&mut app, &mut st, id);
+        correct(&mut app, &mut st, "second text", Who::Unknown);
+        next_frame(&mut app, &mut st, id);
+        assert_eq!(st.segments[0].text, "second text");
+        // Changing only the speaker afterwards keeps the corrected text.
+        let shown = st.segments[0].text.clone();
+        correct(&mut app, &mut st, &shown, Who::Person(1));
+        next_frame(&mut app, &mut st, id);
+        let saved = &storage.list_segments(id).expect("lines")[0];
+        assert_eq!(saved.text, "second text");
+        assert_eq!(saved.speaker, Some(1));
+        assert_eq!(st.segments[0].speaker, Some(1));
+    }
 }

@@ -1,17 +1,22 @@
 //! Keeping the audio of a meeting: a stereo 16 kHz WAV written while recording (left =
 //! microphone, right = system audio), converted to AAC (M4A) when the meeting is over.
 //!
-//! The WAV grows on disk as the meeting goes; nothing but a few chunks is held in memory. The
-//! header is only completed by `finish`: if the app crashes mid-meeting, the leftover WAV has an
-//! incorrect length in its header (most players still cope, some do not). When no system audio
-//! is captured, the right channel is silence.
+//! The WAV grows on disk as the meeting goes; nothing but a few chunks is held in memory. It is
+//! handed to macOS every [`FLUSH_EVERY`] with a correct header, and forced onto the disk every
+//! [`SYNC_EVERY`]: an app killed on the spot loses about two seconds, a Mac that loses power
+//! about ten. When no system audio is captured, the right channel is silence (and the last
+//! second waits in memory, see [`MAX_LAG`]).
 
 use std::fs::File;
 use std::io::{BufWriter, Seek, Write};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use cv_domain::MeetingId;
 use cv_storage::AppPaths;
 use cv_storage::audio::RECORDING_STEM;
+use cv_storage::diagnostic::log;
 
 use super::Services;
 
@@ -20,6 +25,11 @@ const RATE: u32 = 16_000;
 /// silence (a source that stalls or is absent must not make the other pile up in memory, and the
 /// two channels stay aligned in time).
 const MAX_LAG: usize = RATE as usize;
+
+/// How often the recording is handed to macOS (survives the app being killed).
+const FLUSH_EVERY: Duration = Duration::from_secs(1);
+/// How often it is forced onto the disk (survives a power cut).
+const SYNC_EVERY: Duration = Duration::from_secs(10);
 
 /// Writes two mono streams arriving in chunks of different sizes as one stereo WAV.
 pub struct StereoWriter<W: Write + Seek> {
@@ -76,6 +86,11 @@ impl<W: Write + Seek> StereoWriter<W> {
         Ok(())
     }
 
+    /// Hands everything written so far to macOS, with the header matching it.
+    pub fn flush(&mut self) -> Result<(), hound::Error> {
+        self.wav.flush()
+    }
+
     /// Writes what is left (the shorter channel padded with silence) and completes the header.
     pub fn finish(mut self) -> Result<(), hound::Error> {
         let n = self.left.len().max(self.right.len());
@@ -93,6 +108,11 @@ fn to_i16(x: f32) -> i16 {
 /// The recorder held by a meeting; any write error switches it off (the meeting goes on).
 pub struct MeetingRecorder {
     writer: Option<StereoWriter<BufWriter<File>>>,
+    /// Same file, for the disk synchronisation (done on its own thread: it can take a while).
+    file: Option<File>,
+    syncing: Arc<AtomicBool>,
+    flushed: Instant,
+    synced: Instant,
 }
 
 impl MeetingRecorder {
@@ -101,9 +121,14 @@ impl MeetingRecorder {
         let dir = paths.meeting_audio(id);
         std::fs::create_dir_all(&dir).ok()?;
         let file = File::create(dir.join(format!("{RECORDING_STEM}.wav"))).ok()?;
+        let clone = file.try_clone().ok();
         let writer = StereoWriter::new(BufWriter::new(file)).ok()?;
         Some(Self {
             writer: Some(writer),
+            file: clone,
+            syncing: Arc::default(),
+            flushed: Instant::now(),
+            synced: Instant::now(),
         })
     }
 
@@ -121,10 +146,38 @@ impl MeetingRecorder {
 
     /// Flushes what both channels have to disk.
     pub fn flush_ready(&mut self) {
-        if let Some(w) = self.writer.as_mut()
-            && w.write_ready().is_err()
-        {
+        let Some(w) = self.writer.as_mut() else {
+            return;
+        };
+        let mut ok = w.write_ready().is_ok();
+        if ok && self.flushed.elapsed() >= FLUSH_EVERY {
+            self.flushed = Instant::now();
+            ok = w.flush().is_ok();
+            self.sync();
+        }
+        if !ok {
+            log("meeting", "the recording stopped: the disk refused it");
             self.writer = None;
+        }
+    }
+
+    fn sync(&mut self) {
+        if self.synced.elapsed() < SYNC_EVERY || self.syncing.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        self.synced = Instant::now();
+        let syncing = self.syncing.clone();
+        let file = self.file.as_ref().and_then(|f| f.try_clone().ok());
+        let spawned = std::thread::Builder::new()
+            .name("vc-sync".into())
+            .spawn(move || {
+                if let Some(f) = file {
+                    let _ = f.sync_data();
+                }
+                syncing.store(false, Ordering::SeqCst);
+            });
+        if spawned.is_err() {
+            self.syncing.store(false, Ordering::SeqCst);
         }
     }
 
@@ -166,8 +219,128 @@ fn prune_with(paths: &AppPaths, days: u32) -> bool {
 }
 
 #[cfg(test)]
+pub(crate) mod crash {
+    //! A recording whose process is really killed (SIGKILL: nothing gets to clean up).
+    use super::*;
+    use std::path::Path;
+
+    const ENV: &str = "VOICECRAFT_TEST_KILLED_RECORDING";
+    const CHUNK: usize = 800; // 50 ms
+
+    /// The process that gets killed: records `input.raw` (interleaved f32) at about three
+    /// times real time, notes how far it got, then keeps recording silence until killed.
+    #[test]
+    #[ignore = "run by killed_recording"]
+    fn recording_process() {
+        let Some(root) = std::env::var_os(ENV) else {
+            return;
+        };
+        let root = std::path::PathBuf::from(root);
+        let bytes = std::fs::read(root.join("input.raw")).expect("input");
+        let samples: Vec<f32> = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
+            .collect();
+        let mic_only = root.join("mic-only").exists();
+        let mut rec = MeetingRecorder::create(&AppPaths::new(&root), MeetingId(1)).expect("rec");
+        let mut done = 0;
+        loop {
+            let at = (done * 2).min(samples.len());
+            let end = (at + CHUNK * 2).min(samples.len());
+            let mut left: Vec<f32> = samples[at..end].iter().step_by(2).copied().collect();
+            let mut right: Vec<f32> = samples[at..end]
+                .iter()
+                .skip(1)
+                .step_by(2)
+                .copied()
+                .collect();
+            left.resize(CHUNK, 0.0);
+            right.resize(CHUNK, 0.0);
+            rec.left(&left);
+            if !mic_only {
+                rec.right(&right);
+            }
+            rec.flush_ready();
+            done += CHUNK;
+            let tmp = root.join("progress.tmp");
+            std::fs::write(&tmp, done.to_string()).expect("progress");
+            std::fs::rename(&tmp, root.join("progress")).expect("progress");
+            std::thread::sleep(Duration::from_millis(16));
+        }
+    }
+
+    /// Records in another process, kills it once `frames` frames were given to it, and returns
+    /// how many it had received. The WAV is left in the folder of meeting 1 under `root`.
+    pub fn killed_recording(
+        root: &Path,
+        left: &[f32],
+        right: Option<&[f32]>,
+        frames: usize,
+    ) -> usize {
+        let mut raw = Vec::with_capacity(left.len() * 8);
+        for (i, l) in left.iter().enumerate() {
+            raw.extend_from_slice(&l.to_le_bytes());
+            let r = right.and_then(|r| r.get(i)).copied().unwrap_or(0.0);
+            raw.extend_from_slice(&r.to_le_bytes());
+        }
+        std::fs::write(root.join("input.raw"), raw).expect("input");
+        if right.is_none() {
+            std::fs::write(root.join("mic-only"), b"").expect("flag");
+        }
+        let mut child = std::process::Command::new(std::env::current_exe().expect("exe"))
+            .args([
+                "core::recording::crash::recording_process",
+                "--exact",
+                "--ignored",
+            ])
+            .env(ENV, root)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn");
+        let received = || -> usize {
+            std::fs::read_to_string(root.join("progress"))
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0)
+        };
+        let started = Instant::now();
+        while received() < frames && started.elapsed() < Duration::from_secs(120) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        child.kill().expect("kill");
+        child.wait().expect("wait");
+        let got = received();
+        assert!(got >= frames, "the recording process did not run");
+        got
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_killed_recording_loses_at_most_a_few_seconds() {
+        for mic_only in [true, false] {
+            let tmp = tempfile::tempdir().expect("tmp");
+            let left: Vec<f32> = (0..16_000 * 20).map(|i| (i % 100) as f32 / 200.0).collect();
+            let right = (!mic_only).then_some(left.as_slice());
+            // About 10 s of sound received, killed at an arbitrary moment.
+            let got = crash::killed_recording(tmp.path(), &left, right, 16_000 * 10 + 700);
+            let wav = AppPaths::new(tmp.path())
+                .meeting_audio(MeetingId(1))
+                .join("recording.wav");
+            assert!(crate::core::retranscribe::repair_wav(&wav));
+            let kept = hound::WavReader::open(&wav).expect("wav").duration() as usize;
+            let lost = (got - kept) as f32 / RATE as f32;
+            eprintln!("mic only {mic_only}: received {got}, kept {kept}, lost {lost:.2} s");
+            // The process runs about 3 times faster than real time: one flush period of one
+            // second there is about 3 s of sound, plus the second that waits for the other side.
+            assert!(lost < 5.0, "lost {lost} s");
+        }
+    }
     use std::io::Cursor;
     use std::path::Path;
 

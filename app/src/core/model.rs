@@ -86,10 +86,10 @@ impl ModelController {
                         cv_storage::diagnostic::log("model", &format!("{} ready", spec.id));
                         ModelState::Ready
                     }
-                    Err(e) => {
+                    Err(_) => {
                         cv_storage::diagnostic::log(
                             "model",
-                            &format!("{} could not be loaded: {e}", spec.id),
+                            &format!("{} could not be loaded", spec.id),
                         );
                         ModelState::Failed(ModelFailure::LoadFailed)
                     }

@@ -339,8 +339,12 @@ pub struct MeetingSettings {
     /// Recordings older than this many days are deleted; `None` = keep until deleted by hand.
     pub audio_retention_days: Option<u32>,
     /// Write the summary by itself when a meeting (or a transcribed file) is finished, with the
-    /// AI provider of the settings.
+    /// AI provider of the settings. Nothing is sent to an online service before the user agreed
+    /// to that very service (`auto_summary_consent`, see [`Settings::auto_summary`]).
     pub auto_summary: bool,
+    /// Online service the user agreed to send transcripts to automatically (a value of
+    /// [`AiSettings::online_service`]); choosing another service asks again.
+    pub auto_summary_consent: Option<String>,
     /// Learn the user's voice from their dictations (on this Mac), to tell them from the other
     /// people the microphone hears.
     pub learn_my_voice: bool,
@@ -367,6 +371,7 @@ impl Default for MeetingSettings {
             keep_audio: true,
             audio_retention_days: None,
             auto_summary: true,
+            auto_summary_consent: None,
             learn_my_voice: true,
             open_panel: true,
         }
@@ -572,7 +577,64 @@ impl TranscriptionModel {
     }
 }
 
+/// What happens to the automatic summary of a finished meeting.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum AutoSummary {
+    Off,
+    /// The transcript would go to this online service, which the user has not agreed to yet.
+    NeedsConsent(String),
+    /// Allowed: the text stays on this Mac, or the user agreed to the service.
+    Allowed,
+}
+
+impl AiSettings {
+    /// The online service that receives the text with the current provider (a provider name or
+    /// the host of an address); `None` when the text stays on this Mac.
+    pub fn online_service(&self) -> Option<String> {
+        let remote = |url: &str| (!is_this_mac(url)).then(|| host_of(url));
+        match self.provider {
+            ProviderKind::Anthropic => Some("Claude (Anthropic)".into()),
+            ProviderKind::OpenAi => Some("ChatGPT (OpenAI)".into()),
+            ProviderKind::Mistral => Some("Mistral".into()),
+            ProviderKind::Ollama => remote(&self.ollama.base_url),
+            ProviderKind::OpenAiCompatible => remote(&self.openai.base_url),
+        }
+    }
+}
+
+/// Host and port of an address ("https://me@api.example.com:8080/v1" → "api.example.com:8080").
+fn host_of(url: &str) -> String {
+    let rest = url.trim();
+    let rest = rest.split_once("://").map_or(rest, |(_, r)| r);
+    let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or(rest);
+    let host = authority.rsplit('@').next().unwrap_or(authority);
+    host.to_lowercase()
+}
+
+/// True only for addresses of this very Mac; anything unclear counts as online.
+fn is_this_mac(url: &str) -> bool {
+    let host = host_of(url);
+    let name = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(v6),
+        None => host.split(':').next().unwrap_or(&host),
+    };
+    matches!(name, "localhost" | "127.0.0.1" | "::1")
+}
+
 impl Settings {
+    /// Whether the summary of a finished meeting may be written by itself.
+    pub fn auto_summary(&self) -> AutoSummary {
+        if !self.meetings.auto_summary {
+            return AutoSummary::Off;
+        }
+        match self.ai.online_service() {
+            Some(service) if self.meetings.auto_summary_consent.as_ref() != Some(&service) => {
+                AutoSummary::NeedsConsent(service)
+            }
+            _ => AutoSummary::Allowed,
+        }
+    }
+
     /// The user's first name, if one was given.
     pub fn user_name(&self) -> Option<&str> {
         Some(self.user_name.trim()).filter(|n| !n.is_empty())
@@ -601,6 +663,54 @@ impl Default for Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_summaries_need_an_agreement_for_each_online_service() {
+        // Settings saved before the question existed: on, with an online provider.
+        let mut s: Settings = serde_json::from_str(
+            r#"{"meetings":{"auto_summary":true},"ai":{"provider":"mistral"}}"#,
+        )
+        .expect("old settings");
+        assert_eq!(
+            s.auto_summary(),
+            AutoSummary::NeedsConsent("Mistral".into())
+        );
+        s.meetings.auto_summary_consent = Some("Mistral".into());
+        assert_eq!(s.auto_summary(), AutoSummary::Allowed);
+        // Another service: asked again.
+        s.ai.provider = ProviderKind::OpenAi;
+        assert!(matches!(s.auto_summary(), AutoSummary::NeedsConsent(_)));
+        s.meetings.auto_summary = false;
+        assert_eq!(s.auto_summary(), AutoSummary::Off);
+    }
+
+    #[test]
+    fn only_addresses_of_this_mac_are_local() {
+        let mut s = Settings::default();
+        for local in [
+            "http://127.0.0.1:11434",
+            "http://localhost:1234/v1",
+            "LOCALHOST",
+            "http://[::1]:11434/",
+        ] {
+            s.ai.ollama.base_url = local.into();
+            assert_eq!(s.auto_summary(), AutoSummary::Allowed, "{local}");
+        }
+        for online in [
+            "https://localhost.example.com",
+            "http://127.0.0.1@example.com/v1",
+            "http://192.168.1.20:11434",
+            "https://example.com/localhost",
+            "http://example.com\\@localhost/",
+            "",
+        ] {
+            s.ai.ollama.base_url = online.into();
+            assert!(
+                matches!(s.auto_summary(), AutoSummary::NeedsConsent(_)),
+                "{online}"
+            );
+        }
+    }
 
     #[test]
     fn defaults() {

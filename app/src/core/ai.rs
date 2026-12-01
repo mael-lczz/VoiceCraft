@@ -33,16 +33,12 @@ pub(crate) fn report(sv: &Services, e: &LlmError) -> FailureKind {
     let detail = e.detail();
     let kind = failure(e);
     let provider = sv.settings().ai.provider;
-    cv_storage::diagnostic::log(
-        "ai",
-        &format!(
-            "{provider:?} failed: {kind:?}{}",
-            detail
-                .as_deref()
-                .map(|d| format!(" ({})", d.chars().take(300).collect::<String>()))
-                .unwrap_or_default()
-        ),
-    );
+    // Never the provider's message: it can quote the request.
+    let status = match e {
+        LlmError::Http { status, .. } => format!(" (HTTP {status})"),
+        _ => String::new(),
+    };
+    cv_storage::diagnostic::log("ai", &format!("{provider:?} failed: {kind:?}{status}"));
     sv.state.update(|s| s.ai_error_detail = detail);
     kind
 }

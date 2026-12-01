@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.4] - 2026-12-01
+
+### Changed
+
+- The diagnostic is a closed list of states, switches and numbers: no text typed or said, name, question, address, key, nor message from the system or an AI provider (crash messages and provider errors could quote text in 0.4.0 to 0.4.3). Older log lines are cleaned when it is copied.
+- Recordings are handed to macOS every second and forced onto the disk every ten seconds. Measured with a process killed on the spot: 0.1 to 0.7 s lost.
+
+### Fixed
+
+- A corrected transcript line kept showing its old text, and correcting it again could put that text back.
+- Transcribing again (or recovering) a meeting whose recording is shorter than the meeting keeps the lines said after the end of the recording.
+
 ## [0.4.3] - 2026-11-30
 
 ### Added

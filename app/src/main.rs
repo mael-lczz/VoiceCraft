@@ -119,7 +119,8 @@ fn run_app() -> anyhow::Result<()> {
     .map_err(|e| anyhow::anyhow!("{e}"))
 }
 
-/// Opens the diagnostic log and records crashes in it (where, and the message: never data).
+/// Opens the diagnostic log and records crashes in it: the thread and the place only. The message is
+/// left out, it can quote the text being processed.
 fn start_diagnostic_log(paths: &AppPaths) {
     use cv_storage::diagnostic::log;
     cv_storage::diagnostic::init(paths);
@@ -138,18 +139,9 @@ fn start_diagnostic_log(paths: &AppPaths) {
             .location()
             .map(|l| format!("{}:{}", l.file(), l.line()))
             .unwrap_or_default();
-        let message = info
-            .payload()
-            .downcast_ref::<&str>()
-            .map(|s| (*s).to_owned())
-            .or_else(|| info.payload().downcast_ref::<String>().cloned())
-            .unwrap_or_default();
         log(
             "crash",
-            &format!(
-                "thread {} stopped at {place}: {message}",
-                thread.name().unwrap_or("?")
-            ),
+            &format!("thread {} stopped at {place}", thread.name().unwrap_or("?")),
         );
         default_hook(info);
     }));

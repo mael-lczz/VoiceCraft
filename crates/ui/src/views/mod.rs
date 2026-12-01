@@ -57,6 +57,57 @@ pub fn model_tag(model: &ModelState) -> (&'static str, TagKind) {
     }
 }
 
+/// When the automatic summary is on but the user has not agreed to the online service yet: a
+/// card naming the service, with Allow and "No" (which turns the automatic summary off). With
+/// `meeting`, Allow also writes the summary of that meeting. Returns whether one was asked for.
+pub fn auto_summary_question(
+    ui: &mut egui::Ui,
+    app: &mut CraftApp,
+    t: &crate::theme::Tokens,
+    meeting: Option<(cv_domain::MeetingId, Option<cv_domain::PromptId>)>,
+) -> bool {
+    use crate::theme::space;
+    use crate::widgets;
+    let cv_domain::AutoSummary::NeedsConsent(service) = app.settings.auto_summary() else {
+        return false;
+    };
+    // Without a key nothing can be sent: there is nothing to agree to in a meeting.
+    if meeting.is_some() && !app.state.api_keys.get(app.settings.ai.provider) {
+        return false;
+    }
+    let (mut allow, mut refuse) = (false, false);
+    widgets::card(ui, t, |ui| {
+        ui.label(app.t_args(
+            "auto-summary-question",
+            &[("service", service.clone().into())],
+        ));
+        ui.add_space(space::S);
+        ui.horizontal_wrapped(|ui| {
+            let label = app.t(if meeting.is_some() {
+                "auto-summary-allow-now"
+            } else {
+                "auto-summary-allow"
+            });
+            allow = ui.add(widgets::primary_button(t, &label)).clicked();
+            refuse = ui
+                .add(widgets::secondary_button(t, &app.t("auto-summary-refuse")))
+                .clicked();
+        });
+    });
+    ui.add_space(space::S);
+    if refuse {
+        app.edit_settings(|s| s.meetings.auto_summary = false);
+    }
+    if !allow {
+        return false;
+    }
+    app.edit_settings(|s| s.meetings.auto_summary_consent = Some(service));
+    if let Some((meeting, prompt)) = meeting {
+        app.send(cv_domain::app::Command::Summarize { meeting, prompt });
+    }
+    meeting.is_some()
+}
+
 /// Message for a failed download or load.
 pub fn model_failure_text(app: &CraftApp, failure: &ModelFailure) -> String {
     match failure {

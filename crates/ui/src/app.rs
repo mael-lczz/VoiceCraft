@@ -184,6 +184,16 @@ impl CraftApp {
             .map_or_else(|| self.t("meeting-speaker-me"), str::to_owned)
     }
 
+    /// Tells every screen that stored data changed. The shared counter must move: the window's
+    /// own copy of the state is replaced at the start of each frame.
+    pub fn data_changed(&mut self) {
+        self.shared.state.update(|s| s.data_version += 1);
+        self.state.data_version = self.shared.state.get().data_version;
+        if let Some(ctx) = self.shared.egui_slot.get() {
+            ctx.request_repaint();
+        }
+    }
+
     /// Applies an edit to the settings, saves it, and tells the services.
     pub fn edit_settings(&mut self, edit: impl FnOnce(&mut Settings)) {
         let mut new = self.settings.clone();

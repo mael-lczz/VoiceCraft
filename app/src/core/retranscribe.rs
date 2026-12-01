@@ -17,7 +17,7 @@ use cv_audio::segment::{LiveSegment, LiveSegmenter};
 use cv_domain::app::Retranscription;
 use cv_domain::{ActivityKind, MeetingId};
 use cv_storage::diagnostic::log;
-use cv_storage::{Meeting, MeetingStatus, NewSegment, SegmentSource};
+use cv_storage::{Meeting, MeetingStatus, NewSegment, Segment, SegmentSource};
 use cv_transcription::tokenizer::join_words;
 
 use super::engine::{Priority, TranscribeResult};
@@ -145,9 +145,18 @@ fn retranscribe(sv: &Services, id: MeetingId, recovering: bool) -> bool {
     let result = transcribe_recording(sv, id, &path, recovering);
     let ok = match result {
         Some((segments, duration_ms)) if !segments.is_empty() => {
-            let saved = sv.storage.replace_segments(id, &segments).is_ok();
-            if recovering || meeting.ended_at_ms.is_none() {
-                let end = meeting.started_at_ms + i64::try_from(duration_ms).unwrap_or(0);
+            let duration = i64::try_from(duration_ms).unwrap_or(0);
+            // The recording can be shorter than the meeting (full disk, sudden stop): what was
+            // written after its end is kept.
+            let mut segments = segments;
+            match sv.storage.list_segments(id) {
+                Ok(old) => segments.extend(lines_after(old, duration)),
+                Err(_) => segments.clear(),
+            }
+            let saved = !segments.is_empty() && sv.storage.replace_segments(id, &segments).is_ok();
+            if saved && (recovering || meeting.ended_at_ms.is_none()) {
+                let last = segments.iter().map(|s| s.end_ms).max().unwrap_or(0);
+                let end = meeting.started_at_ms + duration.max(last);
                 let _ = sv.storage.set_meeting_end(id, end);
             }
             saved
@@ -161,6 +170,24 @@ fn retranscribe(sv: &Services, id: MeetingId, recovering: bool) -> bool {
     };
     let _ = sv.storage.update_meeting_status(id, status);
     ok
+}
+
+/// The lines of a meeting said after the end of its recording (`duration` ms), kept when the
+/// recording is transcribed again. A line across the end is kept too when most of it could be
+/// missing: better said twice than lost. Their speaker numbers may not match the new ones.
+fn lines_after(lines: Vec<Segment>, duration: i64) -> Vec<NewSegment> {
+    lines
+        .into_iter()
+        .filter(|s| s.start_ms >= duration + 1_000 || s.end_ms > duration + 5_000)
+        .map(|s| NewSegment {
+            meeting_id: s.meeting_id,
+            source: s.source,
+            start_ms: s.start_ms,
+            end_ms: s.end_ms,
+            text: s.text,
+            speaker: None,
+        })
+        .collect()
 }
 
 /// A part of one channel waiting for the speech engine (and for its speaker).
@@ -286,7 +313,10 @@ fn transcribe_recording(
         &AtomicBool::new(false),
     );
     if let Err(e) = decoded {
-        log("retranscribe", &format!("cannot read the recording: {e:?}"));
+        log(
+            "retranscribe",
+            &format!("cannot read the recording: {}", e.kind()),
+        );
         return None;
     }
     if let Some(seg) = mic.finish() {
@@ -525,18 +555,17 @@ mod tests {
             .expect("segment");
         let dir = paths.meeting_audio(id);
         std::fs::create_dir_all(&dir).expect("audio dir");
-        let mut cursor = Cursor::new(Vec::new());
-        {
-            let mut w = StereoWriter::new(&mut cursor).expect("writer");
-            w.push_left(&left);
-            w.push_right(&right);
-            w.finish().expect("finish");
-        }
-        let mut bytes = cursor.into_inner();
-        let data = bytes.windows(4).position(|w| w == b"data").expect("data");
-        bytes[data + 4..data + 8].copy_from_slice(&0u32.to_le_bytes());
-        bytes[4..8].copy_from_slice(&0u32.to_le_bytes());
-        std::fs::write(dir.join("recording.wav"), bytes).expect("write wav");
+        // The recording process is really killed, a few seconds after the last word.
+        let killed = tmp.path().join("killed");
+        std::fs::create_dir_all(&killed).expect("mkdir");
+        crate::core::recording::crash::killed_recording(
+            &killed,
+            &left,
+            Some(&right),
+            total + 16_000 * 5,
+        );
+        let source = AppPaths::new(&killed).meeting_audio(MeetingId(1));
+        std::fs::copy(source.join("recording.wav"), dir.join("recording.wav")).expect("copy");
 
         let mut settings = Settings::default();
         settings.meetings.auto_summary = false;
@@ -570,7 +599,7 @@ mod tests {
         assert_eq!(meeting.status, MeetingStatus::Done);
         let expected_end = 1_000_000 + (total as i64) * 1000 / 16_000;
         assert!(
-            (meeting.ended_at_ms.expect("end") - expected_end).abs() < 200,
+            (0..8_000).contains(&(meeting.ended_at_ms.expect("end") - expected_end)),
             "end {:?} vs {expected_end}",
             meeting.ended_at_ms
         );
@@ -667,6 +696,32 @@ mod tests {
             text: text.into(),
             speaker: None,
         }
+    }
+
+    #[test]
+    fn lines_said_after_the_end_of_the_recording_are_kept() {
+        let seg = |a: i64, b: i64, text: &str| Segment {
+            id: cv_domain::SegmentId(a),
+            meeting_id: MeetingId(1),
+            source: SegmentSource::Them,
+            start_ms: a,
+            end_ms: b,
+            text: text.into(),
+            speaker: Some(1),
+        };
+        let kept: Vec<String> = lines_after(
+            vec![
+                seg(0, 4_000, "recorded"),
+                seg(58_000, 61_000, "ends with the recording"),
+                seg(59_000, 70_000, "across the end"),
+                seg(80_000, 85_000, "after"),
+            ],
+            60_000,
+        )
+        .into_iter()
+        .map(|s| s.text)
+        .collect();
+        assert_eq!(kept, ["across the end", "after"]);
     }
 
     #[test]
