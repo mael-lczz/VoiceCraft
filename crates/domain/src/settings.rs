@@ -24,6 +24,43 @@ pub enum Theme {
     Dark,
 }
 
+/// Size of the whole interface (Settings › General; ⌘+ / ⌘− / ⌘0).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UiScale {
+    Small,
+    #[default]
+    Medium,
+    Large,
+    ExtraLarge,
+}
+
+impl UiScale {
+    pub const ALL: [Self; 4] = [Self::Small, Self::Medium, Self::Large, Self::ExtraLarge];
+
+    /// How much bigger than the designed size everything is drawn.
+    pub fn factor(self) -> f32 {
+        match self {
+            Self::Small => 0.9,
+            Self::Medium => 1.0,
+            Self::Large => 1.12,
+            Self::ExtraLarge => 1.25,
+        }
+    }
+
+    /// The next size up (`true`) or down, staying within the list.
+    #[must_use]
+    pub fn step(self, bigger: bool) -> Self {
+        let i = Self::ALL.iter().position(|s| *s == self).unwrap_or(1);
+        let j = if bigger {
+            (i + 1).min(Self::ALL.len() - 1)
+        } else {
+            i.saturating_sub(1)
+        };
+        Self::ALL[j]
+    }
+}
+
 /// Modifier keys of a shortcut.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -44,14 +81,12 @@ pub struct Hotkey {
 }
 
 impl Default for Hotkey {
-    /// Option+Space.
+    /// The right Option key alone: hold to talk, double tap for a continuous dictation.
+    /// (⌥ Space was taken by other apps on many Macs.)
     fn default() -> Self {
         Self {
-            key_code: 49,
-            modifiers: Modifiers {
-                option: true,
-                ..Modifiers::default()
-            },
+            key_code: 61,
+            modifiers: Modifiers::default(),
         }
     }
 }
@@ -59,8 +94,9 @@ impl Default for Hotkey {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HotkeyMode {
-    #[default]
     HoldOrTap,
+    /// Hold to talk; double tap for a continuous dictation, ended by the next press.
+    #[default]
     HoldOnly,
     Toggle,
 }
@@ -297,7 +333,8 @@ impl Default for DictationSettings {
             add_space_after_paste: true,
             copy_only: false,
             light_cleanup: true,
-            voice_commands: true,
+            // English words like "period" or "comma" would turn into punctuation mid-sentence.
+            voice_commands: false,
             max_duration_secs: 600,
             dictation_languages: vec!["fr".to_owned(), "en".to_owned()],
             show_resting_pill: true,
@@ -346,10 +383,16 @@ pub struct MeetingSettings {
     /// [`AiSettings::online_service`]); choosing another service asks again.
     pub auto_summary_consent: Option<String>,
     /// Learn the user's voice from their dictations (on this Mac), to tell them from the other
-    /// people the microphone hears.
+    /// people the microphone hears. Off for new installations (0.5), but a settings file written
+    /// before the setting existed keeps the old behaviour (on).
+    #[serde(default = "on")]
     pub learn_my_voice: bool,
     /// Show the floating panel by itself when a meeting starts. Off: a click on the pill shows it.
     pub open_panel: bool,
+}
+
+fn on() -> bool {
+    true
 }
 
 /// Retention periods offered in the settings (`None` = forever).
@@ -372,7 +415,8 @@ impl Default for MeetingSettings {
             audio_retention_days: None,
             auto_summary: true,
             auto_summary_consent: None,
-            learn_my_voice: true,
+            // A voice print is personal: learnt only once the user asks for it.
+            learn_my_voice: false,
             open_panel: true,
         }
     }
@@ -540,6 +584,8 @@ pub struct Settings {
     pub schema_version: u32,
     pub ui_language: UiLanguage,
     pub theme: Theme,
+    /// Size of the interface.
+    pub ui_scale: UiScale,
     pub dictation: DictationSettings,
     pub meetings: MeetingSettings,
     pub ai: AiSettings,
@@ -552,6 +598,19 @@ pub struct Settings {
     pub transcription_model: TranscriptionModel,
     /// Show VoiceCraft in the Dock (otherwise only in the menu bar).
     pub show_in_dock: bool,
+    /// Other apps reading VoiceCraft through MCP (Settings › MCP).
+    pub mcp: McpSettings,
+}
+
+/// Access of AI apps (Claude, ChatGPT…) to VoiceCraft through the Model Context Protocol. Read
+/// only, off until the user turns it on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct McpSettings {
+    /// Meetings (titles, summaries, notes, transcripts) can be read.
+    pub enabled: bool,
+    /// The dictation history can be read too.
+    pub share_dictations: bool,
 }
 
 /// Open-source speech recognition models VoiceCraft can run (Core ML, on the Mac).
@@ -647,6 +706,7 @@ impl Default for Settings {
             schema_version: SETTINGS_SCHEMA_VERSION,
             ui_language: UiLanguage::default(),
             theme: Theme::default(),
+            ui_scale: UiScale::default(),
             dictation: DictationSettings::default(),
             meetings: MeetingSettings::default(),
             ai: AiSettings::default(),
@@ -656,6 +716,7 @@ impl Default for Settings {
             user_name: String::new(),
             transcription_model: TranscriptionModel::default(),
             show_in_dock: false,
+            mcp: McpSettings::default(),
         }
     }
 }
@@ -713,24 +774,54 @@ mod tests {
     }
 
     #[test]
+    fn new_defaults_never_change_an_existing_installation() {
+        // A file from 0.4.x without the newer keys: the user keeps what they had.
+        let old: Settings = serde_json::from_str(
+            r#"{"dictation":{"hotkey":{"key_code":49,"modifiers":{"option":true}},"mode":"hold_or_tap","voice_commands":true},"meetings":{"auto_summary":true}}"#,
+        )
+        .expect("old file");
+        assert!(old.meetings.learn_my_voice);
+        assert!(old.dictation.voice_commands);
+        assert_eq!(old.dictation.hotkey.key_code, 49);
+        assert_eq!(old.dictation.mode, HotkeyMode::HoldOrTap);
+        // A new installation gets the new defaults, and they survive a save and reload.
+        let new = Settings::default();
+        assert!(!new.meetings.learn_my_voice);
+        let again: Settings =
+            serde_json::from_str(&serde_json::to_string(&new).expect("save")).expect("load");
+        assert!(!again.meetings.learn_my_voice);
+    }
+
+    #[test]
+    fn interface_size_steps_stay_in_range() {
+        assert_eq!(UiScale::default().factor(), 1.0);
+        assert_eq!(UiScale::Medium.step(true), UiScale::Large);
+        assert_eq!(UiScale::ExtraLarge.step(true), UiScale::ExtraLarge);
+        assert_eq!(UiScale::Small.step(false), UiScale::Small);
+        assert_eq!(UiScale::Large.step(false), UiScale::Medium);
+    }
+
+    #[test]
     fn defaults() {
         let s = Settings::default();
         assert_eq!(s.schema_version, 1);
         assert_eq!(s.ui_language, UiLanguage::System);
         assert_eq!(s.theme, Theme::System);
         let d = &s.dictation;
-        assert_eq!(d.hotkey.key_code, 49);
-        assert!(d.hotkey.modifiers.option);
+        assert_eq!(d.hotkey.key_code, 61);
+        assert!(!d.hotkey.modifiers.option);
         assert!(!d.hotkey.modifiers.command);
-        assert_eq!(d.mode, HotkeyMode::HoldOrTap);
+        assert_eq!(d.mode, HotkeyMode::HoldOnly);
         assert!(d.sounds_enabled && d.add_space_after_paste && d.light_cleanup);
-        assert!(d.voice_commands && !d.copy_only);
+        assert!(!d.voice_commands && !d.copy_only);
+        assert!(!s.meetings.learn_my_voice && s.meetings.identify_speakers);
         assert_eq!(d.sound_volume, 0.6);
         assert_eq!(d.max_duration_secs, 600);
         assert_eq!(d.dictation_languages, ["fr", "en"]);
         assert!(d.show_resting_pill);
         assert_eq!(d.pill_position, PillPosition::Center);
         assert!(!s.show_in_dock);
+        assert!(!s.mcp.enabled && !s.mcp.share_dictations);
         assert!(s.meetings.auto_summary && s.meetings.open_panel);
         assert!(s.meetings.capture_system_audio);
         assert!(s.meetings.keep_audio);

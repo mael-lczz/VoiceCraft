@@ -62,6 +62,21 @@ fn appearance(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
         (Theme::Light, app.t("settings-theme-light")),
         (Theme::Dark, app.t("settings-theme-dark")),
     ];
+    let scales: Vec<(cv_domain::settings::UiScale, String)> = cv_domain::settings::UiScale::ALL
+        .into_iter()
+        .map(|s| {
+            let key = match s {
+                cv_domain::settings::UiScale::Small => "settings-ui-scale-small",
+                cv_domain::settings::UiScale::Medium => "settings-ui-scale-medium",
+                cv_domain::settings::UiScale::Large => "settings-ui-scale-large",
+                cv_domain::settings::UiScale::ExtraLarge => "settings-ui-scale-xl",
+            };
+            (s, app.t(key))
+        })
+        .collect();
+    let scale_label = app.t("settings-ui-scale");
+    let scale_hint = app.t("settings-ui-scale-hint");
+    let current_scale = app.settings.ui_scale;
     let (language_label, theme_label) = (app.t("settings-language"), app.t("settings-theme"));
     let (current_language, current_theme) = (app.settings.ui_language, app.settings.theme);
     let new_language = widgets::form_row(ui, t, &language_label, None, |ui, _| {
@@ -76,6 +91,18 @@ fn appearance(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
     let new_theme = widgets::form_row(ui, t, &theme_label, None, |ui, _| {
         widgets::dropdown(ui, "settings-theme", &theme_label, &current_theme, &themes)
     });
+    let new_scale = widgets::form_row(ui, t, &scale_label, Some(&scale_hint), |ui, _| {
+        widgets::dropdown(
+            ui,
+            "settings-ui-scale",
+            &scale_label,
+            &current_scale,
+            &scales,
+        )
+    });
+    if let Some(scale) = new_scale {
+        app.edit_settings(|s| s.ui_scale = scale);
+    }
     if let Some(language) = new_language {
         app.edit_settings(|s| s.ui_language = language);
     }

@@ -197,9 +197,9 @@ mod tests {
     }
 
     #[test]
-    fn default_hotkey_is_option_space() {
-        assert_eq!(keys(&en(), &Hotkey::default()), ["⌥", "Space"]);
-        assert_eq!(keys(&fr(), &Hotkey::default()), ["⌥", "Espace"]);
+    fn default_hotkey_is_the_right_option_key() {
+        assert_eq!(keys(&en(), &Hotkey::default()), ["⌥", "right"]);
+        assert_eq!(keys(&fr(), &Hotkey::default()), ["⌥", "droite"]);
     }
 
     #[test]
@@ -259,7 +259,13 @@ mod tests {
 
     #[test]
     fn text_is_the_keys_joined() {
-        let option_space = Hotkey::default();
+        let option_space = hk(
+            49,
+            Modifiers {
+                option: true,
+                ..Modifiers::default()
+            },
+        );
         assert_eq!(keys(&en(), &option_space).join(" "), "⌥ Space");
     }
 

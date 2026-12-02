@@ -67,6 +67,8 @@ pub fn run(ctx: UiContext) -> Result<(), UiError> {
         options,
         Box::new(move |cc| {
             theme::install(&cc.egui_ctx);
+            // ⌘+ / ⌘− change the "Interface size" setting instead of a zoom that is not saved.
+            cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
             // A second `run` in the same process keeps the first context; nothing to do then.
             let _ = ctx.egui_slot.set(cc.egui_ctx.clone());
             let app = app::CraftApp::new(ctx)?;

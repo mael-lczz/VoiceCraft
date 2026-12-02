@@ -21,7 +21,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 
 | Fonctionnalité | Comportement attendu | Cible | Statut |
 |---|---|---|---|
-| Raccourci de dictée (⌥ Espace par défaut) | Raccourci global configurable, pouvant être une combinaison ou un modificateur seul. Capturé par CGEventTap (keyDown, keyUp, flagsChanged). | 0.1 | ✅ |
+| Raccourci de dictée (⌥ droite par défaut depuis 0.5 ; ⌥ Espace avant) | Raccourci global configurable, pouvant être une combinaison ou un modificateur seul. Capturé par CGEventTap (keyDown, keyUp, flagsChanged). | 0.1 | ✅ |
 | Modes : maintenir ou taper / maintenir seulement / basculer | Un appui plus long que 0,3 s est traité comme un maintien, un appui plus court comme un tap. | 0.1 | ✅ |
 | Annulation par Échap | Échap annule la dictée en cours ; il n'est capturé que pendant une session de dictée. Raccourci d'annulation personnalisé prévu en 0.2+. | 0.1 | ✅ |
 | Collage dans l'application active | Le texte est placé dans le presse-papiers, puis ⌘V est simulé par CGEvent vers le processus cible (touche V résolue selon la disposition du clavier). Le presse-papiers est restauré après 750 ms. Si l'application ou le champ actif a changé, si l'accessibilité est absente ou si le presse-papiers a changé entre-temps, le texte est seulement copié. | 0.1 | ✅ |
@@ -114,7 +114,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Permissions d'automatisation, d'enregistrement d'écran, de reconnaissance vocale | Demandées selon les fonctionnalités activées. | 0.2+ | ⬜ |
 | Ouvrir au démarrage, afficher dans le Dock | Ouverture au démarrage via SMAppService (0.2) ; affichage dans le Dock, un clic sur l'icône rouvre la fenêtre (0.4). | 0.2 | ✅ |
 | Toasts | Notifications brèves affichées dans la pilule. | 0.1 | ✅ |
-| Serveur MCP (« Connected apps ») | Serveur stdio JSON-RPC (`--mcp`) exposant `list_meetings`, `get_meeting`, `search_meetings` ; désactivé par défaut. | 0.2+ | ⬜ |
+| Serveur MCP (Réglages › MCP) | `voicecraft --mcp`, lecture seule : `list_meetings`, `get_meeting`, `search`, `list_dictations` ; désactivé par défaut ; bouton « Ajouter à Claude ». | 0.5 | ✅ |
 | CLI de développement | Sous-ensemble : `--transcribe-file` pour transcrire un fichier. | 0.1 | ✅ |
 | Localisation | Fluent, clés stables ; anglais et français complets dès le départ. | 0.1 | ✅ |
 | Stockage | Données dans `~/Library/Application Support/VoiceCraft/` : SQLite versionné et `settings.json` versionné. Clés API dans le trousseau (Keychain). | 0.1 | ✅ |
@@ -151,3 +151,6 @@ Aperçu en direct (désactivable), identification des locuteurs, onglet Chat dan
 
 ## v0.4 (2026-11-29)
 Récupération des réunions interrompues (plantage, Mac éteint), journal de diagnostic copiable (Réglages › Général › Aide), écoute de l'enregistrement à partir d'une ligne, correction des lignes avec ajout au vocabulaire, retranscription d'une réunion, résumé automatique en fin de réunion, nettoyage léger en français, vocabulaire appliqué aux réunions, position de la pilule, icône dans le Dock, pilule au repos moins active. Non retenus : liste de tâches, dossiers de réunions, annulation d'écho acoustique, raccourci « recoller », indices de vocabulaire pour le modèle, filtre d'alphabet.
+
+## v0.5 (2026-12-02)
+Double appui pour la dictée continue, raccourci par défaut ⌥ droite, réglages par défaut revus, accès MCP pour les apps d'IA (Réglages › MCP), interface allégée et taille de l'interface réglable.

@@ -10,6 +10,15 @@ use std::path::Path;
 /// Missing file: defaults. Corrupted file: moved to `backups/settings-corrupt-{ms}.json`,
 /// defaults returned. Older schema: copied to `backups/settings-v{n}-{ms}.json`, migrated and
 /// rewritten. A file from a newer app version is refused and left untouched.
+/// Reads the settings without ever writing (another process, such as the MCP server, while
+/// VoiceCraft runs): a missing or unreadable file gives the defaults.
+pub fn peek_settings(paths: &AppPaths) -> Settings {
+    std::fs::read(paths.settings())
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
 pub fn load_settings(paths: &AppPaths) -> Result<Settings, StorageError> {
     let file = paths.settings();
     let bytes = match std::fs::read(&file) {

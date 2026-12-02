@@ -89,6 +89,11 @@ impl AppPaths {
         self.root.join("meeting-audio").join(id.to_string())
     }
 
+    /// When an AI app last read VoiceCraft through MCP (written by `voicecraft --mcp`).
+    pub fn mcp_access(&self) -> PathBuf {
+        self.root.join("mcp-last-access.json")
+    }
+
     /// Diagnostic log folder (events and errors, never what was said).
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")

@@ -134,6 +134,25 @@ impl Storage {
         })
     }
 
+    /// Opens the database of a running VoiceCraft for reading only (another process, such as
+    /// the MCP server): no migration, no folder created, and SQLite refuses every write.
+    pub fn open_query_only(paths: &AppPaths) -> Result<Self, StorageError> {
+        if !paths.db().is_file() {
+            return Err(StorageError::InvalidData("no database yet".into()));
+        }
+        let conn = Connection::open(paths.db())?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.pragma_update(None, "query_only", true)?;
+        let found = user_version(&conn)?;
+        let supported = u32::try_from(MIGRATIONS.len()).unwrap_or(u32::MAX);
+        if found != supported {
+            return Err(StorageError::NewerSchema { found, supported });
+        }
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
     /// Locks the connection.
     pub(crate) fn conn(&self) -> Result<MutexGuard<'_, Connection>, StorageError> {
         self.conn.lock().map_err(|_| StorageError::Poisoned)
@@ -186,6 +205,19 @@ fn migrate(conn: &mut Connection, migrations: &[&str], backups: &Path) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn query_only_storage_reads_and_never_writes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::new(tmp.path());
+        assert!(Storage::open_query_only(&paths).is_err());
+        let rw = Storage::open(&paths).unwrap();
+        rw.add_vocab("a", "b").unwrap();
+        let ro = Storage::open_query_only(&paths).unwrap();
+        assert_eq!(ro.list_vocab().unwrap().len(), 1);
+        assert!(ro.add_vocab("c", "d").is_err());
+        assert_eq!(rw.list_vocab().unwrap().len(), 1);
+    }
 
     /// The real migrations plus one more.
     fn plus(extra: &'static str) -> Vec<&'static str> {

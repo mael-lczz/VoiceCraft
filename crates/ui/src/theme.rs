@@ -22,11 +22,11 @@ pub mod space {
 /// Corner radii.
 pub mod radius {
     /// Inputs and drop-downs.
-    pub const CONTROL: u8 = 14;
+    pub const CONTROL: u8 = 10;
     /// Cards and dialogs.
-    pub const CARD: u8 = 24;
+    pub const CARD: u8 = 16;
     /// Hero card.
-    pub const HERO: u8 = 28;
+    pub const HERO: u8 = 20;
     /// Keycaps.
     pub const KEYCAP: u8 = 8;
     /// Fully rounded ends (pills): egui clamps it to half the height.
@@ -40,44 +40,44 @@ pub mod size {
     pub const HEADING: f32 = 17.0;
     pub const TITLE: f32 = 20.0;
     /// Large numerals (clock, live timer).
-    pub const DISPLAY: f32 = 28.0;
+    pub const DISPLAY: f32 = 24.0;
     /// Section titles (serif).
-    pub const SECTION: f32 = 26.0;
+    pub const SECTION: f32 = 21.0;
     /// Page titles (serif).
-    pub const PAGE_TITLE: f32 = 40.0;
+    pub const PAGE_TITLE: f32 = 30.0;
     /// Hero line (serif).
-    pub const HERO: f32 = 38.0;
+    pub const HERO: f32 = 28.0;
     /// Numbers in stat tiles (serif).
-    pub const STAT: f32 = 44.0;
+    pub const STAT: f32 = 32.0;
     /// Application name in the sidebar (serif).
-    pub const BRAND: f32 = 24.0;
+    pub const BRAND: f32 = 20.0;
 }
 
-/// Sidebar width, content column width and control height.
-pub const SIDEBAR_WIDTH: f32 = 220.0;
-pub const CONTENT_MAX_WIDTH: f32 = 760.0;
-pub const CONTROL_HEIGHT: f32 = 40.0;
-/// Height of small (36) buttons.
-pub const SMALL_CONTROL_HEIGHT: f32 = 36.0;
+/// Sidebar width, content column width (it follows the window up to this) and control height.
+pub const SIDEBAR_WIDTH: f32 = 196.0;
+pub const CONTENT_MAX_WIDTH: f32 = 1040.0;
+pub const CONTROL_HEIGHT: f32 = 32.0;
+/// Height of small buttons.
+pub const SMALL_CONTROL_HEIGHT: f32 = 28.0;
 /// Height of large buttons (main action of a screen).
-pub const LARGE_CONTROL_HEIGHT: f32 = 48.0;
+pub const LARGE_CONTROL_HEIGHT: f32 = 38.0;
 /// Height of a tag.
-pub const TAG_HEIGHT: f32 = 24.0;
+pub const TAG_HEIGHT: f32 = 22.0;
 /// Pill switch.
-pub const TOGGLE_SIZE: (f32, f32) = (40.0, 24.0);
+pub const TOGGLE_SIZE: (f32, f32) = (34.0, 20.0);
 /// Application icon in the sidebar.
-pub const ICON_SIZE: f32 = 32.0;
+pub const ICON_SIZE: f32 = 26.0;
 /// Settings forms: fixed label column, standard control width, and the smallest width a
 /// control may shrink to.
-pub const FORM_LABEL_WIDTH: f32 = 200.0;
-pub const CONTROL_WIDTH: f32 = 260.0;
+pub const FORM_LABEL_WIDTH: f32 = 190.0;
+pub const CONTROL_WIDTH: f32 = 240.0;
 pub const CONTROL_MIN_WIDTH: f32 = 160.0;
 /// Width of the prompt list next to the prompt editor.
 pub const LIST_WIDTH: f32 = 220.0;
 /// Width of confirmation dialogs.
 pub const MODAL_WIDTH: f32 = 400.0;
 /// Height of a nav item or a list row's minimum.
-pub const ROW_MIN_HEIGHT: f32 = 44.0;
+pub const ROW_MIN_HEIGHT: f32 = 34.0;
 /// Width of every border.
 pub const BORDER_WIDTH: f32 = 1.0;
 /// Width of the border of secondary buttons.

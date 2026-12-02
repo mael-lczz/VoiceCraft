@@ -12,5 +12,5 @@ pub use settings::{
     AiSettings, AppCategory, AppStyles, AutoSummary, DictationSettings, HistorySettings, Hotkey,
     HotkeyMode, InputSensitivity, MeetingSettings, Modifiers, OllamaSettings, OpenAiSettings,
     PressEnter, ProviderKind, Retention, SETTINGS_SCHEMA_VERSION, Settings, SummaryLanguage, Theme,
-    TranscriptionModel, UiLanguage, UpdateSettings, WritingStyle,
+    TranscriptionModel, UiLanguage, UiScale, UpdateSettings, WritingStyle,
 };

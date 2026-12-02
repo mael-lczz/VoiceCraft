@@ -261,6 +261,10 @@ impl CraftApp {
         {
             self.i18n = i18n;
         }
+        let zoom = self.settings.ui_scale.factor();
+        if (ctx.zoom_factor() - zoom).abs() > f32::EPSILON {
+            ctx.set_zoom_factor(zoom);
+        }
         if self.applied_theme != Some(self.settings.theme) {
             ctx.set_theme(theme::preference(self.settings.theme));
             self.applied_theme = Some(self.settings.theme);
@@ -322,6 +326,21 @@ impl CraftApp {
             if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, key)) {
                 self.section = section;
             }
+        }
+        // Interface size: ⌘+ / ⌘− step through the sizes, ⌘0 comes back to the usual one.
+        let (bigger, smaller, reset) = ctx.input_mut(|i| {
+            (
+                i.consume_key(Modifiers::COMMAND, Key::Plus)
+                    || i.consume_key(Modifiers::COMMAND, Key::Equals),
+                i.consume_key(Modifiers::COMMAND, Key::Minus),
+                i.consume_key(Modifiers::COMMAND, Key::Num0),
+            )
+        });
+        if bigger || smaller {
+            let next = self.settings.ui_scale.step(bigger);
+            self.edit_settings(|s| s.ui_scale = next);
+        } else if reset {
+            self.edit_settings(|s| s.ui_scale = cv_domain::settings::UiScale::default());
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K)) {
             self.search.show_window();

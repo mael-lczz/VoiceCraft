@@ -30,7 +30,7 @@ pub use meetings::{Meeting, MeetingStatus, NewMeeting, NewSegment, Segment, Segm
 pub use paths::AppPaths;
 pub use prompts::{Prompt, PromptKind};
 pub use search::{HitKind, SearchHit, snippet};
-pub use settings_file::{load_settings, save_settings};
+pub use settings_file::{load_settings, peek_settings, save_settings};
 pub use vocabulary::{MAX_VOCABULARY, VocabEntry};
 
 /// Current wall-clock time in Unix milliseconds (0 if the clock is before 1970).

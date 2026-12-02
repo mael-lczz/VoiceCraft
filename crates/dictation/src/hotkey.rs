@@ -5,6 +5,11 @@ use cv_platform_macos::hotkey::{KeyEvent, KeyKind, KeyModifiers};
 
 /// Hold duration from which a release means "stop" in `HoldOrTap` mode.
 pub const HOLD_THRESHOLD_MS: u64 = 300;
+/// `HoldOnly`: a second press this soon after a short tap starts a continuous dictation.
+pub const DOUBLE_TAP_MS: u64 = 400;
+/// Modifier-only shortcut: another key pressed this soon after the start means the user was
+/// typing a combination (⌥ + key): the dictation is dropped. Later, what was said is kept.
+pub const COMBO_CANCEL_MS: u64 = 1_500;
 const ESCAPE: u16 = 53;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +88,10 @@ pub struct HotkeyMachine {
     started_by_press: bool,
     /// The release of the current press must do nothing.
     ignore_release: bool,
+    /// `HoldOnly`: end of the last short tap, for the double tap.
+    last_tap_ms: Option<u64>,
+    /// `HoldOnly`: continuous dictation started by a double tap (the next press stops it).
+    latched: bool,
 }
 
 impl HotkeyMachine {
@@ -97,6 +106,8 @@ impl HotkeyMachine {
             press_ms: 0,
             started_by_press: false,
             ignore_release: false,
+            last_tap_ms: None,
+            latched: false,
         }
     }
 
@@ -114,6 +125,8 @@ impl HotkeyMachine {
         self.held = false;
         self.started_by_press = false;
         self.ignore_release = false;
+        self.last_tap_ms = None;
+        self.latched = false;
         // `swallow_up` is kept on purpose: the Up of a swallowed Down must not leak.
     }
 
@@ -187,15 +200,22 @@ impl HotkeyMachine {
                 }
             }
             KeyKind::Down if self.held && !ev.is_repeat => {
-                // Another key while the modifier is held: it is a normal combo (e.g. fn+F1).
-                let early = now_ms.saturating_sub(self.press_ms) < HOLD_THRESHOLD_MS;
-                let action = if self.started_by_press && self.recording && early {
+                // Another key while the modifier is held: it is a normal combo (fn+F1, ⌥+key).
+                // A dictation this press started ends: dropped when it just began, else what
+                // was said so far is kept (it must never go on once the key is released).
+                let action = if self.started_by_press && self.recording {
                     self.recording = false;
                     self.started_by_press = false;
-                    Some(Action::Cancel)
+                    self.latched = false;
+                    if now_ms.saturating_sub(self.press_ms) < COMBO_CANCEL_MS {
+                        Some(Action::Cancel)
+                    } else {
+                        Some(Action::Stop)
+                    }
                 } else {
                     None
                 };
+                self.last_tap_ms = None;
                 // Whatever happened, the rest of this hold is not ours.
                 self.ignore_release = true;
                 Decision {
@@ -213,7 +233,25 @@ impl HotkeyMachine {
         self.started_by_press = false;
         self.ignore_release = false;
         match self.mode {
-            HotkeyMode::HoldOnly => self.start(),
+            HotkeyMode::HoldOnly => {
+                if self.recording && self.latched {
+                    // Continuous dictation: this press stops it.
+                    self.recording = false;
+                    self.latched = false;
+                    self.ignore_release = true;
+                    return Some(Action::Stop);
+                }
+                let double = self
+                    .last_tap_ms
+                    .take()
+                    .is_some_and(|t| now_ms.saturating_sub(t) <= DOUBLE_TAP_MS);
+                let action = self.start();
+                if double && action.is_some() {
+                    self.latched = true;
+                    self.ignore_release = true;
+                }
+                action
+            }
             HotkeyMode::Toggle | HotkeyMode::HoldOrTap => {
                 if self.recording {
                     self.recording = false;
@@ -244,7 +282,13 @@ impl HotkeyMachine {
         }
         match self.mode {
             HotkeyMode::Toggle => None,
-            HotkeyMode::HoldOnly => self.stop_if_recording(),
+            HotkeyMode::HoldOnly => {
+                if started && now_ms.saturating_sub(self.press_ms) < HOLD_THRESHOLD_MS {
+                    // A short tap (too short to keep): maybe the first half of a double tap.
+                    self.last_tap_ms = Some(now_ms);
+                }
+                self.stop_if_recording()
+            }
             HotkeyMode::HoldOrTap => {
                 if !started {
                     return None;
@@ -315,8 +359,19 @@ mod tests {
         ev(KeyKind::FlagsChanged, FN, KeyModifiers::default(), false)
     }
 
+    /// ⌥ Space (the default before 0.5; many tests are written with it).
+    fn option_space() -> Hotkey {
+        Hotkey {
+            key_code: SPACE,
+            modifiers: Modifiers {
+                option: true,
+                ..Modifiers::default()
+            },
+        }
+    }
+
     fn machine(mode: HotkeyMode) -> HotkeyMachine {
-        HotkeyMachine::new(Hotkey::default(), mode)
+        HotkeyMachine::new(option_space(), mode)
     }
 
     fn fn_machine(mode: HotkeyMode) -> HotkeyMachine {
@@ -630,13 +685,128 @@ mod tests {
     }
 
     #[test]
-    fn modifier_only_other_key_late_is_just_a_combo() {
-        let mut m = fn_machine(HotkeyMode::HoldOnly);
-        act(&mut m, fn_down(), 0);
-        let d = m.on_event(down(0, KeyModifiers::default()), 2000);
-        assert_eq!(d, Decision::default());
-        // Release is silent: the recording is left to the caller (Esc / UI).
-        assert_eq!(act(&mut m, fn_up(), 2500), None);
+    fn modifier_only_other_key_late_keeps_what_was_said_and_never_latches() {
+        for mode in [HotkeyMode::HoldOnly, HotkeyMode::HoldOrTap] {
+            let mut m = fn_machine(mode);
+            act(&mut m, fn_down(), 0);
+            let d = m.on_event(down(0, KeyModifiers::default()), 2000);
+            assert_eq!(d.action, Some(Action::Stop), "{mode:?}");
+            assert!(!d.swallow);
+            assert_eq!(act(&mut m, fn_up(), 2500), None);
+            assert!(!m.is_recording());
+        }
+    }
+
+    fn right_option(mode: HotkeyMode) -> HotkeyMachine {
+        HotkeyMachine::new(
+            Hotkey {
+                key_code: 61,
+                modifiers: Modifiers::default(),
+            },
+            mode,
+        )
+    }
+    fn ropt_down() -> KeyEvent {
+        ev(KeyKind::FlagsChanged, 61, opt(), false)
+    }
+    fn ropt_up() -> KeyEvent {
+        ev(KeyKind::FlagsChanged, 61, KeyModifiers::default(), false)
+    }
+
+    #[test]
+    fn typing_a_character_with_right_option_never_leaves_a_dictation_running() {
+        // ⌥ held a moment, then a key (e.g. "{" on a French keyboard).
+        for (gap, expected) in [
+            (100, Action::Cancel),
+            (900, Action::Cancel),
+            (2000, Action::Stop),
+        ] {
+            let mut m = right_option(HotkeyMode::HoldOnly);
+            assert_eq!(act(&mut m, ropt_down(), 0), Some(Action::Start));
+            let d = m.on_event(down(23, opt()), gap);
+            assert_eq!(d.action, Some(expected), "after {gap} ms");
+            assert!(!d.swallow, "the character must be typed");
+            assert_eq!(act(&mut m, ropt_up(), gap + 50), None);
+            assert!(!m.is_recording());
+            // A combination is not the first tap of a double tap.
+            assert_eq!(act(&mut m, ropt_down(), gap + 200), Some(Action::Start));
+            assert_eq!(act(&mut m, ropt_up(), gap + 900), Some(Action::Stop));
+        }
+    }
+
+    #[test]
+    fn double_tap_starts_a_continuous_dictation_that_the_next_press_stops() {
+        let mut m = right_option(HotkeyMode::HoldOnly);
+        // First tap: started then dropped as too short.
+        assert_eq!(act(&mut m, ropt_down(), 0), Some(Action::Start));
+        assert_eq!(act(&mut m, ropt_up(), 120), Some(Action::Stop));
+        // Second press soon after: continuous, its release does nothing.
+        assert_eq!(act(&mut m, ropt_down(), 350), Some(Action::Start));
+        assert_eq!(act(&mut m, ropt_up(), 450), None);
+        assert!(m.is_recording());
+        // Talking for a while, then one press stops, and its release does nothing.
+        assert_eq!(act(&mut m, ropt_down(), 30_000), Some(Action::Stop));
+        assert_eq!(act(&mut m, ropt_up(), 30_100), None);
+        assert!(!m.is_recording());
+        // The next hold is a normal hold again.
+        assert_eq!(act(&mut m, ropt_down(), 31_000), Some(Action::Start));
+        assert_eq!(act(&mut m, ropt_up(), 33_000), Some(Action::Stop));
+    }
+
+    #[test]
+    fn double_tap_needs_two_short_taps_close_together() {
+        // Too slow between the taps: two separate short taps.
+        let mut m = right_option(HotkeyMode::HoldOnly);
+        act(&mut m, ropt_down(), 0);
+        act(&mut m, ropt_up(), 100);
+        assert_eq!(
+            act(&mut m, ropt_down(), 100 + DOUBLE_TAP_MS + 1),
+            Some(Action::Start)
+        );
+        assert_eq!(act(&mut m, ropt_up(), 700), Some(Action::Stop));
+        // A real hold followed by a quick press: no continuous dictation.
+        let mut m = right_option(HotkeyMode::HoldOnly);
+        act(&mut m, ropt_down(), 0);
+        assert_eq!(act(&mut m, ropt_up(), 2000), Some(Action::Stop));
+        assert_eq!(act(&mut m, ropt_down(), 2100), Some(Action::Start));
+        assert_eq!(act(&mut m, ropt_up(), 2150), Some(Action::Stop));
+        // Escape ends a continuous dictation, and forgets it.
+        let mut m = right_option(HotkeyMode::HoldOnly);
+        act(&mut m, ropt_down(), 0);
+        act(&mut m, ropt_up(), 100);
+        act(&mut m, ropt_down(), 300);
+        act(&mut m, ropt_up(), 400);
+        assert_eq!(
+            act(&mut m, down(53, KeyModifiers::default()), 5000),
+            Some(Action::Cancel)
+        );
+        assert_eq!(act(&mut m, ropt_down(), 6000), Some(Action::Start));
+        assert_eq!(act(&mut m, ropt_up(), 8000), Some(Action::Stop));
+    }
+
+    #[test]
+    fn double_tap_works_with_a_key_combination_too() {
+        let mut m = HotkeyMachine::new(
+            Hotkey {
+                key_code: SPACE,
+                modifiers: Modifiers {
+                    control: true,
+                    option: true,
+                    ..Modifiers::default()
+                },
+            },
+            HotkeyMode::HoldOnly,
+        );
+        let mods = KeyModifiers {
+            control: true,
+            option: true,
+            ..KeyModifiers::default()
+        };
+        act(&mut m, down(SPACE, mods), 0);
+        act(&mut m, up(SPACE, mods), 100);
+        assert_eq!(act(&mut m, down(SPACE, mods), 300), Some(Action::Start));
+        assert_eq!(act(&mut m, up(SPACE, mods), 380), None);
+        assert_eq!(act(&mut m, down(SPACE, mods), 9000), Some(Action::Stop));
     }
 
     #[test]

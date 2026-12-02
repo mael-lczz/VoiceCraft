@@ -69,6 +69,13 @@ fn main() -> anyhow_free::Result {
     };
     // VOICECRAFT_PREVIEW_AI_CLEANUP=1 shows the AI clean-up options (Settings > Dictation).
     settings.dictation.ai_cleanup = std::env::var_os("VOICECRAFT_PREVIEW_AI_CLEANUP").is_some();
+    // VOICECRAFT_PREVIEW_SCALE=small|large|xl shows another interface size.
+    settings.ui_scale = match std::env::var("VOICECRAFT_PREVIEW_SCALE").as_deref() {
+        Ok("small") => cv_domain::settings::UiScale::Small,
+        Ok("large") => cv_domain::settings::UiScale::Large,
+        Ok("xl") => cv_domain::settings::UiScale::ExtraLarge,
+        _ => cv_domain::settings::UiScale::Medium,
+    };
     // VOICECRAFT_PREVIEW_PROVIDER=anthropic|openai|mistral|ollama|compatible|anthropic-error
     // selects a provider with a fake key and model list (Settings > Meetings).
     let provider_preview = std::env::var("VOICECRAFT_PREVIEW_PROVIDER").ok();

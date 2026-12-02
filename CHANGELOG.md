@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-02
+
+### Added
+
+- Double tap on the dictation shortcut for a continuous dictation, without holding the key; one more press stops it ("Hold, or double tap" mode).
+- Settings › MCP: AI apps such as Claude can read your meetings (and, if you allow it, your dictations) through the Model Context Protocol, to answer questions about them. Off by default, read only, never the audio or your chats with the AI; a button adds VoiceCraft to the Claude app, and the command or configuration can be copied for other apps.
+- Interface size (Settings › General, or ⌘ + / ⌘ − / ⌘ 0): small, normal, large, very large.
+
+### Changed
+
+- Lighter interface: smaller buttons, titles, margins and corners; the page widens with the window (up to about 1,000 points).
+- New installations: the dictation shortcut is the right Option key alone, in "Hold, or double tap" mode (⌥ Space was taken by other apps on many Macs); English voice commands and "Recognise my voice" start turned off. Existing settings are not changed.
+
+### Fixed
+
+- With a modifier key alone as the shortcut (right ⌥, fn), typing a character with it after a moment (like ⌥ + a key) left the dictation running after the key was released. It now ends: dropped within 1.5 s, else what was said is kept.
+
 ## [0.4.4] - 2026-12-01
 
 ### Changed

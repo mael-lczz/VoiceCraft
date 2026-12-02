@@ -1,10 +1,12 @@
 //! VoiceCraft — local dictation and meeting notes for macOS.
 //!
 //! `voicecraft` starts the app. `voicecraft --transcribe-file <16k-mono.wav>` prints a
-//! transcription (development and support tool).
+//! transcription (development and support tool). `voicecraft --mcp` serves the data to AI apps
+//! (see `mcp.rs`).
 #![forbid(unsafe_code)]
 
 mod core;
+mod mcp;
 mod updates;
 
 use std::process::ExitCode;
@@ -28,6 +30,9 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("--transcribe-file") => transcribe_file(args.get(1)),
+        // Started by an AI app (Claude…): reads the data, no window, nothing on stdout but
+        // protocol messages.
+        Some("--mcp") => mcp::run(),
         _ => run_app(),
     };
     match result {

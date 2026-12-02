@@ -13,8 +13,8 @@ Speech recognition runs **on your Mac**, on the Neural Engine. Your voice is nev
 ## What it does
 
 ### 🎙️ Dictation, everywhere
-- Hold **⌥ Space**, speak, release: the text is pasted into the active app (mail, notes, chat, code editor…).
-- Three ways to use the shortcut: hold or tap, hold only, or toggle. **Esc** cancels.
+- Hold **right ⌥** (the Option key right of the space bar), speak, release: the text is pasted into the active app (mail, notes, chat, code editor…).
+- Press it twice quickly to dictate without holding it, once more to stop. The shortcut can be changed in the settings. **Esc** cancels.
 - A small floating pill shows that VoiceCraft is listening, with a live preview of your words.
 - Light clean-up in English and French: hesitations and words said twice by mistake are removed.
 - Numbers are written as digits, English voice commands ("comma", "new line", "scratch that"), and your own vocabulary for names and jargon.
@@ -38,9 +38,13 @@ Speech recognition runs **on your Mac**, on the Neural Engine. Your voice is nev
 
 ### ✨ And also
 - Searchable history of your dictations, global search with **⌘K**.
-- Light and dark themes.
+- Light and dark themes, and an adjustable interface size (**⌘ +** / **⌘ −**).
 - English and French interface.
 - Updates signed and checked before they are installed, never during a recording.
+
+## Your meetings in Claude (MCP)
+
+In **Settings › MCP**, let AI apps such as Claude read your meetings (and, if you want, your dictations) to ask them questions, for example “summarize my lectures of the week”. Off by default, read only; a button adds VoiceCraft to the Claude app. What an app reads goes to its provider.
 
 ## AI summaries: your choice
 

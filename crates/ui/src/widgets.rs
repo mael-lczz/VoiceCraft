@@ -288,7 +288,7 @@ impl Widget for PillButton {
         } else {
             0.0
         };
-        let mut width = galley.size().x + icon_room + 2.0 * (space::XL - 2.0);
+        let mut width = galley.size().x + icon_room + 2.0 * (space::M + 2.0);
         if self.fill {
             width = ui.available_width();
             if galley.size().x + icon_room + 2.0 * space::M > width {
@@ -382,7 +382,7 @@ pub fn card_frame(t: &Tokens, fill: Color32) -> Frame {
         .fill(fill)
         .stroke(t.hairline())
         .corner_radius(radius::CARD)
-        .inner_margin(Margin::same((space::XL - space::XS) as i8))
+        .inner_margin(Margin::same(space::L as i8))
 }
 
 /// Bordered surface with generous padding, full width.
@@ -810,7 +810,7 @@ pub fn switch(ui: &mut Ui, t: &Tokens, on: &mut bool, label: &str) -> Response {
 /// clicked this frame. The track hugs its segments, and wraps onto several rows when too wide.
 pub fn segmented(ui: &mut Ui, t: &Tokens, labels: &[String], selected: usize) -> Option<usize> {
     let mut clicked = None;
-    let pad = 2.0 * (space::XL - 2.0) + space::XS;
+    let pad = 2.0 * (space::M + 2.0) + space::XS;
     let needed: f32 = labels
         .iter()
         .map(|label| {
@@ -826,7 +826,7 @@ pub fn segmented(ui: &mut Ui, t: &Tokens, labels: &[String], selected: usize) ->
     let corner = if fits {
         (theme::SMALL_CONTROL_HEIGHT / 2.0 + space::XS) as u8
     } else {
-        space::XL as u8
+        space::L as u8
     };
     let mut draw = |ui: &mut Ui| {
         ui.spacing_mut().item_spacing = vec2(space::XS / 2.0, space::XS / 2.0);
@@ -880,7 +880,7 @@ pub fn content_column<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let avail = ui.available_rect_before_wrap();
     let width = theme::CONTENT_MAX_WIDTH.min((avail.width() - 2.0 * space::XL).max(0.0));
     let left = avail.center().x - width / 2.0;
-    let top = avail.top() + space::XL;
+    let top = avail.top() + space::L;
     let rect = Rect::from_min_max(pos2(left, top), pos2(left + width, avail.bottom().max(top)));
     ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
         ui.set_width(width);
@@ -904,7 +904,7 @@ pub fn modal_frame(t: &Tokens) -> Frame {
         .fill(t.surface)
         .stroke(t.hairline())
         .corner_radius(radius::CARD)
-        .inner_margin(Margin::same(space::XL as i8 + 4))
+        .inner_margin(Margin::same(space::L as i8 + 4))
 }
 
 /// Title of a dialog: serif, section size.

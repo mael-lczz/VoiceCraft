@@ -10,6 +10,7 @@ mod export;
 mod general;
 mod history;
 mod licences;
+mod mcp;
 mod meetings;
 mod permissions;
 mod prompts;
@@ -42,10 +43,11 @@ pub enum SettingsTab {
     Prompts,
     Data,
     Permissions,
+    Mcp,
 }
 
 impl SettingsTab {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::General,
         Self::Dictation,
         Self::Transcription,
@@ -53,6 +55,7 @@ impl SettingsTab {
         Self::Prompts,
         Self::Data,
         Self::Permissions,
+        Self::Mcp,
     ];
 
     fn label_key(self) -> &'static str {
@@ -64,6 +67,7 @@ impl SettingsTab {
             Self::Prompts => "settings-tab-prompts",
             Self::Data => "settings-tab-data",
             Self::Permissions => "settings-tab-permissions",
+            Self::Mcp => "settings-tab-mcp",
         }
     }
 }
@@ -153,6 +157,7 @@ impl SettingsView {
                     SettingsTab::Prompts => prompts::show(ui, app, self, &t),
                     SettingsTab::Data => data::show(ui, app, self, &t),
                     SettingsTab::Permissions => permissions::show(ui, app, &t),
+                    SettingsTab::Mcp => mcp::show(ui, app, &t),
                 }
                 ui.add_space(space::L);
             });

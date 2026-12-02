@@ -13,8 +13,8 @@ La reconnaissance vocale tourne **sur votre Mac**, sur le Neural Engine. Votre v
 ## Ce que fait VoiceCraft
 
 ### 🎙️ La dictée, partout
-- Maintenez **⌥ Espace**, parlez, relâchez : le texte est collé dans l'application active (mail, notes, messagerie, éditeur de code…).
-- Trois façons d'utiliser le raccourci : maintenir ou taper, maintenir seulement, ou basculer. **Échap** annule.
+- Maintenez **⌥ droite** (la touche Option à droite de la barre d'espace), parlez, relâchez : le texte est collé dans l'application active (mail, notes, messagerie, éditeur de code…).
+- Deux appuis rapides pour dicter sans tenir la touche, un appui pour arrêter. Le raccourci se change dans les réglages. **Échap** annule.
 - Une petite pilule flottante montre que VoiceCraft écoute, avec un aperçu de vos mots en direct.
 - Nettoyage léger en français et en anglais : les hésitations (« euh ») et les mots répétés par erreur sont retirés.
 - Les nombres sont écrits en chiffres, des commandes vocales en anglais (« comma », « new line », « scratch that »), et votre propre vocabulaire pour les noms et le jargon.
@@ -38,9 +38,13 @@ La reconnaissance vocale tourne **sur votre Mac**, sur le Neural Engine. Votre v
 
 ### ✨ Et aussi
 - Historique de vos dictées avec recherche, recherche globale avec **⌘K**.
-- Thèmes clair et sombre.
+- Thèmes clair et sombre, et taille de l'interface réglable (**⌘ +** / **⌘ −**).
 - Interface en français et en anglais.
 - Mises à jour signées et vérifiées avant installation, jamais pendant un enregistrement.
+
+## Vos réunions dans Claude (MCP)
+
+Dans **Réglages › MCP**, autorisez les apps d'IA comme Claude à lire vos réunions (et, si vous le voulez, vos dictées) pour leur poser des questions, par exemple « résume mes cours de la semaine ». Désactivé par défaut, en lecture seule ; un bouton ajoute VoiceCraft à l'app Claude. Ce qu'une app lit part chez son fournisseur.
 
 ## Résumés par IA : à vous de choisir
 

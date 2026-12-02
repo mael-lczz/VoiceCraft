@@ -156,7 +156,7 @@ fn hero_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
         .fill(t.lilac)
         .stroke(t.hairline())
         .corner_radius(radius::HERO)
-        .inner_margin(Margin::same(space::XL as i8 + 4))
+        .inner_margin(Margin::same(space::L as i8 + 4))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             widgets::hero_line(ui, t, &line, &keys);
