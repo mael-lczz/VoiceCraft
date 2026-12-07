@@ -3,15 +3,15 @@
     <channel>
         <title>VoiceCraft</title>
         <item>
-            <title>0.6.0</title>
-            <pubDate>Mon, 07 Dec 2026 18:40:58 +0100</pubDate>
-            <sparkle:version>0.6.0</sparkle:version>
-            <sparkle:shortVersionString>0.6.0</sparkle:shortVersionString>
+            <title>0.6.1</title>
+            <pubDate>Mon, 07 Dec 2026 21:16:50 +0100</pubDate>
+            <sparkle:version>0.6.1</sparkle:version>
+            <sparkle:shortVersionString>0.6.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.2</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <sparkle:releaseNotesLink xml:lang="en">https://mael-lczz.github.io/VoiceCraft/VoiceCraft-0.6.0.en.html</sparkle:releaseNotesLink>
-            <sparkle:releaseNotesLink xml:lang="fr">https://mael-lczz.github.io/VoiceCraft/VoiceCraft-0.6.0.fr.html</sparkle:releaseNotesLink>
-            <enclosure url="https://github.com/mael-lczz/VoiceCraft/releases/download/v0.6.0/VoiceCraft-0.6.0.zip" length="9613501" type="application/octet-stream" sparkle:edSignature="6vWJ6mqr+cDDTAq/RCLqIjj6/cTQJPBfAZ1I+62i08LUjTVNT4wmxmQIOhKRaBoorCgAKxU5KpTBOGnqQ6msCw=="/>
+            <sparkle:releaseNotesLink xml:lang="en">https://mael-lczz.github.io/VoiceCraft/VoiceCraft-0.6.1.en.html</sparkle:releaseNotesLink>
+            <sparkle:releaseNotesLink xml:lang="fr">https://mael-lczz.github.io/VoiceCraft/VoiceCraft-0.6.1.fr.html</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/mael-lczz/VoiceCraft/releases/download/v0.6.1/VoiceCraft-0.6.1.zip" length="9643759" type="application/octet-stream" sparkle:edSignature="wMtS+CRSNEjyH9m3M3TWWYGA6a6ukjKER4GT8E6QT/7VgIBMYBJ0e5F2Tacwa1Cl+HqYp7gPSKEkQ8xR7My5CQ=="/>
         </item>
     </channel>
 </rss>
