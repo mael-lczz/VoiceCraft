@@ -215,6 +215,19 @@ fn seed_meetings(storage: &Storage, paths: &AppPaths) -> Result<(), Box<dyn std:
     })?;
     storage.set_meeting_end(second, now - 1_800_000)?;
     storage.update_meeting_status(second, MeetingStatus::Done)?;
+    // Three parts of a lecture this morning and their merge, framed together in the list.
+    let mut parts = Vec::new();
+    for (n, start_h) in [(1_i64, 6_i64), (2, 5), (3, 4)] {
+        let started = now - start_h * 3_600_000;
+        let part = storage.create_meeting(NewMeeting {
+            title: format!("Lecture part {n}"),
+            started_at_ms: started,
+        })?;
+        storage.set_meeting_end(part, started + 2_700_000)?;
+        storage.update_meeting_status(part, MeetingStatus::Done)?;
+        parts.push(part);
+    }
+    storage.create_merged_meeting("Lecture (merged)", &parts)?;
     // Silent recordings so the "Audio" tag, the recording card, the player and Settings
     // show something.
     for (id, bytes) in [(first, 42_000_000), (second, 18_500_000)] {

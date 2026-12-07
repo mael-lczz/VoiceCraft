@@ -233,6 +233,23 @@ settings-backup-confirm-body = This replaces everything in VoiceCraft ({ $meetin
 settings-backup-confirm-yes = Restore and restart
 settings-data-intro = Everything VoiceCraft keeps on this Mac, and what you can do with it: get it back, back it up, delete it. Nothing is sent anywhere else, except the text given to the AI provider you chose.
 settings-data-history = Dictation history
+settings-data-stats = Statistics
+settings-deleted-stats = Statistics of deleted items
+settings-deleted-stats-hint = When you delete dictations or meetings. The automatic history clean-up keeps the statistics, unless you choose “Always erase them”.
+settings-deleted-stats-ask = Ask every time
+settings-deleted-stats-keep = Always keep them
+settings-deleted-stats-erase = Always erase them
+settings-reset-stats = Reset my statistics
+settings-reset-stats-title = Reset your statistics?
+settings-reset-stats-body = The counters start again from zero from now on. Your dictations and meetings are not touched.
+settings-reset-stats-confirm = Reset
+settings-reset-stats-done = Statistics reset.
+delete-stats-keep = Keep the statistics
+delete-stats-keep-hint = Words, durations and apps still count. The text itself is erased.
+delete-stats-remember = Don’t ask again
+delete-stats-remember-hint = You can change this in Settings › My data.
+delete-stats-kept-note = The statistics will be kept (Settings › My data).
+delete-stats-erased-note = The statistics will be erased too (Settings › My data).
 settings-folders = App folders
 settings-folder-open = Open
 settings-folder-data = Data
@@ -384,6 +401,11 @@ meetings-status-transcribing = Transcribing
 meetings-status-done = Done
 meetings-status-failed = Failed
 meetings-merged-marker = Merged
+meetings-merge-parts =
+    { $count ->
+        [one] { $count } part
+       *[other] { $count } parts
+    }
 meetings-delete-selected = Delete ({ $count })
 meetings-merge-selected = Merge ({ $count })
 meetings-live-excluded = The meeting being recorded is not included.

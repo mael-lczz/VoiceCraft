@@ -100,6 +100,21 @@ CREATE TABLE meeting_speakers (
 );
 ";
 
+/// Version 6: figures kept from deleted dictations and meetings, and statistics resets.
+const MIGRATION_6: &str = "
+CREATE TABLE stats_archive (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    ended_at INTEGER,
+    words INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    target_app TEXT,
+    language TEXT
+);
+CREATE INDEX idx_stats_archive_kind ON stats_archive(kind, at);
+";
+
 /// Ordered SQL migrations; migration `n` (1-based) brings the schema to version `n`.
 pub const MIGRATIONS: &[&str] = &[
     MIGRATION_1,
@@ -107,6 +122,7 @@ pub const MIGRATIONS: &[&str] = &[
     MIGRATION_3,
     MIGRATION_4,
     MIGRATION_5,
+    MIGRATION_6,
 ];
 
 /// Handle to the database, shared through `Arc<Storage>`.

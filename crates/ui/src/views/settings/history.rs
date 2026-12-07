@@ -6,7 +6,7 @@ use egui::{Id, Ui};
 use super::{SettingsView, export, toggle};
 use crate::app::CraftApp;
 use crate::theme::{Tokens, space};
-use crate::widgets::{self, ConfirmText};
+use crate::widgets;
 
 pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens) {
     let label = app.t("settings-history-enabled");
@@ -46,19 +46,18 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
         view.confirm_delete_history = true;
     }
     if view.confirm_delete_history {
-        let text = ConfirmText {
-            title: &app.t("history-confirm-all-title"),
-            body: &app.t("history-confirm-all-body"),
-            confirm: &app.t("common-delete"),
-            cancel: &app.t("common-cancel"),
-        };
-        if let Some(confirmed) =
-            widgets::confirm_modal(ui.ctx(), t, Id::unique("settings-history-confirm"), &text)
+        let title = app.t("history-confirm-all-title");
+        let body = app.t("history-confirm-all-body");
+        let id = Id::unique("settings-history-confirm");
+        if let Some(decision) = crate::views::confirm_deletion(ui.ctx(), app, t, id, &title, &body)
         {
             view.confirm_delete_history = false;
-            if confirmed {
-                match app.shared.storage.delete_all_history() {
-                    Ok(_) => app.history.request_reload(),
+            if let Some(keep_stats) = decision {
+                match app.shared.storage.delete_all_history(keep_stats) {
+                    Ok(_) => {
+                        app.history.request_reload();
+                        app.data_changed();
+                    }
                     Err(_) => app.notice = Some(app.t("common-error-generic")),
                 }
             }

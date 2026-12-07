@@ -551,6 +551,8 @@ pub enum Retention {
 pub struct HistorySettings {
     pub enabled: bool,
     pub retention: Retention,
+    /// What happens to the statistics of deleted dictations and meetings.
+    pub deleted_stats: DeletedStats,
 }
 
 impl Default for HistorySettings {
@@ -558,7 +560,27 @@ impl Default for HistorySettings {
         Self {
             enabled: true,
             retention: Retention::default(),
+            deleted_stats: DeletedStats::default(),
         }
+    }
+}
+
+/// Statistics of deleted dictations and meetings: ask at each deletion, or a remembered answer
+/// ("Don't ask again").
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeletedStats {
+    #[default]
+    Ask,
+    Keep,
+    Erase,
+}
+
+impl DeletedStats {
+    /// Whether automatic deletions (history retention) keep the statistics: yes unless the user
+    /// chose to always erase them.
+    pub fn keep_when_automatic(self) -> bool {
+        self != Self::Erase
     }
 }
 

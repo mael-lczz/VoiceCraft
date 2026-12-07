@@ -1,5 +1,6 @@
 //! Dictation history.
 
+use crate::stats::archive_dictations;
 use crate::{Storage, StorageError, like_pattern};
 use cv_domain::{HistoryId, Retention};
 use rusqlite::{Row, params};
@@ -179,14 +180,22 @@ impl Storage {
         Ok(())
     }
 
-    /// Deletes several entries in one transaction; returns how many existed.
-    pub fn delete_history(&self, ids: &[HistoryId]) -> Result<usize, StorageError> {
+    /// Deletes several entries in one transaction; returns how many existed. With
+    /// `keep_stats`, their figures stay in the statistics.
+    pub fn delete_history(
+        &self,
+        ids: &[HistoryId],
+        keep_stats: bool,
+    ) -> Result<usize, StorageError> {
         let mut conn = self.conn()?;
         let tx = conn.transaction()?;
         let mut n = 0;
         {
             let mut stmt = tx.prepare("DELETE FROM history WHERE id = ?1")?;
             for id in ids {
+                if keep_stats {
+                    archive_dictations(&tx, "id = ?1", [id.0])?;
+                }
                 n += stmt.execute([id.0])?;
             }
         }
@@ -194,14 +203,27 @@ impl Storage {
         Ok(n)
     }
 
-    /// Deletes the whole history.
-    pub fn delete_all_history(&self) -> Result<usize, StorageError> {
-        Ok(self.conn()?.execute("DELETE FROM history", [])?)
+    /// Deletes the whole history. With `keep_stats`, its figures stay in the statistics.
+    pub fn delete_all_history(&self, keep_stats: bool) -> Result<usize, StorageError> {
+        let mut conn = self.conn()?;
+        let tx = conn.transaction()?;
+        if keep_stats {
+            archive_dictations(&tx, "1", [])?;
+        }
+        let n = tx.execute("DELETE FROM history", [])?;
+        tx.commit()?;
+        Ok(n)
     }
 
     /// Applies the retention policy. Does nothing if the clock went backwards
-    /// (`now_ms` earlier than the newest entry).
-    pub fn prune_history(&self, retention: Retention, now_ms: i64) -> Result<usize, StorageError> {
+    /// (`now_ms` earlier than the newest entry). With `keep_stats`, the figures of the removed
+    /// entries stay in the statistics.
+    pub fn prune_history(
+        &self,
+        retention: Retention,
+        now_ms: i64,
+        keep_stats: bool,
+    ) -> Result<usize, StorageError> {
         let days = match retention {
             Retention::Forever => return Ok(0),
             Retention::Last100 => None,
@@ -209,25 +231,33 @@ impl Storage {
             Retention::Weeks2 => Some(14),
             Retention::Months3 => Some(90),
         };
-        let conn = self.conn()?;
+        let mut conn = self.conn()?;
+        let tx = conn.transaction()?;
         let newest: Option<i64> =
-            conn.query_row("SELECT MAX(created_at) FROM history", [], |r| r.get(0))?;
+            tx.query_row("SELECT MAX(created_at) FROM history", [], |r| r.get(0))?;
         match newest {
             None => return Ok(0),
             Some(newest) if now_ms < newest => return Ok(0),
             Some(_) => {}
         }
         let n = match days {
-            None => conn.execute(
-                "DELETE FROM history WHERE id NOT IN
-                 (SELECT id FROM history ORDER BY created_at DESC, id DESC LIMIT 100)",
-                [],
-            )?,
-            Some(d) => conn.execute(
-                "DELETE FROM history WHERE created_at < ?1",
-                [now_ms.saturating_sub(d * DAY_MS)],
-            )?,
+            None => {
+                let clause = "id NOT IN
+                     (SELECT id FROM history ORDER BY created_at DESC, id DESC LIMIT 100)";
+                if keep_stats {
+                    archive_dictations(&tx, clause, [])?;
+                }
+                tx.execute(&format!("DELETE FROM history WHERE {clause}"), [])?
+            }
+            Some(d) => {
+                let before = now_ms.saturating_sub(d * DAY_MS);
+                if keep_stats {
+                    archive_dictations(&tx, "created_at < ?1", [before])?;
+                }
+                tx.execute("DELETE FROM history WHERE created_at < ?1", [before])?
+            }
         };
+        tx.commit()?;
         Ok(n)
     }
 }
@@ -306,8 +336,8 @@ mod tests {
         let a = s.add_history(new(1, "a")).unwrap();
         let b = s.add_history(new(2, "b")).unwrap();
         s.add_history(new(3, "c")).unwrap();
-        assert_eq!(s.delete_history(&[a, b, HistoryId(999)]).unwrap(), 2);
-        assert_eq!(s.delete_all_history().unwrap(), 1);
+        assert_eq!(s.delete_history(&[a, b, HistoryId(999)], false).unwrap(), 2);
+        assert_eq!(s.delete_all_history(false).unwrap(), 1);
         assert!(s.list_history(None, 10, 0).unwrap().is_empty());
     }
 
@@ -316,7 +346,8 @@ mod tests {
         let (_t, s) = store();
         s.add_history(new(0, "a")).unwrap();
         assert_eq!(
-            s.prune_history(Retention::Forever, i64::MAX / 2).unwrap(),
+            s.prune_history(Retention::Forever, i64::MAX / 2, false)
+                .unwrap(),
             0
         );
     }
@@ -327,7 +358,7 @@ mod tests {
         for i in 0..105 {
             s.add_history(new(i, "x")).unwrap();
         }
-        assert_eq!(s.prune_history(Retention::Last100, 1000).unwrap(), 5);
+        assert_eq!(s.prune_history(Retention::Last100, 1000, false).unwrap(), 5);
         let left = s.list_history(None, 500, 0).unwrap();
         assert_eq!(left.len(), 100);
         assert_eq!(left.last().unwrap().created_at_ms, 5);
@@ -346,7 +377,7 @@ mod tests {
                 .unwrap();
             s.add_history(new(now - days * DAY_MS, "edge")).unwrap();
             s.add_history(new(now, "fresh")).unwrap();
-            assert_eq!(s.prune_history(ret, now).unwrap(), 1);
+            assert_eq!(s.prune_history(ret, now, false).unwrap(), 1);
             assert_eq!(s.list_history(None, 10, 0).unwrap().len(), 2);
         }
     }
@@ -357,7 +388,7 @@ mod tests {
         let now = 1_000 * DAY_MS;
         s.add_history(new(now - 100 * DAY_MS, "old")).unwrap();
         s.add_history(new(now + DAY_MS, "future")).unwrap();
-        assert_eq!(s.prune_history(Retention::Days3, now).unwrap(), 0);
+        assert_eq!(s.prune_history(Retention::Days3, now, false).unwrap(), 0);
         assert_eq!(s.list_history(None, 10, 0).unwrap().len(), 2);
     }
 }

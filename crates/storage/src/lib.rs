@@ -13,6 +13,7 @@ mod paths;
 mod prompts;
 mod search;
 mod settings_file;
+mod stats;
 mod vocabulary;
 
 pub use backup::{
@@ -32,6 +33,7 @@ pub use paths::AppPaths;
 pub use prompts::{Prompt, PromptKind};
 pub use search::{HitKind, SearchHit, snippet};
 pub use settings_file::{load_settings, peek_settings, save_settings};
+pub use stats::{DictationStat, MeetingStat, count_words};
 pub use vocabulary::{MAX_VOCABULARY, VocabEntry};
 
 /// Current wall-clock time in Unix milliseconds (0 if the clock is before 1970).

@@ -64,7 +64,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Identification des locuteurs | « Personne 1 », « Personne 2 »… (empreinte vocale pyannote community-1, Core ML), renommables ; aussi pour les voix entendues par le micro, et la voix de l'utilisateur apprise de ses dictées (0.4.3). | 0.3 | ✅ |
 | Suppression de l'écho du micro | v0.1 : filtre par le texte (une phrase de « Moi » qui répète ce que « Eux » vient de dire est retirée). Annulation d'écho acoustique en 0.2+. | 0.1 | 🟨 |
 | **Résumé** : aperçu, points clés, décisions, actions ; empreinte de la source ; condensation des textes longs | Prompt de résumé personnalisable : il remplace les instructions par défaut, pour tous les fournisseurs. Trois presets modifiables (compte rendu client, point d'équipe, entretien) et « Rétablir le prompt par défaut ». La langue du résumé s'applique toujours. | 0.1 | ✅ |
-| **Fusion de réunions** | Sélection multiple, puis fusion avec un prompt choisi dans une liste (prompt par défaut, prompts enregistrés, « Nouveau prompt », « Rétablir le prompt par défaut »). Crée une nouvelle réunion et conserve les réunions sources. L'édition des prompts se fait uniquement dans Réglages › Prompts. | 0.1 | ✅ |
+| **Fusion de réunions** | Sélection multiple, puis fusion avec un prompt choisi dans une liste (prompt par défaut, prompts enregistrés, « Nouveau prompt », « Rétablir le prompt par défaut »). Crée une nouvelle réunion et conserve les réunions sources ; dans la liste, la fusion est un cadre qui regroupe ses réunions sources (0.6.1). L'édition des prompts se fait uniquement dans Réglages › Prompts. | 0.1 | ✅ |
 | Sélection multiple, suppression en lot | Sélection de plusieurs réunions et suppression en lot, avec confirmation. | 0.1 | ✅ |
 | **Chat d'une réunion** (onglet Chat) | Questions sur une réunion, réponses de l'IA tirées de la transcription, du résumé et des notes ; questions proposées modifiables dans Réglages › Prompts › Chat ; conversation gardée avec la réunion, effaçable. Utilise le prompt Ask de Réglages › Prompts. | 0.1 | ✅ |
 | **Onglets d'une réunion** | Transcription, Résumé, Mes notes, Chat. Résumés et réponses mis en forme (titres, listes, gras). | 0.1 | ✅ |
@@ -80,6 +80,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 |---|---|---|---|
 | Historique : recherche, copie, correction, texte brut, suppression | Recherche, copie et correction des dictées ; accès au texte brut (avant correction) ; suppression. | 0.1 | ✅ |
 | Sélection multiple, suppression en lot | Sélection multiple et suppression en lot, avec confirmation, ainsi que « Supprimer tout l'historique ». | 0.1 | ✅ |
+| Statistiques gardées après suppression | La confirmation demande s'il faut garder les statistiques des dictées ou réunions supprimées (chiffres seulement, jamais le texte), avec « Ne plus demander » ; choix modifiable et « Réinitialiser mes statistiques » dans Réglages › Mes données. | 0.6.1 | ✅ |
 | Conservation | Durée réglable : toujours, 100 dernières entrées, 3 jours, 2 semaines ou 3 mois. Une protection contre les sauts d'horloge évite les suppressions intempestives. | 0.1 | ✅ |
 | Désactiver l'historique | Option pour cesser d'enregistrer l'historique. | 0.1 | ✅ |
 | Export JSON | Export de l'historique au format JSON, depuis le menu Fichier. | 0.2 | ✅ |
@@ -157,3 +158,6 @@ Double appui pour la dictée continue, raccourci par défaut ⌥ droite, réglag
 
 ## v0.6 (2026-12-07)
 Corrections et fiabilité des réunions : crash de l'éditeur de notes corrigé, modèles d'IA à raisonnement (Mistral Large 4…), alertes de réunion (micro coupé puis revenu, disque plein, passages non transcrits, modèle vocal pas prêt), reprise automatique du micro, Mac gardé éveillé pendant les enregistrements et transcriptions, confirmation avant de quitter pendant une réunion, mémoire allégée pour les longues réunions et les fichiers importés, nettoyage des anciennes copies de sécurité.
+
+## v0.6.1 (2026-12-07)
+Réunions fusionnées regroupées dans un cadre sous leur fusion ; statistiques gardées (au choix) quand on supprime des dictées ou des réunions, « Ne plus demander », et « Réinitialiser mes statistiques » dans Réglages › Mes données.

@@ -26,6 +26,7 @@ enum Screen {
     AskAll,
     Search,
     HistorySelected,
+    DeleteDialog,
     MeetingsSelected,
     MergeDialog,
     Settings(SettingsTab),
@@ -128,6 +129,8 @@ const STEPS: &[(&str, Screen, bool)] = &[
     ("31-files-dark", Screen::Section(Section::Files), true),
     ("32-stats", Screen::Section(Section::Stats), false),
     ("33-stats-dark", Screen::Section(Section::Stats), true),
+    ("37-delete-dialog", Screen::DeleteDialog, false),
+    ("38-delete-dialog-dark", Screen::DeleteDialog, true),
     (
         "27-meeting-chat-dark",
         Screen::MeetingTab(MeetingTab::Chat),
@@ -176,6 +179,7 @@ impl Tour {
             Screen::Section(section) => {
                 app.onboarding_forced = false;
                 app.section = section;
+                app.meetings.open = None;
             }
             Screen::MeetingDetail => {
                 app.onboarding_forced = false;
@@ -247,6 +251,11 @@ impl Tour {
                 app.onboarding_forced = false;
                 app.section = Section::History;
                 app.history.tour_select(2);
+            }
+            Screen::DeleteDialog => {
+                app.onboarding_forced = false;
+                app.section = Section::History;
+                app.history.tour_confirm_delete(2);
             }
             Screen::MeetingsSelected | Screen::MergeDialog => {
                 app.onboarding_forced = false;

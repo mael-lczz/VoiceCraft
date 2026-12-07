@@ -915,6 +915,17 @@ pub fn dialog_title(ui: &mut Ui, t: &Tokens, text: &str) {
 /// Modal confirmation. `Some(true)` = confirmed, `Some(false)` = cancelled (button, Escape or
 /// click outside), `None` = still open.
 pub fn confirm_modal(ctx: &Context, t: &Tokens, id: Id, text: &ConfirmText<'_>) -> Option<bool> {
+    confirm_modal_with(ctx, t, id, text, |_| {})
+}
+
+/// [`confirm_modal`] with extra content (`extra`) between the text and the buttons.
+pub fn confirm_modal_with(
+    ctx: &Context,
+    t: &Tokens,
+    id: Id,
+    text: &ConfirmText<'_>,
+    extra: impl FnOnce(&mut Ui),
+) -> Option<bool> {
     let response = Modal::new(id).frame(modal_frame(t)).show(ctx, |ui| {
         ui.set_width(theme::MODAL_WIDTH);
         // The title can hold user text (a phrase, a name): no markup is read in it.
@@ -928,6 +939,7 @@ pub fn confirm_modal(ctx: &Context, t: &Tokens, id: Id, text: &ConfirmText<'_>) 
         );
         ui.add_space(space::S);
         ui.label(RichText::new(text.body).color(t.ink));
+        extra(ui);
         ui.add_space(space::L);
         let mut decision = None;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -945,6 +957,34 @@ pub fn confirm_modal(ctx: &Context, t: &Tokens, id: Id, text: &ConfirmText<'_>) 
         None if response.should_close() => Some(false),
         None => None,
     }
+}
+
+/// Check box with its label and an optional small hint under it; a click on the box or the
+/// label flips `checked`.
+pub fn check_row(ui: &mut Ui, t: &Tokens, checked: &mut bool, label: &str, hint: Option<&str>) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = space::S;
+        let mut clicked = check_box(ui, t, *checked, label).clicked();
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.add_space(3.0);
+            clicked |= ui
+                .add(
+                    egui::Label::new(RichText::new(label).color(t.ink))
+                        .wrap()
+                        .selectable(false)
+                        .sense(Sense::click()),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked();
+            if let Some(hint) = hint {
+                ui.add(egui::Label::new(small_muted(t, hint)).wrap());
+            }
+        });
+        if clicked {
+            *checked = !*checked;
+        }
+    });
 }
 
 /// Dropdown over `options`; returns the newly chosen value, if any. `label` is the

@@ -11,7 +11,7 @@ use crate::app::CraftApp;
 use crate::format::{format_local, num};
 use crate::selection::{MultiSelect, fetch_limit, split_page};
 use crate::theme::{self, CONTROL_HEIGHT, Tokens, space};
-use crate::widgets::{self, ConfirmText};
+use crate::widgets;
 
 /// Rows per page.
 pub const PAGE_SIZE: usize = 100;
@@ -72,6 +72,12 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp) {
 
 impl HistoryView {
     /// Selects the first `count` rows (development snapshot tour).
+    /// Selects rows and asks to delete them (development snapshot tour).
+    pub fn tour_confirm_delete(&mut self, count: usize) {
+        self.tour_select(count);
+        self.confirm = Some(Confirm::Selected);
+    }
+
     pub fn tour_select(&mut self, count: usize) {
         let ids = self.ids();
         self.rows.select.clear();
@@ -298,30 +304,32 @@ impl HistoryView {
                 app.t("history-confirm-all-body"),
             ),
         };
-        let text = ConfirmText {
-            title: &title,
-            body: &body,
-            confirm: &app.t("common-delete"),
-            cancel: &app.t("common-cancel"),
-        };
-        let Some(confirmed) =
-            widgets::confirm_modal(ui.ctx(), t, Id::unique("history-confirm"), &text)
-        else {
+        let Some(decision) = super::confirm_deletion(
+            ui.ctx(),
+            app,
+            t,
+            Id::unique("history-confirm"),
+            &title,
+            &body,
+        ) else {
             return;
         };
         self.confirm = None;
-        if !confirmed {
+        let Some(keep_stats) = decision else {
             return;
-        }
+        };
         let storage = &app.shared.storage;
         let result = match kind {
-            Confirm::Selected => storage.delete_history(&self.rows.select.ids_in(&self.ids())),
-            Confirm::All => storage.delete_all_history(),
+            Confirm::Selected => {
+                storage.delete_history(&self.rows.select.ids_in(&self.ids()), keep_stats)
+            }
+            Confirm::All => storage.delete_all_history(keep_stats),
         };
         match result {
             Ok(_) => {
                 self.rows.select.clear();
                 self.reload = true;
+                app.data_changed();
             }
             Err(_) => app.notice = Some(app.t("common-error-generic")),
         }

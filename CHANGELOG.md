@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.1] - 2026-12-07
+
+### Added
+
+- Deleting dictations or meetings asks, in the confirmation box, whether to keep their statistics (on by default), with "Don't ask again". Kept statistics hold numbers only (date, words, duration, app, language, meeting times), never the text.
+- Settings › My data › Statistics: what happens to the statistics of deleted items (ask every time, always keep, always erase) and "Reset my statistics", which starts the counters again from zero without touching dictations or meetings.
+
+### Changed
+
+- Meetings list: a merged meeting is now a frame around the meetings it was made from, with the merge as its header (number of parts and their total length).
+- The automatic history clean-up keeps the statistics of the dictations it removes, unless "Always erase them" is chosen.
+- Merged meetings no longer count in the statistics (their parts already do).
+
+### Fixed
+
+- Home and Statistics now refresh right after a deletion.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

@@ -151,6 +151,72 @@ pub fn ai_failure_text(app: &CraftApp, kind: FailureKind) -> String {
     }
 }
 
+/// Confirms a deletion of dictations or meetings and, unless the user ticked "Don't ask again"
+/// before, asks whether their statistics are kept. `None` while open, `Some(None)` when
+/// cancelled, `Some(Some(keep_stats))` to delete. A "Don't ask again" answer is saved.
+pub fn confirm_deletion(
+    ctx: &egui::Context,
+    app: &mut CraftApp,
+    t: &crate::theme::Tokens,
+    id: egui::Id,
+    title: &str,
+    body: &str,
+) -> Option<Option<bool>> {
+    use cv_domain::DeletedStats;
+    let remembered = app.settings.history.deleted_stats;
+    // (keep the statistics, don't ask again), kept while the box is open.
+    let state_id = id.with("stats-choice");
+    let (mut keep, mut remember) = ctx.data_mut(|d| *d.get_temp_mut_or(state_id, (true, false)));
+    let keep_label = app.t("delete-stats-keep");
+    let keep_hint = app.t("delete-stats-keep-hint");
+    let remember_label = app.t("delete-stats-remember");
+    let remember_hint = app.t("delete-stats-remember-hint");
+    let note = match remembered {
+        DeletedStats::Ask => None,
+        DeletedStats::Keep => Some(app.t("delete-stats-kept-note")),
+        DeletedStats::Erase => Some(app.t("delete-stats-erased-note")),
+    };
+    let text = crate::widgets::ConfirmText {
+        title,
+        body,
+        confirm: &app.t("common-delete"),
+        cancel: &app.t("common-cancel"),
+    };
+    let decision = crate::widgets::confirm_modal_with(ctx, t, id, &text, |ui| {
+        if let Some(note) = &note {
+            ui.add_space(crate::theme::space::XS);
+            ui.label(crate::widgets::small_muted(t, note));
+            return;
+        }
+        ui.add_space(crate::theme::space::M);
+        crate::widgets::check_row(ui, t, &mut keep, &keep_label, Some(&keep_hint));
+        ui.add_space(crate::theme::space::S);
+        crate::widgets::check_row(ui, t, &mut remember, &remember_label, Some(&remember_hint));
+    });
+    let Some(confirmed) = decision else {
+        ctx.data_mut(|d| d.insert_temp(state_id, (keep, remember)));
+        return None;
+    };
+    ctx.data_mut(|d| d.remove::<(bool, bool)>(state_id));
+    if !confirmed {
+        return Some(None);
+    }
+    let keep_stats = match remembered {
+        DeletedStats::Ask => keep,
+        DeletedStats::Keep => true,
+        DeletedStats::Erase => false,
+    };
+    if remembered == DeletedStats::Ask && remember {
+        let choice = if keep {
+            DeletedStats::Keep
+        } else {
+            DeletedStats::Erase
+        };
+        app.edit_settings(|s| s.history.deleted_stats = choice);
+    }
+    Some(Some(keep_stats))
+}
+
 /// Shown when Accessibility is denied: with local (ad hoc) signing macOS can keep an entry
 /// from an older build that no longer matches, so the switch looks on but is ignored.
 pub fn accessibility_denied_help(ui: &mut egui::Ui, app: &CraftApp, t: &crate::theme::Tokens) {

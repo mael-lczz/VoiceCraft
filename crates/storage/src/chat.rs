@@ -165,7 +165,7 @@ mod tests {
         let (_tmp, s) = storage();
         let a = meeting(&s);
         s.add_chat_message(a, true, "?").expect("q");
-        s.delete_meetings(&[a]).expect("delete");
+        s.delete_meetings(&[a], false).expect("delete");
         assert!(s.list_chat(a).expect("list").is_empty());
         assert!(s.add_chat_message(MeetingId(999), true, "?").is_err());
     }

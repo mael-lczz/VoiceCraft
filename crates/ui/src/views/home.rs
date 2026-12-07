@@ -1,7 +1,7 @@
 //! Home: greeting, hero card with the shortcut, weekly stats and recent dictations.
 
 use cv_domain::app::{Command, ModelState, Permission, PrivacyPaneId};
-use cv_storage::HistoryEntry;
+use cv_storage::{DictationStat, HistoryEntry};
 use egui::{Align, Frame, Layout, Margin, RichText, ScrollArea, Ui};
 
 use super::{model_status_text, model_tag, permission_text};
@@ -11,7 +11,6 @@ use crate::theme::{self, CONTROL_HEIGHT, Tokens, radius, size, space};
 use crate::widgets::{self, SHORTCUT_MARK};
 
 const RECENT_COUNT: usize = 5;
-/// Upper bound of the meetings read to count them.
 const WEEK_MS: i64 = 7 * 24 * 3_600_000;
 /// Typing speed the minutes saved are computed against.
 const TYPING_WPM: f64 = 40.0;
@@ -26,26 +25,21 @@ pub struct WeekStats {
     pub speaking_ms: u64,
 }
 
-/// Number of words in a text (runs of non-blank characters).
-pub fn count_words(text: &str) -> usize {
-    text.split_whitespace().count()
-}
-
 /// Sums the entries created during the 7 days before `now_ms`.
-pub fn week_stats(entries: &[HistoryEntry], now_ms: i64) -> WeekStats {
+pub fn week_stats(entries: &[DictationStat], now_ms: i64) -> WeekStats {
     let since = now_ms.saturating_sub(WEEK_MS);
     let mut stats = WeekStats::default();
     for entry in entries.iter().filter(|e| e.created_at_ms >= since) {
         stats.dictations += 1;
-        stats.words += count_words(&entry.text);
+        stats.words += entry.words;
         stats.speaking_ms += u64::try_from(entry.duration_ms).unwrap_or(0);
     }
     stats
 }
 
 /// Words dictated across the whole history.
-pub fn total_words(entries: &[HistoryEntry]) -> usize {
-    entries.iter().map(|e| count_words(&e.text)).sum()
+pub fn total_words(entries: &[DictationStat]) -> usize {
+    entries.iter().map(|e| e.words).sum()
 }
 
 /// Minutes saved against typing at 40 words per minute, never negative, rounded.
@@ -81,13 +75,14 @@ pub struct HomeView {
     loaded_data: Option<DataKey>,
 }
 
-type DataKey = ((i64, i64, i64), (i64, i64, i64));
+type DataKey = ((i64, i64, i64), (i64, i64, i64), (i64, i64));
 
 fn data_key(app: &CraftApp) -> Option<DataKey> {
     let storage = &app.shared.storage;
     Some((
         storage.history_fingerprint().ok()?,
         storage.meetings_fingerprint().ok()?,
+        storage.stats_fingerprint().ok()?,
     ))
 }
 
@@ -104,22 +99,21 @@ fn now_ms() -> i64 {
 impl HomeView {
     fn reload(&mut self, app: &mut CraftApp) {
         let now = now_ms();
-        let mut entries = match app.shared.storage.list_all_history() {
-            Ok(rows) => rows,
-            Err(_) => {
+        let storage = &app.shared.storage;
+        let figures = storage.dictation_stats();
+        let recent = storage.list_history(None, RECENT_COUNT, 0);
+        let meetings = storage.meeting_stats();
+        let (figures, recent, meetings) = match (figures, recent, meetings) {
+            (Ok(f), Ok(r), Ok(m)) => (f, r, m),
+            _ => {
                 app.notice = Some(app.t("common-error-generic"));
-                Vec::new()
+                (Vec::new(), Vec::new(), Vec::new())
             }
         };
-        self.meetings = match app.shared.storage.meetings_fingerprint() {
-            Ok((count, ..)) => usize::try_from(count).unwrap_or(0),
-            Err(_) => 0,
-        };
-        self.stats = week_stats(&entries, now);
-        self.total_words = total_words(&entries);
-        entries.reverse();
-        entries.truncate(RECENT_COUNT);
-        self.recent = entries;
+        self.meetings = meetings.len();
+        self.stats = week_stats(&figures, now);
+        self.total_words = total_words(&figures);
+        self.recent = recent;
         self.loaded_version = Some(app.state.data_version);
     }
 
@@ -378,20 +372,15 @@ fn recent_row(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, entry: &HistoryEntry)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cv_domain::HistoryId;
+    use cv_storage::count_words;
 
-    fn entry(created_at_ms: i64, text: &str, duration_ms: i64) -> HistoryEntry {
-        HistoryEntry {
-            id: HistoryId(1),
+    fn entry(created_at_ms: i64, text: &str, duration_ms: i64) -> DictationStat {
+        DictationStat {
             created_at_ms,
-            text: text.to_owned(),
-            raw_text: text.to_owned(),
-            engine: "parakeet".to_owned(),
+            words: count_words(text),
             language: None,
             duration_ms,
             target_app: None,
-            pasted: true,
-            audio_path: None,
         }
     }
 

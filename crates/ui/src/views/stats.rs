@@ -3,10 +3,10 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Datelike, Days, Local, Months, NaiveDate, TimeZone};
-use cv_storage::HistoryEntry;
+use cv_storage::{DictationStat, MeetingStat};
 use egui::{Frame, Margin, RichText, ScrollArea, Sense, Ui, pos2, vec2};
 
-use super::home::{count_words, minutes_saved};
+use super::home::minutes_saved;
 use crate::app::CraftApp;
 use crate::format::num;
 use crate::theme::{self, Tokens, radius, size, space};
@@ -17,7 +17,6 @@ const TOP_APPS: usize = 5;
 const MAX_MONTHS: usize = 36;
 const CHART_HEIGHT: f32 = 180.0;
 const AXIS_HEIGHT: f32 = 22.0;
-const ALL_MEETINGS: usize = 100_000;
 const NO_DATA: &str = "—";
 const KNOWN_LANGUAGES: [&str; 7] = ["fr", "en", "de", "es", "it", "nl", "pt"];
 
@@ -134,8 +133,8 @@ pub fn bucket_starts(
 
 /// Computes the statistics of a period. `meetings` holds `(started_at_ms, ended_at_ms)`.
 pub fn compute<Tz: TimeZone>(
-    entries: &[HistoryEntry],
-    meetings: &[(i64, Option<i64>)],
+    entries: &[DictationStat],
+    meetings: &[MeetingStat],
     period: Period,
     now_ms: i64,
     tz: &Tz,
@@ -168,7 +167,7 @@ pub fn compute<Tz: TimeZone>(
         if !in_period(date) {
             continue;
         }
-        let words = count_words(&entry.text);
+        let words = entry.words;
         stats.dictations += 1;
         stats.words += words;
         stats.speaking_ms += u64::try_from(entry.duration_ms).unwrap_or(0);
@@ -245,7 +244,7 @@ pub struct StatsView {
 }
 
 /// Fingerprints of the dictations and the meetings, and the period shown.
-type DataKey = ((i64, i64, i64), (i64, i64, i64), Period);
+type DataKey = ((i64, i64, i64), (i64, i64, i64), (i64, i64), Period);
 
 pub fn show(ui: &mut Ui, app: &mut CraftApp) {
     let mut view = std::mem::take(&mut app.stats);
@@ -255,23 +254,14 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp) {
 
 impl StatsView {
     fn reload(&mut self, app: &mut CraftApp) {
-        let entries = match app.shared.storage.list_all_history() {
-            Ok(rows) => rows,
-            Err(_) => {
+        let storage = &app.shared.storage;
+        let (entries, meetings) = match (storage.dictation_stats(), storage.meeting_stats()) {
+            (Ok(entries), Ok(meetings)) => (entries, meetings),
+            _ => {
                 app.notice = Some(app.t("common-error-generic"));
-                Vec::new()
+                (Vec::new(), Vec::new())
             }
         };
-        let meetings: Vec<(i64, Option<i64>)> = app
-            .shared
-            .storage
-            .list_meetings(None, ALL_MEETINGS, 0)
-            .map(|rows| {
-                rows.iter()
-                    .map(|m| (m.started_at_ms, m.ended_at_ms))
-                    .collect()
-            })
-            .unwrap_or_default();
         let now = chrono::Utc::now().timestamp_millis();
         self.stats = compute(&entries, &meetings, self.period, now, &Local);
         self.loaded = Some((app.state.data_version, self.period));
@@ -285,7 +275,8 @@ impl StatsView {
                 .history_fingerprint()
                 .ok()
                 .zip(storage.meetings_fingerprint().ok())
-                .map(|(h, m)| (h, m, self.period));
+                .zip(storage.stats_fingerprint().ok())
+                .map(|((h, m), k)| (h, m, k, self.period));
             if key.is_none() || key != self.loaded_data {
                 self.reload(app);
                 self.loaded_data = key;
@@ -552,7 +543,6 @@ fn apps_card(ui: &mut Ui, app: &CraftApp, t: &Tokens, stats: &Stats) {
 mod tests {
     use super::*;
     use chrono::{FixedOffset, Utc};
-    use cv_domain::ids::HistoryId;
 
     fn ms(y: i32, m: u32, d: u32, h: u32) -> i64 {
         Utc.with_ymd_and_hms(y, m, d, h, 0, 0)
@@ -566,18 +556,13 @@ mod tests {
         duration_ms: i64,
         app: Option<&str>,
         lang: Option<&str>,
-    ) -> HistoryEntry {
-        HistoryEntry {
-            id: HistoryId(1),
+    ) -> DictationStat {
+        DictationStat {
             created_at_ms: at,
-            text: text.to_owned(),
-            raw_text: text.to_owned(),
-            engine: "e".to_owned(),
+            words: cv_storage::count_words(text),
             language: lang.map(str::to_owned),
             duration_ms,
             target_app: app.map(str::to_owned),
-            pasted: true,
-            audio_path: None,
         }
     }
 

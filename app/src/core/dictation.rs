@@ -460,10 +460,11 @@ impl Worker {
                 audio_path: None,
             };
             if self.sv.storage.add_history(entry).is_ok() {
-                let _ = self
-                    .sv
-                    .storage
-                    .prune_history(settings.history.retention, now_ms() as i64);
+                let _ = self.sv.storage.prune_history(
+                    settings.history.retention,
+                    now_ms() as i64,
+                    settings.history.deleted_stats.keep_when_automatic(),
+                );
                 super::menu::refresh(&self.sv);
                 self.sv.state.update(|s| s.data_version += 1);
             }

@@ -233,6 +233,23 @@ settings-backup-confirm-body = Tout le contenu de VoiceCraft ({ $meetings } réu
 settings-backup-confirm-yes = Restaurer et redémarrer
 settings-data-intro = Tout ce que VoiceCraft garde sur ce Mac, et ce que vous pouvez en faire : le récupérer, le sauvegarder, le supprimer. Rien n’est envoyé ailleurs, sauf le texte transmis au fournisseur d’IA que vous avez choisi.
 settings-data-history = Historique des dictées
+settings-data-stats = Statistiques
+settings-deleted-stats = Statistiques des éléments supprimés
+settings-deleted-stats-hint = Quand vous supprimez des dictées ou des réunions. Le nettoyage automatique de l’historique garde les statistiques, sauf avec « Toujours les effacer ».
+settings-deleted-stats-ask = Demander à chaque fois
+settings-deleted-stats-keep = Toujours les garder
+settings-deleted-stats-erase = Toujours les effacer
+settings-reset-stats = Réinitialiser mes statistiques
+settings-reset-stats-title = Réinitialiser vos statistiques ?
+settings-reset-stats-body = Les compteurs repartent de zéro à partir de maintenant. Vos dictées et vos réunions ne sont pas touchées.
+settings-reset-stats-confirm = Réinitialiser
+settings-reset-stats-done = Statistiques réinitialisées.
+delete-stats-keep = Garder les statistiques
+delete-stats-keep-hint = Les mots, les durées et les apps restent comptés. Le texte, lui, est effacé.
+delete-stats-remember = Ne plus demander
+delete-stats-remember-hint = Modifiable dans Réglages › Mes données.
+delete-stats-kept-note = Les statistiques seront gardées (Réglages › Mes données).
+delete-stats-erased-note = Les statistiques seront effacées aussi (Réglages › Mes données).
 settings-folders = Dossiers de l’app
 settings-folder-open = Ouvrir
 settings-folder-data = Données
@@ -384,6 +401,11 @@ meetings-status-transcribing = Transcription
 meetings-status-done = Terminée
 meetings-status-failed = Échec
 meetings-merged-marker = Fusionnée
+meetings-merge-parts =
+    { $count ->
+        [one] { $count } partie
+       *[other] { $count } parties
+    }
 meetings-delete-selected = Supprimer ({ $count })
 meetings-merge-selected = Fusionner ({ $count })
 meetings-live-excluded = La réunion en cours d’enregistrement n’est pas incluse.

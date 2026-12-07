@@ -567,13 +567,21 @@ impl Storage {
     }
 
     /// Deletes meetings (and their segments) in one transaction; returns how many existed.
-    pub fn delete_meetings(&self, ids: &[MeetingId]) -> Result<usize, StorageError> {
+    /// With `keep_stats`, their times stay in the statistics.
+    pub fn delete_meetings(
+        &self,
+        ids: &[MeetingId],
+        keep_stats: bool,
+    ) -> Result<usize, StorageError> {
         let mut conn = self.conn()?;
         let tx = conn.transaction()?;
         let mut n = 0;
         {
             let mut stmt = tx.prepare("DELETE FROM meetings WHERE id = ?1")?;
             for id in ids {
+                if keep_stats {
+                    crate::stats::archive_meeting(&tx, id.0)?;
+                }
                 n += stmt.execute([id.0])?;
             }
         }
@@ -808,7 +816,7 @@ mod tests {
         s.set_speaker_name(m, 0, " ").unwrap();
         assert_eq!(s.speaker_names(m).unwrap().len(), 1);
         assert!(s.set_speaker_name(MeetingId(999), 0, "x").is_err());
-        s.delete_meetings(&[m]).unwrap();
+        s.delete_meetings(&[m], false).unwrap();
         let n: i64 = s
             .conn()
             .unwrap()
@@ -1005,7 +1013,7 @@ mod tests {
         for m in [a, b, c] {
             seg(&s, m, SegmentSource::Me, 0, 1, "t");
         }
-        assert_eq!(s.delete_meetings(&[a, b, MeetingId(99)]).unwrap(), 2);
+        assert_eq!(s.delete_meetings(&[a, b, MeetingId(99)], false).unwrap(), 2);
         assert!(s.list_segments(a).unwrap().is_empty());
         assert!(s.list_segments(b).unwrap().is_empty());
         assert_eq!(s.list_segments(c).unwrap().len(), 1);
@@ -1053,7 +1061,7 @@ mod tests {
         assert_eq!(s.get_meeting(late).unwrap().ended_at_ms, Some(14_000));
 
         // Deleting originals leaves the merged copy intact.
-        s.delete_meetings(&[early, late]).unwrap();
+        s.delete_meetings(&[early, late], false).unwrap();
         assert_eq!(s.list_segments(merged).unwrap().len(), 3);
     }
 

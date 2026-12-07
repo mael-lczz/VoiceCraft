@@ -24,7 +24,7 @@ use crate::app::CraftApp;
 use crate::format::{format_local, num};
 use crate::selection::{MultiSelect, fetch_limit, split_page};
 use crate::theme::{self, CONTROL_HEIGHT, Tokens, size, space};
-use crate::widgets::{self, ConfirmText};
+use crate::widgets;
 
 /// Rows per page.
 pub const PAGE_SIZE: usize = 50;
@@ -365,17 +365,27 @@ impl MeetingsView {
         }
     }
 
-    /// Draws the grouped rows; returns the meeting to open, if a row asked for it.
+    /// Draws the rows grouped by day, each merged meeting framing the meetings it was made from;
+    /// returns the meeting to open, if a row asked for it.
     fn rows(&mut self, ui: &mut Ui, app: &mut CraftApp, t: &Tokens) -> Option<MeetingId> {
-        let ids = self.ids();
-        let live = app.state.meeting.as_ref().map(|m| m.id);
+        let tree = merge_tree(&self.meetings);
+        // Selection ranges (shift-click) follow the order on screen.
+        let mut order = Vec::with_capacity(self.meetings.len());
+        flatten(&tree, &mut order);
+        let ids: Vec<MeetingId> = order.iter().map(|&i| self.meetings[i].id).collect();
+        let mut ctx = RowsCtx {
+            ids: &ids,
+            order: &order,
+            live: app.state.meeting.as_ref().map(|m| m.id),
+            open: None,
+            meetings: &self.meetings,
+            audio: &self.audio,
+        };
         let today = Local::now().date_naive();
-        let days: Vec<NaiveDate> = self
-            .meetings
+        let days: Vec<NaiveDate> = tree
             .iter()
-            .map(|m| local_day(m.started_at_ms))
+            .map(|e| local_day(self.meetings[e.index].started_at_ms))
             .collect();
-        let mut open = None;
         for (day, range) in group_by_day(&days) {
             let heading = match day_label(day, today) {
                 DayLabel::Today => app.t("meetings-day-today"),
@@ -390,25 +400,12 @@ impl MeetingsView {
                     .color(t.muted),
             );
             ui.add_space(space::XS);
-            for index in range {
-                let Some(meeting) = self.meetings.get(index) else {
-                    continue;
-                };
-                let has_audio = self.audio.has(meeting.id);
-                if draw_row(
-                    ui,
-                    app,
-                    t,
-                    &ids,
-                    index,
-                    (meeting, live, has_audio),
-                    &mut self.select,
-                ) {
-                    open = Some(meeting.id);
-                }
+            for entry in &tree[range] {
+                draw_entry(ui, app, t, entry, &mut ctx, &mut self.select);
+                ui.add_space(space::S);
             }
         }
-        open
+        ctx.open
     }
 
     fn delete_dialog(&mut self, ui: &Ui, app: &mut CraftApp, t: &Tokens) {
@@ -425,22 +422,21 @@ impl MeetingsView {
             body.push(' ');
             body.push_str(&app.t("meetings-live-excluded"));
         }
-        let text = ConfirmText {
-            title: &title,
-            body: &body,
-            confirm: &app.t("common-delete"),
-            cancel: &app.t("common-cancel"),
-        };
-        let Some(confirmed) =
-            widgets::confirm_modal(ui.ctx(), t, Id::unique("meetings-delete-confirm"), &text)
-        else {
+        let Some(decision) = super::confirm_deletion(
+            ui.ctx(),
+            app,
+            t,
+            Id::unique("meetings-delete-confirm"),
+            &title,
+            &body,
+        ) else {
             return;
         };
         self.confirm_delete = false;
-        if !confirmed {
+        let Some(keep_stats) = decision else {
             return;
-        }
-        match app.shared.storage.delete_meetings(&ids) {
+        };
+        match app.shared.storage.delete_meetings(&ids, keep_stats) {
             Ok(_) => {
                 for id in &ids {
                     cv_storage::audio::delete_audio(&app.shared.paths, *id);
@@ -448,6 +444,7 @@ impl MeetingsView {
                 self.audio.invalidate();
                 self.select.clear();
                 self.reload = true;
+                app.data_changed();
             }
             Err(_) => app.notice = Some(app.t("common-error-generic")),
         }
@@ -495,7 +492,73 @@ pub(super) fn meta_line(app: &CraftApp, meeting: &Meeting, live: bool) -> String
     parts.join(" · ")
 }
 
-/// Draws one row; `(meeting, live meeting, has a recording)`. Returns whether to open it.
+/// One meeting, or a merged meeting framing its parts.
+fn draw_entry(
+    ui: &mut Ui,
+    app: &CraftApp,
+    t: &Tokens,
+    entry: &Entry,
+    ctx: &mut RowsCtx<'_>,
+    select: &mut MultiSelect<MeetingId>,
+) {
+    let Some(meeting) = ctx.meetings.get(entry.index) else {
+        return;
+    };
+    let position = ctx
+        .order
+        .iter()
+        .position(|&i| i == entry.index)
+        .unwrap_or(0);
+    let has_audio = ctx.audio.has(meeting.id);
+    let row = (meeting, ctx.live, has_audio);
+    if entry.children.is_empty() {
+        if draw_row(ui, app, t, ctx.ids, position, row, select) {
+            ctx.open = Some(meeting.id);
+        }
+        return;
+    }
+    let selected = select.contains(&meeting.id);
+    let parts: Vec<&Meeting> = entry
+        .children
+        .iter()
+        .filter_map(|c| ctx.meetings.get(c.index))
+        .collect();
+    let meta = group_meta_line(app, meeting, &parts);
+    let tag = app.t_args(
+        "meetings-merge-parts",
+        &[("count", num(parts.len() as u64))],
+    );
+    let mut open = false;
+    ui.push_id(("merge-group", meeting.id.0), |ui| {
+        merge_group_frame(t).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            // The merged meeting is the header of the frame.
+            header_frame(t, selected).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let shown = RowShown {
+                    meta: &meta,
+                    tag: Some(&tag),
+                    has_audio,
+                    title_size: size::HEADING,
+                };
+                open = row_contents(ui, app, t, (ctx.ids, position), meeting, &shown, select);
+            });
+            ui.add_space(space::XS);
+            for (n, child) in entry.children.iter().enumerate() {
+                if n > 0 {
+                    ui.add_space(space::S);
+                }
+                draw_entry(ui, app, t, child, ctx, select);
+            }
+        });
+    });
+    if open {
+        ctx.open = Some(meeting.id);
+    }
+}
+
+/// Draws one row (no gap under it); `(meeting, live meeting, has a recording)`. `index` is the
+/// row's place in `ids` (the order on screen). Returns whether to open it.
 fn draw_row(
     ui: &mut Ui,
     app: &CraftApp,
@@ -506,74 +569,222 @@ fn draw_row(
     select: &mut MultiSelect<MeetingId>,
 ) -> bool {
     let selected = select.contains(&meeting.id);
-    let title = display_title(app, meeting);
     let meta = meta_line(app, meeting, live == Some(meeting.id));
     let mut open = false;
     ui.push_id(meeting.id.0, |ui| {
         widgets::row_frame(t, selected).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.set_min_height(CONTROL_HEIGHT);
-                let label = app.t_args("meetings-select-row", &[("title", title.clone().into())]);
-                let cb = widgets::check_box(ui, t, selected, &label);
-                if cb.clicked() {
-                    if ui.input(|i| i.modifiers.shift) {
-                        select.select_range(ids, index);
-                    } else {
-                        select.toggle(ids, index);
-                    }
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui
-                        .add(widgets::secondary_button(t, &app.t("meetings-open")).small())
-                        .clicked()
-                    {
-                        open = true;
-                    }
-                    if has_audio {
-                        widgets::tag(ui, t, &app.t("meetings-audio-tag"), widgets::TagKind::Lilac);
-                    }
-                    let width = ui.available_width();
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(width, CONTROL_HEIGHT),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            ui.spacing_mut().item_spacing.y = 0.0;
-                            let title_response = ui.add(
-                                egui::Label::new(
-                                    RichText::new(&title).family(theme::semibold()).color(t.ink),
-                                )
-                                .truncate()
-                                .selectable(false)
-                                .sense(Sense::click()),
-                            );
-                            let meta_response = ui.add(
-                                egui::Label::new(widgets::small_muted(t, &meta))
-                                    .truncate()
-                                    .selectable(false)
-                                    .sense(Sense::click()),
-                            );
-                            for response in [title_response, meta_response] {
-                                if !response.clicked() {
-                                    continue;
-                                }
-                                let modifiers = ui.input(|i| i.modifiers);
-                                if modifiers.command {
-                                    select.toggle(ids, index);
-                                } else if modifiers.shift {
-                                    select.select_range(ids, index);
-                                } else {
-                                    open = true;
-                                }
-                            }
-                        },
-                    );
-                });
-            });
+            let shown = RowShown {
+                meta: &meta,
+                tag: None,
+                has_audio,
+                title_size: size::BODY,
+            };
+            open = row_contents(ui, app, t, (ids, index), meeting, &shown, select);
         });
     });
-    ui.add_space(space::S);
     open
+}
+
+/// What a row shows besides the title.
+struct RowShown<'a> {
+    meta: &'a str,
+    /// Lilac tag before the buttons (merged meetings: how many parts).
+    tag: Option<&'a str>,
+    has_audio: bool,
+    title_size: f32,
+}
+
+/// Check box, title, details and Open button of a row. Returns whether to open it.
+fn row_contents(
+    ui: &mut Ui,
+    app: &CraftApp,
+    t: &Tokens,
+    (ids, index): (&[MeetingId], usize),
+    meeting: &Meeting,
+    shown: &RowShown<'_>,
+    select: &mut MultiSelect<MeetingId>,
+) -> bool {
+    let selected = select.contains(&meeting.id);
+    let title = display_title(app, meeting);
+    let mut open = false;
+    ui.horizontal(|ui| {
+        ui.set_min_height(CONTROL_HEIGHT);
+        let label = app.t_args("meetings-select-row", &[("title", title.clone().into())]);
+        let cb = widgets::check_box(ui, t, selected, &label);
+        if cb.clicked() {
+            if ui.input(|i| i.modifiers.shift) {
+                select.select_range(ids, index);
+            } else {
+                select.toggle(ids, index);
+            }
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if ui
+                .add(widgets::secondary_button(t, &app.t("meetings-open")).small())
+                .clicked()
+            {
+                open = true;
+            }
+            if shown.has_audio {
+                widgets::tag(ui, t, &app.t("meetings-audio-tag"), widgets::TagKind::Lilac);
+            }
+            if let Some(tag) = shown.tag {
+                widgets::tag(ui, t, tag, widgets::TagKind::Lilac);
+            }
+            let width = ui.available_width();
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, CONTROL_HEIGHT),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let title_response = ui.add(
+                        egui::Label::new(
+                            RichText::new(&title)
+                                .size(shown.title_size)
+                                .family(theme::semibold())
+                                .color(t.ink),
+                        )
+                        .truncate()
+                        .selectable(false)
+                        .sense(Sense::click()),
+                    );
+                    let meta_response = ui.add(
+                        egui::Label::new(widgets::small_muted(t, shown.meta))
+                            .truncate()
+                            .selectable(false)
+                            .sense(Sense::click()),
+                    );
+                    for response in [title_response, meta_response] {
+                        if !response.clicked() {
+                            continue;
+                        }
+                        let modifiers = ui.input(|i| i.modifiers);
+                        if modifiers.command {
+                            select.toggle(ids, index);
+                        } else if modifiers.shift {
+                            select.select_range(ids, index);
+                        } else {
+                            open = true;
+                        }
+                    }
+                },
+            );
+        });
+    });
+    open
+}
+
+/// Frame around a merged meeting and its parts: a soft violet wash and border.
+fn merge_group_frame(t: &Tokens) -> egui::Frame {
+    egui::Frame::new()
+        .fill(t.violet.gamma_multiply(if t.dark { 0.10 } else { 0.07 }))
+        .stroke(egui::Stroke::new(
+            theme::BORDER_WIDTH,
+            t.violet.gamma_multiply(0.45),
+        ))
+        .corner_radius(theme::radius::HERO)
+        .inner_margin(egui::Margin::same(space::S as i8))
+}
+
+/// Header of a merge frame: no card of its own, lilac while selected.
+fn header_frame(t: &Tokens, selected: bool) -> egui::Frame {
+    egui::Frame::new()
+        .fill(if selected {
+            t.lilac
+        } else {
+            egui::Color32::TRANSPARENT
+        })
+        .corner_radius(theme::radius::CARD)
+        .inner_margin(egui::Margin::symmetric(
+            (space::L - space::S) as i8,
+            space::XS as i8,
+        ))
+}
+
+/// Details of a merged meeting: time, total length of its parts, status.
+fn group_meta_line(app: &CraftApp, meeting: &Meeting, parts: &[&Meeting]) -> String {
+    let mut line = vec![format_local(meeting.started_at_ms, &app.t("time-format"))];
+    let total: Option<u64> = parts.iter().map(|m| duration_secs(m)).sum();
+    if let Some(secs) = total {
+        line.push(format_clock(secs));
+    }
+    line.push(status_text(app, meeting.status));
+    line.join(" · ")
+}
+
+/// A meeting in the list, with the meetings a merge was made from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Entry {
+    /// Index in the loaded meetings.
+    index: usize,
+    /// Parts of a merged meeting, oldest first.
+    children: Vec<Entry>,
+}
+
+/// Where the rows of one draw pass stand.
+struct RowsCtx<'a> {
+    /// Ids in the order on screen.
+    ids: &'a [MeetingId],
+    /// Loaded indices in the order on screen.
+    order: &'a [usize],
+    live: Option<MeetingId>,
+    open: Option<MeetingId>,
+    meetings: &'a [Meeting],
+    audio: &'a audio::AudioCache,
+}
+
+/// Puts each loaded meeting a merge was made from inside that merge. A meeting used by
+/// several merges goes to the newest one; merges of merges nest. Top-level entries keep the
+/// list order.
+fn merge_tree(meetings: &[Meeting]) -> Vec<Entry> {
+    let index_of: std::collections::HashMap<MeetingId, usize> = meetings
+        .iter()
+        .enumerate()
+        .map(|(i, m)| (m.id, i))
+        .collect();
+    let mut parent: Vec<Option<usize>> = vec![None; meetings.len()];
+    // Newest merge first (merges get bigger ids than what they were made from).
+    let mut merges: Vec<usize> = (0..meetings.len())
+        .filter(|&i| !meetings[i].merged_from.is_empty())
+        .collect();
+    merges.sort_by_key(|&i| std::cmp::Reverse(meetings[i].id));
+    for &m in &merges {
+        for source in &meetings[m].merged_from {
+            let Some(&child) = index_of.get(source) else {
+                continue;
+            };
+            // Sources are older than the merge, so this can never loop.
+            if child != m && parent[child].is_none() && meetings[child].id < meetings[m].id {
+                parent[child] = Some(m);
+            }
+        }
+    }
+    fn build(meetings: &[Meeting], parent: &[Option<usize>], index: usize) -> Entry {
+        let mut children: Vec<usize> = (0..meetings.len())
+            .filter(|&c| parent[c] == Some(index))
+            .collect();
+        children.sort_by_key(|&c| (meetings[c].started_at_ms, meetings[c].id));
+        Entry {
+            index,
+            children: children
+                .into_iter()
+                .map(|c| build(meetings, parent, c))
+                .collect(),
+        }
+    }
+    (0..meetings.len())
+        .filter(|&i| parent[i].is_none())
+        .map(|i| build(meetings, &parent, i))
+        .collect()
+}
+
+/// Indices in the order on screen.
+fn flatten(entries: &[Entry], out: &mut Vec<usize>) {
+    for entry in entries {
+        out.push(entry.index);
+        flatten(&entry.children, out);
+    }
 }
 
 impl MeetingsView {
@@ -611,5 +822,85 @@ impl MeetingsView {
     /// First loaded meeting (used by the development snapshot tour).
     pub fn first_meeting_id(&self) -> Option<MeetingId> {
         self.meetings.first().map(|m| m.id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn meeting(id: i64, started: i64, merged_from: &[i64]) -> Meeting {
+        Meeting {
+            id: MeetingId(id),
+            title: format!("m{id}"),
+            started_at_ms: started,
+            ended_at_ms: Some(started + 10),
+            status: MeetingStatus::Done,
+            my_notes: String::new(),
+            summary: None,
+            summary_prompt_id: None,
+            summary_language: None,
+            merged_from: merged_from.iter().map(|&i| MeetingId(i)).collect(),
+        }
+    }
+
+    fn shape(entries: &[Entry], meetings: &[Meeting]) -> Vec<(i64, Vec<i64>)> {
+        entries
+            .iter()
+            .map(|e| {
+                (
+                    meetings[e.index].id.0,
+                    e.children.iter().map(|c| meetings[c.index].id.0).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn merged_meetings_frame_their_parts_oldest_first() {
+        // As listed: newest first, the merge right above its oldest part.
+        let meetings = [
+            meeting(4, 400, &[]),
+            meeting(3, 300, &[]),
+            meeting(9, 100, &[1, 2, 3, 4]),
+            meeting(2, 200, &[]),
+            meeting(1, 100, &[]),
+            meeting(0, 50, &[]),
+        ];
+        let tree = merge_tree(&meetings);
+        assert_eq!(
+            shape(&tree, &meetings),
+            [(9, vec![1, 2, 3, 4]), (0, vec![])]
+        );
+        let mut order = Vec::new();
+        flatten(&tree, &mut order);
+        let ids: Vec<i64> = order.iter().map(|&i| meetings[i].id.0).collect();
+        assert_eq!(ids, [9, 1, 2, 3, 4, 0]);
+    }
+
+    #[test]
+    fn a_part_goes_to_the_newest_merge_and_merges_nest() {
+        let meetings = [
+            meeting(12, 100, &[10, 3]),
+            meeting(11, 100, &[1, 2]),
+            meeting(10, 100, &[1, 2]),
+            meeting(3, 300, &[]),
+            meeting(2, 200, &[]),
+            meeting(1, 100, &[]),
+        ];
+        let tree = merge_tree(&meetings);
+        // 11 was made after 10 from the same parts: it gets them; 12 frames 10 and 3.
+        assert_eq!(
+            shape(&tree, &meetings),
+            [(12, vec![10, 3]), (11, vec![1, 2])]
+        );
+        assert!(tree[0].children[0].children.is_empty());
+    }
+
+    #[test]
+    fn missing_parts_leave_the_merge_alone() {
+        let meetings = [meeting(9, 100, &[1, 2]), meeting(5, 50, &[])];
+        let tree = merge_tree(&meetings);
+        assert_eq!(shape(&tree, &meetings), [(9, vec![]), (5, vec![])]);
     }
 }

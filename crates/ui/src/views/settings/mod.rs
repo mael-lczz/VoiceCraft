@@ -93,6 +93,7 @@ pub struct SettingsView {
     /// Providers whose model is typed by hand ("Other model…").
     manual_model: Vec<cv_domain::settings::ProviderKind>,
     confirm_delete_history: bool,
+    confirm_reset_stats: bool,
     /// Meeting audio shown in My data (cached scan) and the deletion awaiting confirmation.
     audio: crate::views::meetings::audio::AudioCache,
     confirm_audio: Option<audio::Confirm>,

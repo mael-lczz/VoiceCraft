@@ -206,7 +206,7 @@ fn transcribe(sv: &Services, samples: Vec<f32>) -> Option<Vec<cv_transcription::
 fn finish(sv: &Services, id: MeetingId, duration_ms: u64, status: MeetingStatus, failed: bool) {
     if status == MeetingStatus::Failed && !failed {
         // Cancelled before anything was transcribed: leave no empty meeting behind.
-        let _ = sv.storage.delete_meetings(&[id]);
+        let _ = sv.storage.delete_meetings(&[id], false);
         sv.set_state(|s| s.file_job = None);
         sv.data_changed();
         return;
