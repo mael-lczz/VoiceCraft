@@ -316,6 +316,9 @@ pub fn editor(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, id: MeetingId, place:
     let active = (focused || tool.is_some())
         .then(|| selection(ui, edit_id, &text))
         .flatten();
+    // The line of the cursor before typing, measured in the text of that moment (typing can
+    // shift what follows, so the old offset means nothing in the new text).
+    let active_line = active.as_ref().map(|a| edit::line_at(&text, a.end));
     let lines_before = text.matches('\n').count();
     let tokens = *t;
     let mut layouter = |ui: &Ui, buffer: &dyn egui::TextBuffer, wrap: f32| {
@@ -386,7 +389,7 @@ pub fn editor(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, id: MeetingId, place:
         .cursor_range
         .filter(|_| output.response.has_focus())
         .map(|r| byte_of(&text, r.primary.index.0));
-    if now.map(|b| edit::line_at(&text, b)) != active.map(|a| edit::line_at(&text, a.end)) {
+    if now.map(|b| edit::line_at(&text, b)) != active_line {
         ui.ctx().request_repaint();
     }
 
@@ -507,6 +510,23 @@ mod tests {
 
         fn text(&mut self) -> String {
             self.app.notes_text(self.id)
+        }
+    }
+
+    #[test]
+    fn deleting_an_accented_letter_does_not_crash() {
+        // Crash of 7 December 2026: Backspace on « é » followed by other accented letters.
+        for place in ["main", "panel"] {
+            let mut b = Bench::new("aébé et ça");
+            b.focus(place, 2);
+            b.press(Key::Backspace, Modifiers::NONE);
+            assert_eq!(b.text(), "abé et ça");
+            // Accented letters and an emoji typed and deleted before other accented letters.
+            b.focus(place, 0);
+            b.type_text("à");
+            b.press(Key::Backspace, Modifiers::NONE);
+            b.type_text("😀é");
+            assert_eq!(b.text(), "😀éabé et ça");
         }
     }
 

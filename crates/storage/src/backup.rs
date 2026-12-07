@@ -251,10 +251,93 @@ fn prepare(
     }
 }
 
+/// Copies of each kind kept in the safety-copy folder, whatever their age.
+const KEEP_PER_KIND: usize = 3;
+/// Older copies than that go, once there are more than [`KEEP_PER_KIND`] of their kind.
+const KEEP_DAYS: u64 = 30;
+
+/// Clears out the safety-copy folder (`paths.backups()`): the copies made before a database
+/// or settings upgrade, before a restore, or of a damaged settings file. For each kind of copy
+/// the three newest stay, and the others too while they are less than 30 days old. Returns how
+/// many files were deleted. Backups the user made elsewhere are never touched.
+pub fn prune_safety_copies(paths: &AppPaths) -> usize {
+    prune_safety_copies_at(paths, now_ms())
+}
+
+fn prune_safety_copies_at(paths: &AppPaths, now: i64) -> usize {
+    use std::collections::HashMap;
+    let Ok(entries) = std::fs::read_dir(paths.backups()) else {
+        return 0;
+    };
+    // "voicecraft-v2-1795888378727.sqlite" → kind ("voicecraft", "sqlite"), time 1795888378727.
+    let mut kinds: HashMap<(String, String), Vec<(i64, std::path::PathBuf)>> = HashMap::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let (Some(stem), Some(ext)) = (
+            path.file_stem().and_then(|s| s.to_str()),
+            path.extension().and_then(|s| s.to_str()),
+        ) else {
+            continue;
+        };
+        let Some((name, stamp)) = stem.rsplit_once('-') else {
+            continue;
+        };
+        let Ok(stamp) = stamp.parse::<i64>() else {
+            continue;
+        };
+        let kind = match name.rsplit_once("-v") {
+            Some((base, version)) if version.chars().all(|c| c.is_ascii_digit()) => base,
+            _ => name,
+        };
+        kinds
+            .entry((kind.to_owned(), ext.to_owned()))
+            .or_default()
+            .push((stamp, path));
+    }
+    let limit = now.saturating_sub(i64::try_from(KEEP_DAYS * 86_400_000).unwrap_or(i64::MAX));
+    let mut removed = 0;
+    for mut copies in kinds.into_values() {
+        copies.sort_by_key(|c| std::cmp::Reverse(c.0));
+        for (stamp, path) in copies.into_iter().skip(KEEP_PER_KIND) {
+            if stamp < limit && std::fs::remove_file(&path).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    removed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::NewHistoryEntry;
+
+    #[test]
+    fn old_safety_copies_go_and_the_newest_stay() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let paths = AppPaths::new(tmp.path());
+        paths.ensure_dirs().expect("dirs");
+        let day = 86_400_000_i64;
+        let now = 1_800_000_000_000_i64;
+        let names = [
+            // Five database copies of different versions, two of them recent.
+            format!("voicecraft-v1-{}.sqlite", now - 200 * day),
+            format!("voicecraft-v2-{}.sqlite", now - 100 * day),
+            format!("voicecraft-v3-{}.sqlite", now - 90 * day),
+            format!("voicecraft-v4-{}.sqlite", now - 10 * day),
+            format!("voicecraft-v5-{}.sqlite", now - day),
+            // One old settings copy: alone of its kind, it stays.
+            format!("settings-corrupt-{}.json", now - 400 * day),
+            "notes.txt".to_owned(),
+        ];
+        for name in &names {
+            std::fs::write(paths.backups().join(name), b"x").expect("write");
+        }
+        assert_eq!(prune_safety_copies_at(&paths, now), 2);
+        let left = |name: &str| paths.backups().join(name).exists();
+        assert!(!left(&names[0]) && !left(&names[1]));
+        assert!(names[2..].iter().all(|n| left(n)));
+    }
 
     fn populated() -> (tempfile::TempDir, AppPaths, Storage) {
         let tmp = tempfile::tempdir().expect("tmp");

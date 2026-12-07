@@ -36,6 +36,8 @@ pub struct StereoWriter<W: Write + Seek> {
     wav: hound::WavWriter<W>,
     left: Vec<f32>,
     right: Vec<f32>,
+    /// Frames given to the left channel so far, silence added for alignment included.
+    left_total: u64,
 }
 
 impl<W: Write + Seek> StereoWriter<W> {
@@ -50,11 +52,25 @@ impl<W: Write + Seek> StereoWriter<W> {
             wav: hound::WavWriter::new(out, spec)?,
             left: Vec::new(),
             right: Vec::new(),
+            left_total: 0,
         })
     }
 
     pub fn push_left(&mut self, samples: &[f32]) {
         self.left.extend_from_slice(samples);
+        self.left_total += samples.len() as u64;
+    }
+
+    /// Adds silence to the left channel until it holds `frames` frames (a microphone that came
+    /// back after a cut: what follows stays at the right time).
+    pub fn pad_left_to(&mut self, frames: u64) {
+        let missing = frames.saturating_sub(self.left_total);
+        if missing > 0 {
+            let missing = usize::try_from(missing).unwrap_or(usize::MAX);
+            self.left
+                .resize(self.left.len().saturating_add(missing), 0.0);
+            self.left_total = frames;
+        }
     }
 
     pub fn push_right(&mut self, samples: &[f32]) {
@@ -70,6 +86,7 @@ impl<W: Write + Seek> StereoWriter<W> {
                 self.right.resize(l, 0.0);
             } else {
                 self.left.resize(r, 0.0);
+                self.left_total += (r - l) as u64;
             }
         }
         self.write_common()
@@ -144,10 +161,18 @@ impl MeetingRecorder {
         }
     }
 
-    /// Flushes what both channels have to disk.
-    pub fn flush_ready(&mut self) {
+    /// See [`StereoWriter::pad_left_to`].
+    pub fn pad_left_to(&mut self, frames: u64) {
+        if let Some(w) = self.writer.as_mut() {
+            w.pad_left_to(frames);
+        }
+    }
+
+    /// Flushes what both channels have to disk. Returns `true` when the recording has just
+    /// stopped because the disk refused it (full disk…): the user must be told.
+    pub fn flush_ready(&mut self) -> bool {
         let Some(w) = self.writer.as_mut() else {
-            return;
+            return false;
         };
         let mut ok = w.write_ready().is_ok();
         if ok && self.flushed.elapsed() >= FLUSH_EVERY {
@@ -159,6 +184,7 @@ impl MeetingRecorder {
             log("meeting", "the recording stopped: the disk refused it");
             self.writer = None;
         }
+        !ok
     }
 
     fn sync(&mut self) {
@@ -412,6 +438,24 @@ mod tests {
         let (_, f) = frames(bytes);
         assert_eq!(f.len(), 5 * MAX_LAG);
         assert!(f.iter().all(|(l, r)| *l != 0 && *r == 0));
+    }
+
+    #[test]
+    fn a_microphone_back_after_a_cut_stays_on_time() {
+        let bytes = written(|w| {
+            w.push_left(&[0.5; 10]);
+            w.push_right(&[0.5; 10]);
+            w.write_ready().expect("write");
+            // The microphone is gone while the other side goes on, then comes back at 30.
+            w.push_right(&[0.25; 20]);
+            w.pad_left_to(30);
+            w.push_left(&[0.5; 5]);
+            w.push_right(&[0.25; 5]);
+        });
+        let (_, f) = frames(bytes);
+        assert_eq!(f.len(), 35);
+        assert!(f[10..30].iter().all(|(l, _)| *l == 0));
+        assert!(f[30..].iter().all(|(l, _)| *l != 0));
     }
 
     #[test]

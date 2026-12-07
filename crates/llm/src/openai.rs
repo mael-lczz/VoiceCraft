@@ -6,6 +6,7 @@ use serde_json::json;
 use crate::error::LlmError;
 use crate::http::{agent, check, for_each_line, map_transport, normalize_base};
 use crate::provider::{ChatRequest, Provider};
+use crate::think::ThinkFilter;
 
 /// OpenAI-compatible endpoint (`{base}/chat/completions`, SSE streaming).
 ///
@@ -44,7 +45,24 @@ struct Choice {
 
 #[derive(Deserialize)]
 struct Delta {
-    content: Option<String>,
+    /// Usually a string. Reasoning models of Mistral (Magistral, Large 4…) send a list of
+    /// blocks instead: `[{"type":"thinking","thinking":[…]}, {"type":"text","text":"…"}]`.
+    content: Option<serde_json::Value>,
+}
+
+/// The answer text of a `delta.content`: the string as is, or for a list of blocks the text of
+/// the `"text"` blocks only (reasoning blocks are left out).
+fn content_text(content: serde_json::Value) -> String {
+    use serde_json::Value;
+    match content {
+        Value::String(s) => s,
+        Value::Array(blocks) => blocks
+            .iter()
+            .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
+            .filter_map(|b| b.get("text").and_then(Value::as_str))
+            .collect(),
+        _ => String::new(),
+    }
 }
 
 /// Parses one SSE line from `/chat/completions`.
@@ -70,6 +88,7 @@ pub fn parse_sse_line(line: &str) -> Result<SseEvent, LlmError> {
         .next()
         .and_then(|c| c.delta)
         .and_then(|d| d.content)
+        .map(content_text)
         .unwrap_or_default();
     Ok(if text.is_empty() {
         SseEvent::Skip
@@ -141,15 +160,22 @@ impl Provider for OpenAiCompatible {
         let resp = request.send(&bytes[..]).map_err(map_transport)?;
         let mut body = check(resp)?;
         let mut answer = String::new();
-        for_each_line(&mut body, cancel, |line| match parse_sse_line(line)? {
-            SseEvent::Chunk(t) => {
+        let mut think = ThinkFilter::default();
+        let mut add = |t: String| {
+            if !t.is_empty() {
                 on_chunk(&t);
                 answer.push_str(&t);
+            }
+        };
+        for_each_line(&mut body, cancel, |line| match parse_sse_line(line)? {
+            SseEvent::Chunk(t) => {
+                add(think.push(&t));
                 Ok(true)
             }
             SseEvent::Skip => Ok(true),
             SseEvent::Done => Ok(false),
         })?;
+        add(think.finish());
         if answer.trim().is_empty() {
             return Err(LlmError::EmptyAnswer);
         }
@@ -181,6 +207,31 @@ mod tests {
         assert_eq!(
             parse_sse_line(r#"data: {"choices":[]}"#).unwrap(),
             SseEvent::Skip
+        );
+    }
+
+    #[test]
+    fn reads_reasoning_models_of_mistral() {
+        // Pieces as sent by mistral-large-4 (reasoning): content is a list of blocks.
+        let thinking = r#"data: {"id":"9f1c","object":"chat.completion.chunk","created":1764931200,"model":"mistral-large-4","choices":[{"index":0,"delta":{"role":"assistant","content":[{"type":"thinking","thinking":[{"type":"text","text":"L'utilisateur veut un résumé."}]}]},"finish_reason":null}]}"#;
+        let answer = r#"data: {"id":"9f1c","object":"chat.completion.chunk","created":1764931200,"model":"mistral-large-4","choices":[{"index":0,"delta":{"content":[{"type":"text","text":"Résumé :"}]},"finish_reason":null}]}"#;
+        let both = r#"data: {"choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"…"}]},{"type":"text","text":"Bon"},{"type":"text","text":"jour"}]}}]}"#;
+        let empty =
+            r#"data: {"choices":[{"index":0,"delta":{"content":null},"finish_reason":"stop"}]}"#;
+        assert_eq!(parse_sse_line(thinking).unwrap(), SseEvent::Skip);
+        assert_eq!(
+            parse_sse_line(answer).unwrap(),
+            SseEvent::Chunk("Résumé :".into())
+        );
+        assert_eq!(
+            parse_sse_line(both).unwrap(),
+            SseEvent::Chunk("Bonjour".into())
+        );
+        assert_eq!(parse_sse_line(empty).unwrap(), SseEvent::Skip);
+        // The usual string form still works.
+        assert_eq!(
+            parse_sse_line(r#"data: {"choices":[{"delta":{"content":"Salut"}}]}"#).unwrap(),
+            SseEvent::Chunk("Salut".into())
         );
     }
 

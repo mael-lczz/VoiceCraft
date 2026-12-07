@@ -4,6 +4,31 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.0] - 2026-12-07
+
+### Added
+
+- Meeting alerts in the pill and the main window: microphone cut and back, sound that can no longer be kept (full disk), passages that could not be transcribed, meeting not started because the voice model is not ready.
+- A meeting whose microphone stops (unplugged, Bluetooth gone) looks for it again every two seconds and resumes on its own; what follows stays at the right time. The floating panel says so while it is missing.
+- The Mac does not go to sleep by itself while a meeting records, a meeting is transcribed again or a file is transcribed (closing a laptop's lid still puts it to sleep).
+- Quit (menu bar or ⌘Q) during a meeting asks first, then stops the meeting, keeps what was recorded and finishes the transcript before quitting.
+- AI models that reason before answering: Mistral's (Magistral, Large 4…) are read, and the reasoning some local models write between `<think>` tags (Ollama, OpenAI-compatible servers) is left out of summaries and answers.
+
+### Changed
+
+- The microphone's sound is no longer kept in memory during a meeting (about 230 MB per hour before).
+- Audio and video files are read and transcribed piece by piece: a long file no longer has to fit in memory.
+- A passage the speech engine fails on is tried a second time.
+- Home and Statistics no longer reload every dictation and meeting each time a meeting line is transcribed.
+- Old safety copies (made before an upgrade or a restore) are cleared at startup: the three newest of each kind stay, and any less than 30 days old.
+
+### Fixed
+
+- Deleting an accented letter or an emoji in the meeting notes, with other accented letters after it on the line, could close the app.
+- Mistral reasoning models (such as mistral-large-4) failed with "a problem occurred": their answers are a list of blocks, not a text.
+- A meeting started without the voice model ready recorded but kept no line.
+- A meeting started in the first seconds after relaunching the app following a crash could be taken for the unfinished one and closed while recording.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added

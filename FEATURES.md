@@ -154,3 +154,6 @@ Récupération des réunions interrompues (plantage, Mac éteint), journal de di
 
 ## v0.5 (2026-12-02)
 Double appui pour la dictée continue, raccourci par défaut ⌥ droite, réglages par défaut revus, accès MCP pour les apps d'IA (Réglages › MCP), interface allégée et taille de l'interface réglable.
+
+## v0.6 (2026-12-07)
+Corrections et fiabilité des réunions : crash de l'éditeur de notes corrigé, modèles d'IA à raisonnement (Mistral Large 4…), alertes de réunion (micro coupé puis revenu, disque plein, passages non transcrits, modèle vocal pas prêt), reprise automatique du micro, Mac gardé éveillé pendant les enregistrements et transcriptions, confirmation avant de quitter pendant une réunion, mémoire allégée pour les longues réunions et les fichiers importés, nettoyage des anciennes copies de sécurité.

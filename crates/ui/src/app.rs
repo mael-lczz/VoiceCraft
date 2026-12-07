@@ -117,6 +117,8 @@ pub struct CraftApp {
     icon_loaded: bool,
     copied: Option<(i64, Instant)>,
     seen_focus: Option<(FocusTarget, u64)>,
+    /// Time of the last meeting alert put in `notice`.
+    seen_alert: Option<u64>,
     applied_theme: Option<cv_domain::settings::Theme>,
     tour: Option<crate::snapshot::Tour>,
 }
@@ -151,6 +153,7 @@ impl CraftApp {
             icon_loaded: false,
             copied: None,
             seen_focus: None,
+            seen_alert: None,
             applied_theme: None,
             tour: crate::snapshot::Tour::from_env(),
         })
@@ -420,6 +423,49 @@ impl CraftApp {
         });
     }
 
+    /// A new meeting alert becomes the notice line of the main window.
+    fn show_meeting_alert(&mut self) {
+        let Some((alert, at)) = self.state.meeting_alert else {
+            return;
+        };
+        if self.seen_alert == Some(at) {
+            return;
+        }
+        self.seen_alert = Some(at);
+        let (_, key, count) = crate::format::meeting_alert_keys(alert);
+        self.notice = Some(match count {
+            Some(n) => self.t_args(key, &[("count", cv_i18n::Arg::Num(f64::from(n)))]),
+            None => self.t(key),
+        });
+    }
+
+    /// "A meeting is recording, quit?" (asked by the services when Quit is chosen).
+    fn quit_confirmation(&mut self, ctx: &Context) {
+        if !self.state.quit_confirm {
+            return;
+        }
+        let t = theme::tokens(ctx);
+        let (title, body, confirm, cancel) = (
+            self.t("quit-confirm-title"),
+            self.t("quit-confirm-body"),
+            self.t("quit-confirm-yes"),
+            self.t("common-cancel"),
+        );
+        let text = widgets::ConfirmText {
+            title: &title,
+            body: &body,
+            confirm: &confirm,
+            cancel: &cancel,
+        };
+        if let Some(quit) = widgets::confirm_modal(ctx, &t, egui::Id::unique("quit-confirm"), &text)
+        {
+            // Hidden at once; the services clear the request.
+            self.state.quit_confirm = false;
+            self.shared.state.update(|s| s.quit_confirm = false);
+            self.send(Command::ConfirmQuit(quit));
+        }
+    }
+
     fn notice_banner(&mut self, ui: &mut Ui) {
         let Some(text) = self.notice.clone() else {
             return;
@@ -452,6 +498,7 @@ impl CraftApp {
 impl eframe::App for CraftApp {
     fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.refresh(ctx);
+        self.show_meeting_alert();
         crate::player::end_unseen(self);
         // The floating panel is drawn here, not in `ui`: eframe skips `ui` while the main
         // window is put away (invisible), but keeps calling `logic`.
@@ -465,6 +512,7 @@ impl eframe::App for CraftApp {
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.quit_confirmation(&ctx);
         // The window only hides; quitting goes through `Command::Quit`.
         if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);

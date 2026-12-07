@@ -12,7 +12,6 @@ use crate::widgets::{self, SHORTCUT_MARK};
 
 const RECENT_COUNT: usize = 5;
 /// Upper bound of the meetings read to count them.
-const ALL_MEETINGS: usize = 1_000_000;
 const WEEK_MS: i64 = 7 * 24 * 3_600_000;
 /// Typing speed the minutes saved are computed against.
 const TYPING_WPM: f64 = 40.0;
@@ -77,6 +76,19 @@ pub struct HomeView {
     total_words: usize,
     meetings: usize,
     loaded_version: Option<u64>,
+    /// What the data looked like at the last reload (see `Storage::history_fingerprint`):
+    /// during a meeting the data changes with every line, the dictations do not.
+    loaded_data: Option<DataKey>,
+}
+
+type DataKey = ((i64, i64, i64), (i64, i64, i64));
+
+fn data_key(app: &CraftApp) -> Option<DataKey> {
+    let storage = &app.shared.storage;
+    Some((
+        storage.history_fingerprint().ok()?,
+        storage.meetings_fingerprint().ok()?,
+    ))
 }
 
 pub fn show(ui: &mut Ui, app: &mut CraftApp) {
@@ -99,8 +111,8 @@ impl HomeView {
                 Vec::new()
             }
         };
-        self.meetings = match app.shared.storage.list_meetings(None, ALL_MEETINGS, 0) {
-            Ok(rows) => rows.len(),
+        self.meetings = match app.shared.storage.meetings_fingerprint() {
+            Ok((count, ..)) => usize::try_from(count).unwrap_or(0),
             Err(_) => 0,
         };
         self.stats = week_stats(&entries, now);
@@ -114,7 +126,12 @@ impl HomeView {
     fn ui(&mut self, ui: &mut Ui, app: &mut CraftApp) {
         let t = theme::tokens(ui.ctx());
         if self.loaded_version != Some(app.state.data_version) {
-            self.reload(app);
+            let key = data_key(app);
+            if key.is_none() || key != self.loaded_data {
+                self.reload(app);
+                self.loaded_data = key;
+            }
+            self.loaded_version = Some(app.state.data_version);
         }
         widgets::page_title(ui, &t, &app.t("title-home"));
         ScrollArea::vertical()

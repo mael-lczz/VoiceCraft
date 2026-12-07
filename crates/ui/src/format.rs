@@ -96,6 +96,33 @@ pub fn hotkey_keys(i18n: &I18n, hotkey: &Hotkey) -> Vec<String> {
     keys_with(i18n, hotkey, cv_platform_macos::paste::key_label)
 }
 
+/// Text keys of a meeting alert: (short text for the pill, sentence for the main window), and
+/// the `count` argument both take.
+pub fn meeting_alert_keys(
+    alert: cv_domain::app::MeetingAlert,
+) -> (&'static str, &'static str, Option<u32>) {
+    use cv_domain::app::MeetingAlert as A;
+    match alert {
+        A::ModelNotReady => (
+            "pill-alert-model-not-ready",
+            "meeting-alert-model-not-ready",
+            None,
+        ),
+        A::MicLost => ("pill-alert-mic-lost", "meeting-alert-mic-lost", None),
+        A::MicBack => ("pill-alert-mic-back", "meeting-alert-mic-back", None),
+        A::AudioNotSaved => (
+            "pill-alert-audio-not-saved",
+            "meeting-alert-audio-not-saved",
+            None,
+        ),
+        A::PartsMissed(n) => (
+            "pill-alert-parts-missed",
+            "meeting-alert-parts-missed",
+            Some(n),
+        ),
+    }
+}
+
 /// Formats a shortcut the way macOS shows it, for example "⌥ Space" ("⌥ Espace" in French).
 pub fn format_hotkey(i18n: &I18n, hotkey: &Hotkey) -> String {
     hotkey_keys(i18n, hotkey).join(" ")

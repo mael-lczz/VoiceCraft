@@ -807,3 +807,27 @@ notes-tool-numbers = Numbered list
 notes-tool-tasks = Check list
 notes-tool-quote = Quote
 notes-tool-rule = Separator
+
+## Meeting alerts (pill: short; main window: full sentence)
+pill-alert-model-not-ready = Voice model not ready: meeting not started
+pill-alert-mic-lost = Microphone cut · reconnecting…
+pill-alert-mic-back = Microphone back
+pill-alert-audio-not-saved = Sound no longer recorded
+pill-alert-parts-missed =
+    { $count ->
+        [one] { $count } passage not transcribed
+       *[other] { $count } passages not transcribed
+    }
+meeting-alert-model-not-ready = The meeting did not start: the voice model is not ready. Finish its download in Settings › Transcription, then try again.
+meeting-alert-mic-lost = The microphone stopped during the meeting. VoiceCraft is looking for it and resumes on its own; what was said before is kept.
+meeting-alert-mic-back = The microphone works again: the meeting goes on.
+meeting-alert-audio-not-saved = The meeting's sound can no longer be kept (disk full?). The transcript goes on.
+meeting-alert-parts-missed =
+    { $count ->
+        [one] One passage of the meeting could not be transcribed. If the recording is kept, "Retranscribe" can recover it.
+       *[other] { $count } passages of the meeting could not be transcribed. If the recording is kept, "Retranscribe" can recover them.
+    }
+panel-mic-lost = The microphone stopped: reconnecting. Check that it is plugged in.
+quit-confirm-title = A meeting is recording
+quit-confirm-body = VoiceCraft stops the meeting, keeps what was recorded and finishes the transcript before quitting.
+quit-confirm-yes = Stop and quit

@@ -6,6 +6,7 @@ use serde_json::json;
 use crate::error::LlmError;
 use crate::http::{agent, check, for_each_line, map_transport, normalize_base};
 use crate::provider::{ChatRequest, Provider};
+use crate::think::ThinkFilter;
 
 /// Context window requested from Ollama.
 const NUM_CTX: u32 = 8192;
@@ -120,17 +121,23 @@ impl Provider for Ollama {
             .map_err(map_transport)?;
         let mut body = check(resp)?;
         let mut answer = String::new();
+        // Reasoning models can write their reasoning in the text, between <think> tags.
+        let mut think = ThinkFilter::default();
+        let mut add = |t: String| {
+            if !t.is_empty() {
+                on_chunk(&t);
+                answer.push_str(&t);
+            }
+        };
         for_each_line(&mut body, cancel, |line| {
             if line.trim().is_empty() {
                 return Ok(true);
             }
             let ev = parse_ollama_line(line)?;
-            if !ev.content.is_empty() {
-                on_chunk(&ev.content);
-                answer.push_str(&ev.content);
-            }
+            add(think.push(&ev.content));
             Ok(!ev.done)
         })?;
+        add(think.finish());
         if answer.trim().is_empty() {
             return Err(LlmError::EmptyAnswer);
         }

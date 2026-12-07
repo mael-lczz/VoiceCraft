@@ -245,6 +245,7 @@ fn draw(
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = space::S;
             header(ui, app, t, live);
+            mic_lost_warning(ui, app, t, live);
             system_audio_warning(ui, app, t, live, actions);
             let labels = [
                 app.t("panel-tab-transcript"),
@@ -319,6 +320,29 @@ fn header(ui: &mut Ui, app: &CraftApp, t: &Tokens, live: &LiveMeeting) {
         );
         ui.add(egui::Label::new(widgets::small_muted(t, text)).wrap());
     }
+}
+
+/// Shown while the microphone is gone (the meeting looks for it again).
+fn mic_lost_warning(ui: &mut Ui, app: &CraftApp, t: &Tokens, live: &LiveMeeting) {
+    if !live.mic_lost {
+        return;
+    }
+    Frame::new()
+        .fill(t.sun)
+        .corner_radius(14)
+        .inner_margin(Margin::same(space::S as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(app.t("panel-mic-lost"))
+                        .size(size::SMALL)
+                        .color(t.ink),
+                )
+                .wrap(),
+            );
+        });
+    ui.add_space(space::XS);
 }
 
 /// Shown when the other participants cannot be heard (System Audio Recording not allowed).
@@ -495,6 +519,7 @@ pub fn show_preview(ui: &mut Ui, app: &mut CraftApp) {
         id: MeetingId(1),
         started_at_ms: now_unix_ms().saturating_sub(11_000),
         mic_muted: false,
+        mic_lost: std::env::var_os("VOICECRAFT_PREVIEW_MIC_LOST").is_some(),
         pending_segments: 1,
         // Shows the "only your microphone" warning, to check its layout.
         capturing_system_audio: std::env::var_os("VOICECRAFT_PREVIEW_NO_SYSTEM_AUDIO").is_none(),

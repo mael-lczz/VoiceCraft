@@ -126,9 +126,27 @@ pub struct LiveMeeting {
     pub id: MeetingId,
     pub started_at_ms: u64,
     pub mic_muted: bool,
+    /// The microphone stopped (unplugged, Bluetooth gone…); the meeting tries to get it back.
+    pub mic_lost: bool,
     /// Segments waiting for transcription.
     pub pending_segments: usize,
     pub capturing_system_audio: bool,
+}
+
+/// Something the user must know about a meeting, shown for a moment in the pill and the main
+/// window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeetingAlert {
+    /// No meeting was started: the speech model is not ready (not downloaded, or failed).
+    ModelNotReady,
+    /// The microphone stopped during the meeting.
+    MicLost,
+    /// The microphone works again.
+    MicBack,
+    /// The sound of the meeting cannot be kept any more (disk full…); the transcript goes on.
+    AudioNotSaved,
+    /// Passages that could not be transcribed (the recording, if kept, still has them).
+    PartsMissed(u32),
 }
 
 /// A long AI task (summary, merge) in progress or finished.
@@ -205,6 +223,10 @@ pub struct LiveState {
     /// ("Zoom"), empty for a call in a browser.
     pub call_suggestion: Option<String>,
     pub notice: Option<(DictationNotice, u64)>,
+    /// The last meeting alert and when it was raised (Unix ms).
+    pub meeting_alert: Option<(MeetingAlert, u64)>,
+    /// Quit was asked while a meeting records: the main window asks for confirmation.
+    pub quit_confirm: bool,
     pub meeting: Option<LiveMeeting>,
     pub ai: Option<AiTask>,
     pub mic_permission: Permission,
@@ -404,7 +426,11 @@ pub enum Command {
     CheckForUpdates,
     /// Quit and reopen the app (macOS re-reads permissions at launch).
     Relaunch,
+    /// Quit (asks first while a meeting records).
     Quit,
+    /// Answer to "a meeting is recording, quit?": `true` stops the meeting, keeps what was
+    /// recorded, then quits.
+    ConfirmQuit(bool),
 }
 
 /// System Settings panes the UI can open.

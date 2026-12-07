@@ -501,6 +501,18 @@ impl Storage {
         Ok(())
     }
 
+    /// A cheap summary of the meetings (count, newest id, sum of their start and end times):
+    /// it changes when one is added, removed or ends, not when a line is transcribed.
+    pub fn meetings_fingerprint(&self) -> Result<(i64, i64, i64), StorageError> {
+        let conn = self.conn()?;
+        Ok(conn.query_row(
+            "SELECT COUNT(*), COALESCE(MAX(id), 0),
+                    COALESCE(SUM(started_at + COALESCE(ended_at, 0)), 0) FROM meetings",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?)
+    }
+
     /// Meetings left recording or transcribing (the app stopped before they were finished),
     /// oldest first.
     pub fn unfinished_meetings(&self) -> Result<Vec<Meeting>, StorageError> {

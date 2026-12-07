@@ -14,6 +14,7 @@ mod ollama;
 mod openai;
 mod prompts;
 mod provider;
+mod think;
 
 pub use anthropic::{ANTHROPIC_BASE, Anthropic, AnthropicEvent, parse_anthropic_line};
 pub use compose::{
@@ -28,3 +29,4 @@ pub use ollama::{Ollama, OllamaEvent, parse_ollama_line};
 pub use openai::{OpenAiCompatible, SseEvent, parse_sse_line};
 pub use prompts::{DefaultPrompts, PromptLang, PromptTemplate, Seed, SeedKind, seeds};
 pub use provider::{ChatRequest, Provider, provider_from_settings, test_provider};
+pub use think::ThinkFilter;

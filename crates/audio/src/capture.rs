@@ -2,7 +2,7 @@
 //! 16 kHz mono by [`Recorder`].
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, StreamConfig};
@@ -104,6 +104,8 @@ pub struct MicCapture {
     channels: u16,
     level: Arc<AtomicU32>,
     dropped: Arc<AtomicU64>,
+    /// Set when macOS reports an error on the stream (microphone unplugged…).
+    failed: Arc<AtomicBool>,
 }
 
 impl std::fmt::Debug for MicCapture {
@@ -152,7 +154,11 @@ impl MicCapture {
                 dr.fetch_add(lost, Ordering::Relaxed);
             }
         };
-        let on_error = |_e: cpal::Error| {};
+        let failed = Arc::new(AtomicBool::new(false));
+        let on_error = {
+            let failed = failed.clone();
+            move |_e: cpal::Error| failed.store(true, Ordering::Relaxed)
+        };
         let stream = match format {
             SampleFormat::F32 => device.build_input_stream::<f32, _, _>(
                 config,
@@ -184,7 +190,13 @@ impl MicCapture {
             channels,
             level,
             dropped,
+            failed,
         })
+    }
+
+    /// Whether the stream reported an error (the microphone may be gone).
+    pub fn failed(&self) -> bool {
+        self.failed.load(Ordering::Relaxed)
     }
 
     /// Native sample rate of the device.
@@ -262,6 +274,18 @@ impl Recorder {
             self.out.extend_from_slice(&converted);
         }
         Ok(&self.out[start..])
+    }
+
+    /// Like [`Recorder::poll`], but the new samples are handed over instead of kept: for long
+    /// recordings (meetings) that store the sound elsewhere, so memory does not grow.
+    pub fn drain(&mut self) -> Result<Vec<f32>, CaptureError> {
+        self.poll()?;
+        Ok(std::mem::take(&mut self.out))
+    }
+
+    /// Whether the microphone reported an error (unplugged, Bluetooth gone…).
+    pub fn is_failed(&self) -> bool {
+        self.mic.failed()
     }
 
     /// Copy of the last `max` samples recorded so far (live preview).

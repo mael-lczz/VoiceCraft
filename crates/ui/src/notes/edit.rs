@@ -116,9 +116,25 @@ pub struct Edited {
     pub selection: Range<usize>,
 }
 
+/// `at` moved back onto the start of a character (and into the text). An offset can come from
+/// an older version of the text, where it fell elsewhere (a letter such as « é » takes two bytes).
+pub fn boundary(text: &str, at: usize) -> usize {
+    let mut at = at.min(text.len());
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
+}
+
+/// `selection` with both ends on the start of a character.
+fn bounded(text: &str, selection: Range<usize>) -> Range<usize> {
+    let start = boundary(text, selection.start);
+    start..boundary(text, selection.end).max(start)
+}
+
 /// Range of the line around `at`, without its line break.
 pub fn line_at(text: &str, at: usize) -> Range<usize> {
-    let at = at.min(text.len());
+    let at = boundary(text, at);
     let start = text[..at].rfind('\n').map_or(0, |i| i + 1);
     let end = text[at..].find('\n').map_or(text.len(), |i| at + i);
     start..end
@@ -143,6 +159,7 @@ fn cursor(text: String, at: usize) -> Edited {
 /// Return: continues the list or the quote; on an empty item, leaves it (one level at a time).
 /// `None`: an ordinary new line.
 pub fn enter(text: &str, at: usize) -> Option<Edited> {
+    let at = boundary(text, at);
     let range = line_at(text, at);
     let line = &text[range.clone()];
     let p = prefix(line);
@@ -162,6 +179,7 @@ pub fn enter(text: &str, at: usize) -> Option<Edited> {
 
 /// Backspace right after a marker: one level less, or no marker any more.
 pub fn backspace(text: &str, at: usize) -> Option<Edited> {
+    let at = boundary(text, at);
     let range = line_at(text, at);
     let line = &text[range.clone()];
     let p = prefix(line);
@@ -178,6 +196,7 @@ pub fn backspace(text: &str, at: usize) -> Option<Edited> {
 /// Tab (or Shift-Tab with `out`) on list items: one level more (or less). `None` when the
 /// selection has no list item.
 pub fn indent(text: &str, selection: Range<usize>, out: bool) -> Option<Edited> {
+    let selection = bounded(text, selection);
     let lines = lines_of(text, &selection);
     if !lines
         .iter()
@@ -237,6 +256,7 @@ fn lines_of(text: &str, selection: &Range<usize>) -> Vec<Range<usize>> {
 
 /// Toolbar: gives the selected lines this marker, or takes it away when they all have it.
 pub fn set_marker(text: &str, selection: Range<usize>, marker: Marker) -> Edited {
+    let selection = bounded(text, selection);
     let lines = lines_of(text, &selection);
     let several = lines.len() > 1;
     let used = |r: &Range<usize>| !several || !text[r.clone()].trim().is_empty();
@@ -276,7 +296,7 @@ pub fn set_marker(text: &str, selection: Range<usize>, marker: Marker) -> Edited
 
 /// Toolbar: puts the selection (or the word under the cursor) between `mark`s, or removes them.
 pub fn wrap(text: &str, selection: Range<usize>, mark: &str) -> Edited {
-    let mut sel = selection;
+    let mut sel = bounded(text, selection);
     if sel.is_empty() {
         let line = line_at(text, sel.start);
         let is_word = |c: char| c.is_alphanumeric() || c == '\'' || c == '’';
@@ -326,6 +346,7 @@ pub fn wrap(text: &str, selection: Range<usize>, mark: &str) -> Edited {
 
 /// Toolbar: a separator under the current line, the cursor below it.
 pub fn insert_rule(text: &str, at: usize) -> Edited {
+    let at = boundary(text, at);
     let range = line_at(text, at);
     let empty = text[range.clone()].trim().is_empty();
     let from = if empty { range.start } else { range.end };
@@ -357,6 +378,7 @@ pub fn toggle_task(text: &str, at: usize) -> Option<String> {
 
 /// After typing: `[] ` and `[ ] ` at the start of a line become a check box.
 pub fn typed(text: &str, at: usize) -> Option<Edited> {
+    let at = boundary(text, at);
     let range = line_at(text, at);
     let before = &text[range.start..at];
     let bare = before.trim_start_matches([' ', '\t']);
@@ -431,6 +453,20 @@ pub fn renumbered(edited: Edited) -> Edited {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offsets_inside_a_letter_are_moved_back() {
+        let text = "abé\nçà";
+        // Byte 3 is inside « é », byte 6 inside « ç ».
+        assert_eq!(line_at(text, 3), 0..4);
+        assert_eq!(line_at(text, 6), 5..9);
+        assert_eq!(line_at(text, 99), 5..9);
+        assert!(enter(text, 6).is_none());
+        assert!(typed(text, 7).is_none());
+        let _ = wrap(text, 3..6, "**");
+        let _ = set_marker(text, 3..7, Marker::Quote);
+        let _ = insert_rule(text, 7);
+    }
 
     /// "ab|c" → ("abc", 2).
     fn at(s: &str) -> (String, usize) {

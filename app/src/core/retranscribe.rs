@@ -42,6 +42,7 @@ pub fn start(sv: &Services, id: MeetingId) {
         .spawn(move || {
             let sv = sv2;
             let _busy = sv.activity.begin(ActivityKind::Transcribing);
+            let _awake = cv_platform_macos::power::KeepAwake::new("VoiceCraft: transcribing");
             let ok = retranscribe(&sv, id, false);
             log(
                 "retranscribe",
@@ -60,16 +61,22 @@ pub fn start(sv: &Services, id: MeetingId) {
     }
 }
 
-/// Finishes every meeting left recording or transcribing by a previous run. Call once at
-/// startup, before any meeting can start; runs on the calling thread.
-pub fn recover_unfinished(sv: &Services) {
+/// Finishes the meetings a previous run left recording or transcribing: `ids`, listed at
+/// startup before any meeting could start (a meeting recording now is never touched). Runs on
+/// the calling thread.
+pub fn recover_unfinished(sv: &Services, ids: &[MeetingId]) {
     let Ok(meetings) = sv.storage.unfinished_meetings() else {
         return;
     };
+    let meetings: Vec<Meeting> = meetings
+        .into_iter()
+        .filter(|m| ids.contains(&m.id))
+        .collect();
     if meetings.is_empty() {
         return;
     }
     let _busy = sv.activity.begin(ActivityKind::Transcribing);
+    let _awake = cv_platform_macos::power::KeepAwake::new("VoiceCraft: finishing meetings");
     for meeting in meetings {
         log("recovery", &format!("finishing meeting {}", meeting.id.0));
         recover(sv, &meeting);
@@ -591,8 +598,15 @@ mod tests {
             repaint: Arc::new(|| {}),
             commands,
         };
+        // A meeting started after the app launched: it records, it must not be touched.
+        let live = storage
+            .create_meeting(NewMeeting {
+                title: "live".into(),
+                started_at_ms: 2_000_000,
+            })
+            .expect("live meeting");
         let started = std::time::Instant::now();
-        recover_unfinished(&sv);
+        recover_unfinished(&sv, &[id]);
         eprintln!("recovered in {:?}", started.elapsed());
 
         let meeting = storage.get_meeting(id).expect("meeting");
@@ -622,6 +636,10 @@ mod tests {
         assert!(!mine.contains("le le"), "{mine}");
         assert!(theirs.contains("version"), "{theirs}");
         assert!(lines.iter().all(|l| l.text != "bonjour"));
+        assert_eq!(
+            storage.get_meeting(live).expect("live").status,
+            MeetingStatus::Recording
+        );
         // The repaired recording was compressed.
         let audio = cv_storage::audio::audio_file(&paths, id).expect("audio");
         assert_eq!(audio.extension().and_then(|e| e.to_str()), Some("m4a"));

@@ -115,6 +115,17 @@ impl Storage {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// A cheap summary of the dictations (count, newest id, total text length): it changes
+    /// when one is added, removed or rewritten, so screens can skip reloading them all.
+    pub fn history_fingerprint(&self) -> Result<(i64, i64, i64), StorageError> {
+        let conn = self.conn()?;
+        Ok(conn.query_row(
+            "SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(LENGTH(text)), 0) FROM history",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?)
+    }
+
     /// Lists every entry, oldest first (for exports and all-time statistics).
     pub fn list_all_history(&self) -> Result<Vec<HistoryEntry>, StorageError> {
         let conn = self.conn()?;

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use cv_audio::level::{is_speech_with, threshold_for};
-use cv_audio::segment::LiveSegmenter;
+use cv_audio::segment::{LiveSegment, LiveSegmenter};
 use cv_domain::app::FileJob;
 use cv_domain::{ActivityKind, MeetingId};
 use cv_platform_macos::media_file;
@@ -19,8 +19,6 @@ use super::speakers::{self, SpeakerWorker, Spoken, Who};
 use super::{Services, now_ms};
 
 const RATE: u64 = 16_000;
-/// Share of the progress bar used by decoding (the rest is transcription).
-const DECODE_SHARE: f32 = 0.25;
 
 /// Runs one file transcription at a time.
 #[derive(Debug, Clone, Default)]
@@ -89,70 +87,32 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
     });
     sv.data_changed();
 
-    let mut last = 0.0_f32;
-    let decoded = media_file::decode_to_16k_mono(
-        path,
-        &mut |p| {
-            if p - last >= 0.02 {
-                last = p;
-                set_progress(sv, p * DECODE_SHARE);
-            }
-        },
-        cancel,
-    );
-    let samples = match decoded {
-        Ok(s) => s,
-        Err(media_file::MediaError::Cancelled) => {
-            finish(sv, id, 0, MeetingStatus::Failed, false);
-            return;
-        }
-        Err(e) => {
-            cv_storage::diagnostic::log("file", &format!("cannot decode the file: {}", e.kind()));
-            finish(sv, id, 0, MeetingStatus::Failed, true);
-            return;
-        }
-    };
-    let duration_ms = samples.len() as u64 * 1000 / RATE;
+    // Read piece by piece and transcribed as it goes: a long file never sits in memory whole.
+    let _awake = cv_platform_macos::power::KeepAwake::new("VoiceCraft: transcribing a file");
     let threshold = threshold_for(sv.settings().dictation.sensitivity);
     let mut segmenter = LiveSegmenter::new(3 * RATE as usize, 15 * RATE as usize, 600, threshold);
-    let mut parts = Vec::new();
-    for chunk in samples.chunks(RATE as usize) {
-        parts.extend(segmenter.push(chunk));
-    }
-    parts.extend(segmenter.finish());
-    drop(samples);
-
     let speakers = SpeakerWorker::start(sv);
     let tidy = super::tidy::Tidy::new(sv);
-    let total = parts.len().max(1) as f32;
     let mut saved_any = false;
     let mut voices = Vec::new();
-    for (index, part) in parts.into_iter().enumerate() {
-        if cancel.load(Ordering::SeqCst) {
-            break;
-        }
-        set_progress(
-            sv,
-            DECODE_SHARE + (1.0 - DECODE_SHARE) * index as f32 / total,
-        );
-        if !is_speech_with(&part.samples, threshold) {
-            continue;
+    let mut parts = 0_usize;
+    let mut frames: u64 = 0;
+    let mut part_done = |part: LiveSegment| {
+        if cancel.load(Ordering::SeqCst) || !is_speech_with(&part.samples, threshold) {
+            return;
         }
         let start_ms = part.start_sample * 1000 / RATE;
         let end_ms = start_ms + part.samples.len() as u64 * 1000 / RATE;
         let who = speakers
             .as_ref()
             .map(|w| w.identify(part.samples.clone(), end_ms - start_ms, SegmentSource::File));
-        let Ok(Ok(words)) = sv
-            .engine
-            .transcribe(part.samples, Priority::Background)
-            .recv()
-        else {
-            continue;
+        let Some(words) = transcribe(sv, part.samples) else {
+            cv_storage::diagnostic::log("file", "a passage could not be transcribed");
+            return;
         };
         let text = tidy.line(&join_words(&words));
         if text.trim().is_empty() {
-            continue;
+            return;
         }
         let heard = who.and_then(|rx| rx.recv().ok());
         let who = heard.as_ref().map_or(Who::Unknown, |h| h.who);
@@ -175,21 +135,72 @@ fn run(sv: &Services, path: &Path, cancel: &AtomicBool) {
             voices.push((segment, spoken));
         }
         saved_any = true;
-        if index % 5 == 0 {
+        parts += 1;
+        if parts.is_multiple_of(5) {
             sv.data_changed();
         }
-    }
+    };
+    let mut last = 0.0_f32;
+    let decoded = media_file::decode_16k_chunks(
+        path,
+        1,
+        &mut |chunk| {
+            frames += chunk.len() as u64;
+            for part in segmenter.push(chunk) {
+                part_done(part);
+            }
+        },
+        &mut |p| {
+            if p - last >= 0.01 {
+                last = p;
+                set_progress(sv, p);
+            }
+        },
+        cancel,
+    );
+    let failed = match decoded {
+        Ok(()) => {
+            if let Some(part) = segmenter.finish() {
+                part_done(part);
+            }
+            false
+        }
+        Err(media_file::MediaError::Cancelled) => false,
+        Err(e) => {
+            cv_storage::diagnostic::log("file", &format!("cannot decode the file: {}", e.kind()));
+            true
+        }
+    };
+    let duration_ms = frames * 1000 / RATE;
     let my_voice = speakers.as_ref().and_then(SpeakerWorker::my_voice);
     speakers::settle_meeting(sv, id, &voices, my_voice);
-    let status = if saved_any || !cancel.load(Ordering::SeqCst) {
+    let cancelled = cancel.load(Ordering::SeqCst);
+    let status = if saved_any || (!cancelled && !failed) {
         MeetingStatus::Done
     } else {
         MeetingStatus::Failed
     };
-    finish(sv, id, duration_ms, status, false);
+    // A file that could not be read at all shows its error; one read in part keeps its lines.
+    finish(sv, id, duration_ms, status, failed && !saved_any);
     if status == MeetingStatus::Done {
         super::meeting::summarize_when_finished(sv, id);
     }
+}
+
+/// Transcribes one passage, trying a second time when the speech engine fails.
+fn transcribe(sv: &Services, samples: Vec<f32>) -> Option<Vec<cv_transcription::tokenizer::Word>> {
+    if let Ok(Ok(words)) = sv
+        .engine
+        .transcribe(samples.clone(), Priority::Background)
+        .recv()
+    {
+        return Some(words);
+    }
+    sv.engine
+        .transcribe(samples, Priority::Background)
+        .recv()
+        .ok()?
+        .ok()
 }
 
 fn finish(sv: &Services, id: MeetingId, duration_ms: u64, status: MeetingStatus, failed: bool) {
@@ -222,4 +233,91 @@ fn finish(sv: &Services, id: MeetingId, duration_ms: u64, status: MeetingStatus,
         });
     });
     sv.data_changed();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A spoken file (macOS `say`, 44.1 kHz, about 25 s with pauses) read piece by piece into a
+    /// new meeting. Needs the installed model:
+    /// `cargo test -p voicecraft transcribes_a_spoken_file -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "needs the installed speech model"]
+    fn transcribes_a_spoken_file() {
+        use crate::core::engine::Engine;
+        use cv_domain::app::SharedState;
+        use cv_domain::{Activity, Settings};
+        use cv_storage::{AppPaths, Storage};
+        use std::sync::RwLock;
+
+        let tmp = tempfile::tempdir().expect("tmp");
+        let file = tmp.path().join("cours.aiff");
+        let text = "Bonjour à tous. [[slnc 2000]] Aujourd'hui nous parlons de la photosynthèse. \
+            [[slnc 2000]] Les plantes transforment la lumière en énergie. [[slnc 2000]] \
+            La semaine prochaine, nous verrons la respiration cellulaire.";
+        assert!(
+            std::process::Command::new("say")
+                .args(["-v", "Thomas", "-o"])
+                .arg(&file)
+                .arg(text)
+                .status()
+                .expect("say")
+                .success()
+        );
+        let root = tmp.path().join("data");
+        let paths = AppPaths::new(&root);
+        paths.ensure_dirs().expect("dirs");
+        std::fs::remove_dir_all(paths.models()).expect("rm models");
+        std::os::unix::fs::symlink(
+            AppPaths::default_root().expect("home").models(),
+            paths.models(),
+        )
+        .expect("link models");
+        let storage = Arc::new(Storage::open(&paths).expect("db"));
+        let mut settings = Settings::default();
+        settings.meetings.auto_summary = false;
+        let activity = Activity::new();
+        let engine = Engine::spawn(activity.clone()).expect("engine");
+        let store = cv_models::ModelStore::new(paths.models());
+        engine
+            .load(store.dir(crate::core::model::spec_of(settings.transcription_model)))
+            .expect("model");
+        let (commands, _rx) = crate::core::command_channel();
+        let sv = Services {
+            storage: storage.clone(),
+            paths,
+            state: SharedState::default(),
+            settings: Arc::new(RwLock::new(settings)),
+            activity,
+            engine,
+            i18n: Arc::new(RwLock::new(
+                cv_i18n::I18n::new(cv_i18n::Lang::Fr).expect("i18n"),
+            )),
+            system_lang: cv_i18n::Lang::Fr,
+            repaint: Arc::new(|| {}),
+            commands,
+        };
+        run(&sv, &file, &AtomicBool::new(false));
+
+        let meetings = storage.list_meetings(None, 10, 0).expect("meetings");
+        assert_eq!(meetings.len(), 1);
+        let m = &meetings[0];
+        assert_eq!(m.status, MeetingStatus::Done);
+        let lines = storage.list_segments(m.id).expect("lines");
+        let all: String = lines
+            .iter()
+            .map(|l| format!("[{} ms] {}\n", l.start_ms, l.text))
+            .collect();
+        eprintln!("{all}");
+        let lower = all.to_lowercase();
+        assert!(lower.contains("photosynthèse"), "{all}");
+        assert!(lower.contains("respiration"), "{all}");
+        // Lines in order, the last one well after the start (times follow the file).
+        assert!(lines.windows(2).all(|w| w[0].start_ms <= w[1].start_ms));
+        assert!(lines.last().expect("line").start_ms > 6_000, "{all}");
+        let length = m.ended_at_ms.expect("end") - m.started_at_ms;
+        assert!((15_000..40_000).contains(&length), "length {length}");
+        assert!(sv.state.get().file_job.is_none());
+    }
 }

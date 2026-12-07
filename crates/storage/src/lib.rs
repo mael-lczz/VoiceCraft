@@ -16,7 +16,8 @@ mod settings_file;
 mod vocabulary;
 
 pub use backup::{
-    BACKUP_FORMAT_VERSION, BackupInfo, create_backup, inspect_backup, restore_backup,
+    BACKUP_FORMAT_VERSION, BackupInfo, create_backup, inspect_backup, prune_safety_copies,
+    restore_backup,
 };
 pub use chat::ChatMessage;
 pub use db::{MIGRATIONS, Storage};

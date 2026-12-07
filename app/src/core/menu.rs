@@ -98,6 +98,22 @@ pub fn install(sv: &Services) {
     shell::menubar_install(sv.t("app-name"), entries(sv), move |tag| {
         select(&handler_sv, tag)
     });
+    // ⌘Q goes through the same "Quit" as this menu (it asks first while a meeting records).
+    // The app menu appears once the window library runs: looked for a few times.
+    let _ = std::thread::Builder::new()
+        .name("cv-quit-menu".into())
+        .spawn(|| {
+            for _ in 0..10 {
+                let (tx, rx) = crossbeam_channel::bounded(1);
+                shell::on_main_later(move |mtm| {
+                    let _ = tx.send(shell::route_quit_item(mtm, QUIT));
+                });
+                if rx.recv().unwrap_or(false) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+        });
 }
 
 /// Rebuilds the menu (language change, meeting started or stopped, dictation state).

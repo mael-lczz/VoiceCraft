@@ -155,6 +155,43 @@ impl MenuTarget {
     }
 }
 
+thread_local! {
+    static QUIT_TARGET: RefCell<Option<Retained<MenuTarget>>> = const { RefCell::new(None) };
+}
+
+/// Makes the app menu's "Quit" (⌘Q) go through the menu-bar callback with `tag` instead of
+/// ending the app at once, so the app can ask first (a meeting recording…). Main thread only;
+/// returns whether such an item was found (the window library adds its menu once running).
+pub fn route_quit_item(mtm: MainThreadMarker, tag: isize) -> bool {
+    fn visit(menu: &NSMenu, target: &MenuTarget, tag: isize) -> bool {
+        let mut found = false;
+        for item in menu.itemArray().iter() {
+            if item.action() == Some(sel!(terminate:)) {
+                // SAFETY: the target is kept alive in QUIT_TARGET for the life of the app, and
+                // implements `menuAction:`.
+                unsafe {
+                    item.setTarget(Some(target));
+                    item.setAction(Some(sel!(menuAction:)));
+                }
+                item.setTag(tag);
+                found = true;
+            }
+            if let Some(sub) = item.submenu() {
+                found |= visit(&sub, target, tag);
+            }
+        }
+        found
+    }
+    let Some(main) = NSApplication::sharedApplication(mtm).mainMenu() else {
+        return false;
+    };
+    QUIT_TARGET.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let target = slot.get_or_insert_with(|| MenuTarget::new(mtm));
+        visit(&main, target, tag)
+    })
+}
+
 /// Identity of the menu-bar item, remembered by macOS (position, visibility).
 const STATUS_ITEM_NAME: &str = "VoiceCraft";
 

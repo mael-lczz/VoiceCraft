@@ -811,3 +811,27 @@ notes-tool-numbers = Liste numérotée
 notes-tool-tasks = Cases à cocher
 notes-tool-quote = Citation
 notes-tool-rule = Séparateur
+
+## Meeting alerts (pill: short; main window: full sentence)
+pill-alert-model-not-ready = Modèle vocal pas prêt : réunion non démarrée
+pill-alert-mic-lost = Micro coupé · reconnexion…
+pill-alert-mic-back = Micro de retour
+pill-alert-audio-not-saved = Le son n’est plus enregistré
+pill-alert-parts-missed =
+    { $count ->
+        [one] { $count } passage non transcrit
+       *[other] { $count } passages non transcrits
+    }
+meeting-alert-model-not-ready = La réunion n’a pas démarré : le modèle vocal n’est pas prêt. Terminez son téléchargement dans Réglages › Transcription, puis réessayez.
+meeting-alert-mic-lost = Le micro s’est coupé pendant la réunion. VoiceCraft le cherche à nouveau et reprend tout seul ; ce qui a été dit avant est gardé.
+meeting-alert-mic-back = Le micro fonctionne de nouveau : la réunion continue.
+meeting-alert-audio-not-saved = Le son de la réunion ne peut plus être gardé (disque plein ?). La transcription continue.
+meeting-alert-parts-missed =
+    { $count ->
+        [one] Un passage de la réunion n’a pas pu être transcrit. Si l’enregistrement est gardé, « Retranscrire » peut le rattraper.
+       *[other] { $count } passages de la réunion n’ont pas pu être transcrits. Si l’enregistrement est gardé, « Retranscrire » peut les rattraper.
+    }
+panel-mic-lost = Le micro s’est coupé : reconnexion en cours. Vérifiez qu’il est branché.
+quit-confirm-title = Une réunion est en cours d’enregistrement
+quit-confirm-body = VoiceCraft arrête la réunion, garde ce qui a été enregistré et termine la transcription avant de quitter.
+quit-confirm-yes = Arrêter et quitter

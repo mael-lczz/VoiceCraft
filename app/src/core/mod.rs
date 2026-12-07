@@ -166,24 +166,34 @@ impl Core {
         };
         core.start_permission_watch();
         core.calls.spawn(core.services.clone());
+        // Meetings the last run could not finish. Listed now, before any command is read, so a
+        // meeting started meanwhile is never taken for one of them.
+        let unfinished: Vec<cv_domain::MeetingId> = core
+            .services
+            .storage
+            .unfinished_meetings()
+            .map(|m| m.into_iter().map(|m| m.id).collect())
+            .unwrap_or_default();
+        if !unfinished.is_empty() {
+            let recover_sv = core.services.clone();
+            let _ = thread::Builder::new()
+                .name("cv-recover".into())
+                .spawn(move || {
+                    // The speech model is needed to finish them.
+                    while recover_sv.state.get().model != cv_domain::app::ModelState::Ready {
+                        thread::sleep(Duration::from_secs(1));
+                    }
+                    retranscribe::recover_unfinished(&recover_sv, &unfinished);
+                });
+        }
         // Old audio of failed dictations goes once it is past the limits.
         let paths = core.services.paths.clone();
         let prune_sv = core.services.clone();
         let _ = thread::Builder::new()
             .name("cv-prune".into())
             .spawn(move || {
-                // Meetings the last run could not finish are finished first (speech model needed).
-                if prune_sv
-                    .storage
-                    .unfinished_meetings()
-                    .is_ok_and(|m| !m.is_empty())
-                {
-                    while prune_sv.state.get().model != cv_domain::app::ModelState::Ready {
-                        thread::sleep(Duration::from_secs(1));
-                    }
-                    retranscribe::recover_unfinished(&prune_sv);
-                }
                 meeting::retitle_old_defaults(&prune_sv);
+                cv_storage::prune_safety_copies(&prune_sv.paths);
                 if recording::prune(&prune_sv) {
                     prune_sv.data_changed();
                 }
@@ -348,7 +358,22 @@ impl Core {
             }
             Command::ListAiModels(provider) => self.ai.list_models(sv, provider),
             Command::Quit => {
-                std::process::exit(0);
+                if sv.state.get().meeting.is_some() {
+                    // A meeting records: the main window asks first.
+                    sv.set_state(|s| {
+                        s.quit_confirm = true;
+                        s.focus_request = Some((cv_domain::app::FocusTarget::Main, now_ms()));
+                    });
+                    cv_platform_macos::shell::activate_app();
+                } else {
+                    std::process::exit(0);
+                }
+            }
+            Command::ConfirmQuit(quit) => {
+                sv.set_state(|s| s.quit_confirm = false);
+                if quit {
+                    self.stop_meeting_then_quit();
+                }
             }
             Command::Relaunch => {
                 // A tiny shell waits for this process to end, then reopens the bundle.
@@ -373,7 +398,18 @@ impl Core {
         let sv = &self.services;
         match cmd {
             Command::StartMeeting => {
+                use cv_domain::app::ModelState;
                 sv.set_state(|s| s.call_suggestion = None);
+                // Without the speech model nothing could be transcribed: say so instead of
+                // recording a meeting that stays empty. (While it loads, the parts wait for it.)
+                let model = sv.state.get().model;
+                if !matches!(
+                    model,
+                    ModelState::Ready | ModelState::Loading | ModelState::Unknown
+                ) {
+                    meeting::alert(sv, cv_domain::app::MeetingAlert::ModelNotReady);
+                    return;
+                }
                 if let Ok(mut slot) = self.meeting.lock()
                     && sv.state.get().meeting.is_none()
                 {
@@ -438,6 +474,36 @@ impl Core {
         }
     }
 }
+
+impl Core {
+    /// Stops the meeting, lets it save its recording and its last lines, then quits. Gives up
+    /// waiting after a while: what is left is finished at the next launch.
+    fn stop_meeting_then_quit(&self) {
+        if let Ok(mut slot) = self.meeting.lock()
+            && let Some(handle) = slot.take()
+        {
+            handle.stop();
+        }
+        let activity = self.services.activity.clone();
+        let spawned = thread::Builder::new()
+            .name("cv-quit".into())
+            .spawn(move || {
+                let started = std::time::Instant::now();
+                while activity.count(cv_domain::ActivityKind::Recording) > 0
+                    && started.elapsed() < QUIT_WAIT
+                {
+                    thread::sleep(Duration::from_millis(100));
+                }
+                std::process::exit(0);
+            });
+        if spawned.is_err() {
+            std::process::exit(0);
+        }
+    }
+}
+
+/// Longest wait for a meeting to finish when quitting.
+const QUIT_WAIT: Duration = Duration::from_secs(120);
 
 /// Applies the pill position and the Dock icon setting. A click on the Dock icon brings the
 /// main window back.

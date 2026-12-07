@@ -17,7 +17,7 @@ use cv_audio::capture::Recorder;
 use cv_audio::level::{is_speech_with, threshold_for};
 use cv_audio::resample::Resampler;
 use cv_audio::segment::{LiveSegment, LiveSegmenter};
-use cv_domain::app::{AiTask, Command, FocusTarget, LiveMeeting, Permission};
+use cv_domain::app::{AiTask, Command, FocusTarget, LiveMeeting, MeetingAlert, Permission};
 use cv_domain::{ActivityKind, AutoSummary, MeetingId, SegmentId};
 use cv_platform_macos::system_audio::SystemAudioTap;
 use cv_storage::diagnostic::log;
@@ -34,6 +34,18 @@ const RATE: usize = 16_000;
 const POLL: Duration = Duration::from_millis(50);
 /// How often a meeting checks whether System Audio Recording was granted meanwhile.
 const CHECK_PERMISSION: Duration = Duration::from_secs(2);
+/// A working microphone always sends sound (silence included): nothing for this long means it
+/// is gone.
+const MIC_SILENT: Duration = Duration::from_secs(3);
+/// How often a lost microphone is looked for again.
+const MIC_RETRY: Duration = Duration::from_secs(2);
+/// Times a passage is sent to the speech engine before it is given up.
+const TRIES: u8 = 2;
+
+/// Shows a meeting alert in the pill and the main window.
+pub fn alert(sv: &Services, alert: MeetingAlert) {
+    sv.set_state(|s| s.meeting_alert = Some((alert, now_ms())));
+}
 
 /// Handle to the running meeting (at most one).
 #[derive(Debug)]
@@ -58,6 +70,9 @@ struct Pending {
     start_ms: u64,
     end_ms: u64,
     rx: Receiver<TranscribeResult>,
+    /// A copy of the sound, to try again when the transcription fails.
+    samples: Vec<f32>,
+    tries: u8,
     /// Who spoke, when speakers are identified.
     speaker: Option<Receiver<Heard>>,
 }
@@ -112,6 +127,7 @@ pub fn start(sv: &Services) -> Option<MeetingHandle> {
             id,
             started_at_ms: started,
             mic_muted: false,
+            mic_lost: false,
             pending_segments: 0,
             capturing_system_audio: false,
         });
@@ -134,7 +150,8 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     let settings = sv.settings();
     let threshold = threshold_for(settings.dictation.sensitivity);
 
-    let mut mic = match Recorder::start(settings.dictation.microphone_uid.as_deref()) {
+    let mic_uid = settings.dictation.microphone_uid.clone();
+    let mut mic = match Recorder::start(mic_uid.as_deref()) {
         Ok(m) => Some(m),
         Err(e) => {
             log("meeting", &format!("microphone unavailable: {}", e.kind()));
@@ -142,6 +159,21 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         }
     };
     let mut mic_seg = segmenter(threshold);
+    // Frames of the microphone track so far, and when it last sent sound.
+    let mut mic_frames: u64 = 0;
+    let mut mic_heard = Instant::now();
+    let mut mic_retry = Instant::now();
+    let set_mic_lost = |lost: bool| {
+        sv.set_state(|s| {
+            if let Some(m) = s.meeting.as_mut() {
+                m.mic_lost = lost;
+            }
+        });
+    };
+    if mic.is_none() {
+        set_mic_lost(true);
+        alert(sv, MeetingAlert::MicLost);
+    }
     // Audio kept on disk (setting): stereo, microphone left, system audio right.
     let mut recorder = settings
         .meetings
@@ -150,7 +182,10 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         .flatten();
     if settings.meetings.keep_audio && recorder.is_none() {
         log("meeting", "the recording file could not be created");
+        alert(sv, MeetingAlert::AudioNotSaved);
     }
+    // Keeps the Mac awake while the meeting records and its end is transcribed.
+    let _awake = cv_platform_macos::power::KeepAwake::new("VoiceCraft: meeting recording");
 
     // Without the System Audio Recording permission a tap only delivers silence: ask for it
     // the first time, and (re)start the tap once it is granted.
@@ -191,6 +226,7 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     let mut voices = Voices::default();
     let speakers = SpeakerWorker::start(sv);
     let mut filter_echo = false;
+    let mut missed: u32 = 0;
     let queue = |pending: &mut Vec<Pending>, source: SegmentSource, seg: LiveSegment| {
         if !is_speech_with(&seg.samples, threshold) {
             return;
@@ -200,12 +236,16 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         let speaker = speakers
             .as_ref()
             .map(|worker| worker.identify(seg.samples.clone(), end_ms - start_ms, source));
-        let rx = sv.engine.transcribe(seg.samples, Priority::Background);
+        let rx = sv
+            .engine
+            .transcribe(seg.samples.clone(), Priority::Background);
         pending.push(Pending {
             source,
             start_ms,
             end_ms,
             rx,
+            samples: seg.samples,
+            tries: 1,
             speaker,
         });
     };
@@ -213,23 +253,54 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     loop {
         let stopping = stop.load(Ordering::SeqCst);
         let mut level = 0.0_f32;
-        if let Some(rec) = mic.as_mut()
-            && let Ok(new) = rec.poll()
-        {
-            // While the user dictates (push-to-talk works during a meeting), their words go
-            // to the dictation, not into the meeting transcript: the "Me" track is silenced.
-            let dictating = sv.activity.count(ActivityKind::Dictating) > 0;
-            let samples: Vec<f32> = if muted.load(Ordering::SeqCst) || dictating {
-                vec![0.0; new.len()]
-            } else {
-                new.to_vec()
-            };
-            level = level.max(cv_audio::level::rms(&samples));
-            if let Some(r) = recorder.as_mut() {
-                r.left(&samples);
+        if let Some(rec) = mic.as_mut() {
+            // The sound is handed over, not kept: a long meeting does not fill the memory.
+            let mut samples = rec.drain().unwrap_or_default();
+            if !samples.is_empty() {
+                mic_heard = Instant::now();
+                // While the user dictates (push-to-talk works during a meeting), their words go
+                // to the dictation, not into the meeting transcript: the "Me" track is silenced.
+                let dictating = sv.activity.count(ActivityKind::Dictating) > 0;
+                if muted.load(Ordering::SeqCst) || dictating {
+                    samples.fill(0.0);
+                }
+                level = level.max(cv_audio::level::rms(&samples));
+                mic_frames += samples.len() as u64;
+                if let Some(r) = recorder.as_mut() {
+                    r.left(&samples);
+                }
+                for seg in mic_seg.push(&samples) {
+                    queue(&mut pending, SegmentSource::Me, seg);
+                }
             }
-            for seg in mic_seg.push(&samples) {
-                queue(&mut pending, SegmentSource::Me, seg);
+            if rec.is_failed() || mic_heard.elapsed() >= MIC_SILENT {
+                // Unplugged, Bluetooth gone…: what was said so far is kept, then it is looked
+                // for again.
+                log("meeting", "the microphone stopped");
+                drop(mic.take());
+                if let Some(seg) = mic_seg.finish() {
+                    queue(&mut pending, SegmentSource::Me, seg);
+                }
+                set_mic_lost(true);
+                alert(sv, MeetingAlert::MicLost);
+                mic_retry = Instant::now();
+            }
+        } else if !stopping && mic_retry.elapsed() >= MIC_RETRY {
+            mic_retry = Instant::now();
+            // The chosen microphone, or the Mac's default one when it is not there.
+            if let Ok(rec) = Recorder::start(mic_uid.as_deref()) {
+                log("meeting", "the microphone is back");
+                // Silence for the time it was missing: what follows stays at the right time.
+                let now_frame = now_ms().saturating_sub(started) * RATE as u64 / 1000;
+                mic_frames = mic_frames.max(now_frame);
+                mic_seg.restart_at(mic_frames);
+                if let Some(r) = recorder.as_mut() {
+                    r.pad_left_to(mic_frames);
+                }
+                mic = Some(rec);
+                mic_heard = Instant::now();
+                set_mic_lost(false);
+                alert(sv, MeetingAlert::MicBack);
             }
         }
         if want_system && !tap_authorized && last_permission_check.elapsed() >= CHECK_PERMISSION {
@@ -257,8 +328,10 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
                 }
             }
         }
-        if let Some(r) = recorder.as_mut() {
-            r.flush_ready();
+        if let Some(r) = recorder.as_mut()
+            && r.flush_ready()
+        {
+            alert(sv, MeetingAlert::AudioNotSaved);
         }
         // Same 0–1 mapping as the dictation meter, for the pill's waveform.
         let meter = (level * 8.0).sqrt().min(1.0);
@@ -274,6 +347,7 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
             &mut pending,
             &mut recent,
             &mut voices,
+            &mut missed,
             filter_echo,
             false,
         );
@@ -298,16 +372,30 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         s.meeting_level = 0.0;
     });
     menu::refresh(sv);
-    collect(
-        sv,
-        id,
-        &tidy,
-        &mut pending,
-        &mut recent,
-        &mut voices,
-        filter_echo,
-        true,
-    );
+    // Passages that failed are tried again, so this may take more than one round.
+    while !pending.is_empty() {
+        collect(
+            sv,
+            id,
+            &tidy,
+            &mut pending,
+            &mut recent,
+            &mut voices,
+            &mut missed,
+            filter_echo,
+            true,
+        );
+    }
+    if missed > 0 {
+        log(
+            "meeting",
+            &format!(
+                "meeting {}: {missed} passages could not be transcribed",
+                id.0
+            ),
+        );
+        alert(sv, MeetingAlert::PartsMissed(missed));
+    }
     let my_voice = speakers.as_ref().and_then(SpeakerWorker::my_voice);
     speakers::settle_meeting(sv, id, &voices.spoken, my_voice);
     let _ = sv
@@ -428,6 +516,7 @@ fn collect(
     pending: &mut Vec<Pending>,
     recent: &mut Vec<Recent>,
     voices: &mut Voices,
+    missed: &mut u32,
     filter_echo: bool,
     wait: bool,
 ) {
@@ -507,7 +596,18 @@ fn collect(
                 }
                 false
             }
-            Some(Err(_)) => false,
+            Some(Err(_)) if p.tries < TRIES => {
+                // Tried once more (the speech engine may have been reloading).
+                p.tries += 1;
+                p.rx = sv
+                    .engine
+                    .transcribe(p.samples.clone(), Priority::Background);
+                true
+            }
+            Some(Err(_)) => {
+                *missed += 1;
+                false
+            }
         }
     });
     if let Some(latest) = recent.iter().map(|r| r.end_ms).max() {
@@ -601,6 +701,65 @@ mod tests {
     use cv_domain::{Activity, ProviderKind, Settings};
     use cv_storage::{AppPaths, Storage};
     use std::sync::RwLock;
+
+    #[test]
+    fn a_passage_that_cannot_be_transcribed_is_tried_again_then_counted() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let paths = AppPaths::new(tmp.path());
+        let storage = Arc::new(Storage::open(&paths).expect("db"));
+        let id = storage
+            .create_meeting(NewMeeting {
+                title: "M".into(),
+                started_at_ms: 0,
+            })
+            .expect("meeting");
+        let (commands, _rx) = crate::core::command_channel();
+        let activity = Activity::new();
+        // No speech model loaded: every transcription fails.
+        let sv = Services {
+            storage: storage.clone(),
+            paths,
+            state: SharedState::default(),
+            settings: Arc::new(RwLock::new(Settings::default())),
+            activity: activity.clone(),
+            engine: Engine::spawn(activity).expect("engine"),
+            i18n: Arc::new(RwLock::new(
+                cv_i18n::I18n::new(cv_i18n::Lang::Fr).expect("i18n"),
+            )),
+            system_lang: cv_i18n::Lang::Fr,
+            repaint: Arc::new(|| {}),
+            commands,
+        };
+        let samples = vec![0.1_f32; 16_000];
+        let mut pending = vec![Pending {
+            source: SegmentSource::Me,
+            start_ms: 0,
+            end_ms: 1000,
+            rx: sv.engine.transcribe(samples.clone(), Priority::Background),
+            samples,
+            tries: 1,
+            speaker: None,
+        }];
+        let tidy = Tidy::new(&sv);
+        let (mut recent, mut voices, mut missed) = (Vec::new(), Voices::default(), 0);
+        let mut rounds = 0;
+        while !pending.is_empty() {
+            rounds += 1;
+            collect(
+                &sv,
+                id,
+                &tidy,
+                &mut pending,
+                &mut recent,
+                &mut voices,
+                &mut missed,
+                false,
+                true,
+            );
+        }
+        assert_eq!((rounds, missed), (2, 1));
+        assert!(storage.list_segments(id).expect("lines").is_empty());
+    }
 
     #[test]
     fn no_automatic_summary_goes_online_before_the_user_agrees() {

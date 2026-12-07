@@ -240,7 +240,12 @@ pub struct StatsView {
     period: Period,
     stats: Stats,
     loaded: Option<(u64, Period)>,
+    /// Dictations and meetings at the last reload (they do not change with each meeting line).
+    loaded_data: Option<DataKey>,
 }
+
+/// Fingerprints of the dictations and the meetings, and the period shown.
+type DataKey = ((i64, i64, i64), (i64, i64, i64), Period);
 
 pub fn show(ui: &mut Ui, app: &mut CraftApp) {
     let mut view = std::mem::take(&mut app.stats);
@@ -275,7 +280,17 @@ impl StatsView {
     fn ui(&mut self, ui: &mut Ui, app: &mut CraftApp) {
         let t = theme::tokens(ui.ctx());
         if self.loaded != Some((app.state.data_version, self.period)) {
-            self.reload(app);
+            let storage = &app.shared.storage;
+            let key = storage
+                .history_fingerprint()
+                .ok()
+                .zip(storage.meetings_fingerprint().ok())
+                .map(|(h, m)| (h, m, self.period));
+            if key.is_none() || key != self.loaded_data {
+                self.reload(app);
+                self.loaded_data = key;
+            }
+            self.loaded = Some((app.state.data_version, self.period));
         }
         widgets::page_title(ui, &t, &app.t("title-stats"));
         ui.add_space(space::S);

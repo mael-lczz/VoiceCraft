@@ -16,6 +16,8 @@ use super::{Services, now_ms};
 
 /// How long a message stays visible.
 const NOTICE_MS: u64 = 2_200;
+/// How long a meeting alert stays visible.
+const ALERT_MS: u64 = 6_000;
 /// How long the check mark stays after pasting.
 const DONE_MS: u64 = 900;
 /// Refresh period: fast enough for a smooth waveform.
@@ -44,6 +46,18 @@ fn is_still(s: &LiveState, now: u64) -> bool {
             .as_ref()
             .is_none_or(|(_, at)| now.saturating_sub(*at) > NOTICE_MS)
         && s.call_suggestion.is_none()
+        && s.meeting_alert
+            .as_ref()
+            .is_none_or(|(_, at)| now.saturating_sub(*at) > ALERT_MS)
+}
+
+/// The pill's text for a meeting alert.
+fn alert_text(sv: &Services, alert: cv_domain::app::MeetingAlert) -> String {
+    let (key, _, count) = cv_ui::format::meeting_alert_keys(alert);
+    match count {
+        Some(n) => sv.t_args(key, &[("count", Arg::Num(f64::from(n)))]),
+        None => sv.t(key),
+    }
 }
 
 fn failure_key(kind: FailureKind) -> &'static str {
@@ -123,7 +137,24 @@ pub fn content(sv: &Services, s: &LiveState, now: u64) -> PillState {
     {
         return state;
     }
+    if let Some((alert, at)) = &s.meeting_alert
+        && now.saturating_sub(*at) < ALERT_MS
+    {
+        return PillState::Message {
+            text: alert_text(sv, *alert),
+            error: *alert != cv_domain::app::MeetingAlert::MicBack,
+            shake: false,
+        };
+    }
     if let Some(m) = &s.meeting {
+        if m.mic_lost {
+            // Stays visible as long as the microphone is missing.
+            return PillState::Message {
+                text: alert_text(sv, cv_domain::app::MeetingAlert::MicLost),
+                error: true,
+                shake: false,
+            };
+        }
         return PillState::Meeting {
             label: sv.t_args(
                 "pill-meeting",

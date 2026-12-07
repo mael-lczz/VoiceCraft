@@ -12,6 +12,7 @@ pub mod pdf;
 pub mod permissions;
 pub mod pill;
 pub mod player;
+pub mod power;
 pub mod shell;
 pub mod spaces;
 pub mod sparkle;
