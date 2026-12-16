@@ -23,4 +23,6 @@ Questions asked and the answers given, and the points the speaker flagged as imp
 ## To do
 Readings, exercises, deadlines or instructions announced. Write "None" if there are none.
 
+Speakers: each line of the transcript starts with who is speaking. "Person 1", "Person 2", "Them", "Me" or "Recording" are labels added automatically, not names: never write them. Name someone only when their name is said or appears in the notes and it is clear who it belongs to. Otherwise, write without naming: "the teacher", "the speaker", "a student", "a question from the room".
+
 Rules: stay faithful to the content, do not add outside knowledge and do not invent anything. If a passage is inaudible or unclear, say so rather than guess.

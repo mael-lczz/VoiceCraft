@@ -38,7 +38,7 @@ settings-tab-meetings = Réunions
 settings-tab-prompts = Prompts
 settings-tab-data = Mes données
 settings-tab-permissions = Autorisations
-settings-tab-mcp = MCP
+settings-tab-ai = IA et MCP
 mcp-intro = Les apps d'IA qui parlent le protocole MCP (Claude, ChatGPT, certains éditeurs) peuvent lire vos réunions quand vous le leur demandez, par exemple : « Résume mes cours de chimie de la semaine ».
 mcp-enabled = Autoriser les apps d'IA à lire VoiceCraft
 mcp-enabled-hint = Titres, résumés, notes et transcriptions des réunions. VoiceCraft ne fait que lire : rien n'est modifié, et ni l'audio ni vos chats avec l'IA ne sont partagés. Ce qu'une app lit part chez son fournisseur (Anthropic pour Claude, OpenAI pour ChatGPT…).
@@ -166,7 +166,7 @@ settings-ai-cleanup = Mettre au propre avec l’IA
 settings-ai-cleanup-hint = Après chaque dictée, l’IA relit le texte avant qu’il soit collé : elle retire les « euh » et les répétitions, corrige la ponctuation et adapte le ton à l’app.
 settings-ai-cleanup-how-title = Comment ça marche
 settings-ai-cleanup-how = 1. Vous dictez : le texte est d’abord transcrit sur votre Mac, comme d’habitude.
-    2. Ce texte est envoyé à { $provider } (le fournisseur choisi dans Réglages › Réunions), avec le ton prévu pour l’app où vous écrivez.
+    2. Ce texte est envoyé à { $provider } (le fournisseur choisi plus haut), avec le ton prévu pour l’app où vous écrivez.
     3. La version corrigée est collée. Cela ajoute en général une à trois secondes.
     Si l’IA ne répond pas dans les 8 secondes, ou si sa réponse change trop le texte, c’est votre texte d’origine qui est collé.
     Avec un service en ligne (Claude, ChatGPT, Mistral), le texte dicté quitte votre Mac ; avec Ollama, tout reste en local.
@@ -301,6 +301,8 @@ settings-identify-speakers-hint = Sépare les voix en « Personne 1 », « Perso
 settings-detect-calls-hint = Quand une app d’appel (Zoom, Teams, Meet dans le navigateur…) utilise le micro, la pilule propose d’enregistrer. Rien ne démarre sans votre clic.
 pill-meeting = Réunion · { $time }
 pill-meeting-hint = Ouvre la fenêtre de la réunion. L'enregistrement continue.
+pill-meeting-paused = Réunion en pause · { $time }
+pill-meeting-paused-hint = Ouvre la fenêtre de la réunion, pour la reprendre.
 
 ## Menu bar
 menu-open = Ouvrir VoiceCraft
@@ -334,9 +336,9 @@ prompt-name-ask-default = Réponse par défaut
 ## Shared formats and AI errors
 date-format = %d/%m/%Y
 time-format = %H:%M
-ai-error-offline = Impossible de joindre le fournisseur d’IA — vérifiez Réglages › Réunions.
+ai-error-offline = Impossible de joindre le fournisseur d’IA — vérifiez Réglages › IA et MCP.
 ai-error-auth = Clé d’API refusée : vérifiez-la ou enregistrez-en une nouvelle.
-ai-error-model-not-found = Le fournisseur d’IA ne connaît pas ce modèle — vérifiez Réglages › Réunions.
+ai-error-model-not-found = Le fournisseur d’IA ne connaît pas ce modèle — vérifiez Réglages › IA et MCP.
 ai-error-rate-limited = Le fournisseur d’IA limite les requêtes. Réessayez dans un instant.
 ai-error-other = La requête à l’IA a échoué. Réessayez.
 
@@ -380,6 +382,7 @@ meetings-start = Démarrer une réunion
 meetings-open = Ouvrir
 meetings-open-live = Ouvrir
 meetings-recording = Enregistrement · { $time }
+meetings-paused = En pause · { $time }
 meetings-search-hint = Rechercher dans les réunions
 meetings-empty = Aucune réunion pour l’instant.
 meetings-empty-search = Aucune réunion ne correspond à cette recherche.
@@ -487,6 +490,10 @@ meetings-live-pending =
 meetings-live-mute = Couper le micro
 meetings-live-unmute = Réactiver le micro
 meetings-live-stop = Arrêter la réunion
+meetings-live-pause = Mettre en pause
+meetings-live-resume = Reprendre
+meetings-live-paused = En pause
+meetings-live-paused-note = Rien n’est enregistré et le micro est libéré. Vous pouvez fermer l’ordinateur : la réunion reprendra là où elle s’est arrêtée quand vous cliquerez sur « Reprendre ».
 meetings-live-note = Fermer les fenêtres n’arrête pas l’enregistrement. Utilisez « Arrêter la réunion » pour le terminer.
 
 ## Floating meeting panel
@@ -602,7 +609,7 @@ auto-summary-allow-now = Autoriser et résumer
 auto-summary-refuse = Non, seulement quand je le demande
 auto-summary-allowed = Envoi automatique autorisé vers { $service }. Désactivez l'option pour retirer votre accord.
 settings-auto-summary = Résumé à la fin de la réunion
-settings-auto-summary-hint = Quand une réunion ou un fichier transcrit est terminé, le résumé s'écrit tout seul avec le fournisseur d'IA ci-dessous.
+settings-auto-summary-hint = Quand une réunion ou un fichier transcrit est terminé, le résumé s'écrit tout seul avec le fournisseur d'IA choisi plus haut.
 settings-light-cleanup = Nettoyage léger
 settings-light-cleanup-hint = Retire les hésitations (« euh », « heu ») et les mots répétés par erreur, en français et en anglais.
 settings-voice-commands = Commandes vocales (anglais)
@@ -638,6 +645,18 @@ settings-provider-mistral-desc = Modèles de Mistral AI, hébergés en Europe. I
 settings-provider-ollama-desc = Modèles exécutés sur ce Mac avec Ollama. Rien ne quitte votre ordinateur.
 settings-provider-openai-desc = Autre service compatible OpenAI : indiquez son adresse, un modèle et une clé.
 settings-model-other = Autre modèle…
+settings-model-main = Modèle principal
+settings-task-models = Modèle pour chaque tâche
+settings-task-models-hint = Chaque tâche utilise le modèle principal, sauf si vous en choisissez un autre. Par exemple, un modèle rapide pour les dictées et un plus puissant pour les résumés.
+settings-task-model-dictation = Mise au propre des dictées
+settings-task-model-summary = Résumés et fusions de réunions
+settings-task-model-chat = Questions sur les réunions
+settings-task-model-main = Modèle principal
+settings-task-model-main-named = Modèle principal ({ $model })
+settings-ai-dictation = Mise au propre des dictées
+settings-ai-summaries = Résumés de réunion
+settings-ai-mcp = Accès des apps d’IA (MCP)
+settings-ai-cleanup-moved = La mise au propre des dictées avec l’IA se règle dans l’onglet « IA et MCP ».
 settings-models-loading = Chargement des modèles…
 settings-models-refresh = Actualiser
 settings-test = Tester

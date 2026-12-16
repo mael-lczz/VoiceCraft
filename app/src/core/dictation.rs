@@ -522,7 +522,7 @@ impl Worker {
             return None;
         }
         let req = cv_llm::dictation_cleanup_request(text, style, category);
-        let provider = super::ai::provider(&self.sv);
+        let provider = super::ai::provider(&self.sv, cv_domain::AiJob::Dictation);
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = crossbeam_channel::bounded(1);
         let worker_cancel = cancel.clone();

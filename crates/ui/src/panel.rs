@@ -10,8 +10,8 @@ use egui::{Context, Frame, Margin, RichText, Ui, ViewportBuilder, ViewportId};
 
 use crate::app::{CraftApp, Section};
 use crate::theme::{self, Tokens, size, space};
-use crate::views::meetings::export::{elapsed_secs, format_clock, now_unix_ms};
-use crate::widgets;
+use crate::views::meetings::export::{format_clock, now_unix_ms};
+use crate::widgets::{self, TagKind};
 
 const PANEL_SIZE: [f32; 2] = [430.0, 600.0];
 /// Font size of the timer.
@@ -75,6 +75,7 @@ impl PanelState {
 enum PanelAction {
     Stop,
     SetMuted(bool),
+    SetPaused(bool),
     OpenMeeting,
     AllMeetings,
     Closed,
@@ -196,6 +197,7 @@ impl CraftApp {
                 log_windows("stop from the panel: main window brought back");
             }
             PanelAction::SetMuted(muted) => self.send(Command::SetMeetingMicMuted(muted)),
+            PanelAction::SetPaused(paused) => self.send(Command::SetMeetingPaused(paused)),
             PanelAction::Closed => self.panel.close_for(id),
             PanelAction::AllowSystemAudio => {
                 if self.state.system_audio_permission == Permission::NotAsked {
@@ -245,8 +247,11 @@ fn draw(
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = space::S;
             header(ui, app, t, live);
+            paused_note(ui, app, t, live);
             mic_lost_warning(ui, app, t, live);
-            system_audio_warning(ui, app, t, live, actions);
+            if !live.is_paused() {
+                system_audio_warning(ui, app, t, live, actions);
+            }
             let labels = [
                 app.t("panel-tab-transcript"),
                 app.t("panel-tab-notes"),
@@ -302,16 +307,23 @@ fn panel_chat(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &LiveMeeting) {
     app.panel.chat_box = chat_box;
 }
 
-/// Live dot and timer on one line, pending segments as a small tag below.
+/// Live dot and timer on one line (a "Paused" tag and a still timer while paused), pending
+/// segments as a small tag below.
 fn header(ui: &mut Ui, app: &CraftApp, t: &Tokens, live: &LiveMeeting) {
     ui.horizontal(|ui| {
-        let secs = elapsed_secs(live.started_at_ms, now_unix_ms());
-        widgets::blink_dot(ui, t, secs.is_multiple_of(2));
+        let secs = live.elapsed_ms(now_unix_ms()) / 1000;
+        let paused = live.is_paused();
+        if !paused {
+            widgets::blink_dot(ui, t, secs.is_multiple_of(2));
+        }
         ui.label(
             RichText::new(format_clock(secs))
                 .font(egui::FontId::new(TIMER_SIZE, theme::serif()))
-                .color(t.danger_text),
+                .color(if paused { t.muted } else { t.danger_text }),
         );
+        if paused {
+            widgets::tag(ui, t, &app.t("meetings-live-paused"), TagKind::Sun);
+        }
     });
     if live.pending_segments > 0 {
         let text = app.t_args(
@@ -320,6 +332,29 @@ fn header(ui: &mut Ui, app: &CraftApp, t: &Tokens, live: &LiveMeeting) {
         );
         ui.add(egui::Label::new(widgets::small_muted(t, text)).wrap());
     }
+}
+
+/// Shown while the meeting is paused: nothing is recorded, the computer can be closed.
+fn paused_note(ui: &mut Ui, app: &CraftApp, t: &Tokens, live: &LiveMeeting) {
+    if !live.is_paused() {
+        return;
+    }
+    Frame::new()
+        .fill(t.sun)
+        .corner_radius(14)
+        .inner_margin(Margin::same(space::S as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(app.t("meetings-live-paused-note"))
+                        .size(size::SMALL)
+                        .color(t.ink),
+                )
+                .wrap(),
+            );
+        });
+    ui.add_space(space::XS);
 }
 
 /// Shown while the microphone is gone (the meeting looks for it again).
@@ -379,7 +414,7 @@ fn system_audio_warning(
         });
 }
 
-/// Two equal pill buttons on one row, then two full-width buttons.
+/// Mute and Pause on one row, then Stop, then two full-width buttons.
 fn controls(
     ui: &mut Ui,
     app: &CraftApp,
@@ -393,9 +428,16 @@ fn controls(
     } else {
         app.t("meetings-live-mute")
     };
+    let paused = live.is_paused();
+    let (pause_label, pause_icon) = if paused {
+        (app.t("meetings-live-resume"), crate::icons::Icon::Play)
+    } else {
+        (app.t("meetings-live-pause"), crate::icons::Icon::Pause)
+    };
     ui.columns(2, |columns| {
         if columns[0]
-            .add(
+            .add_enabled(
+                !paused,
                 widgets::secondary_button(t, &toggle)
                     .small()
                     .icon(if live.mic_muted {
@@ -411,16 +453,27 @@ fn controls(
         }
         if columns[1]
             .add(
-                widgets::danger_button(t, &app.t("panel-stop"))
-                    .icon(crate::icons::Icon::Stop)
+                widgets::secondary_button(t, &pause_label)
                     .small()
+                    .icon(pause_icon)
                     .fill(),
             )
             .clicked()
         {
-            actions.push(PanelAction::Stop);
+            actions.push(PanelAction::SetPaused(!paused));
         }
     });
+    if ui
+        .add(
+            widgets::danger_button(t, &app.t("panel-stop"))
+                .icon(crate::icons::Icon::Stop)
+                .small()
+                .fill(),
+        )
+        .clicked()
+    {
+        actions.push(PanelAction::Stop);
+    }
     if ui
         .add(
             widgets::primary_button(t, &app.t("panel-open"))
@@ -523,6 +576,11 @@ pub fn show_preview(ui: &mut Ui, app: &mut CraftApp) {
         pending_segments: 1,
         // Shows the "only your microphone" warning, to check its layout.
         capturing_system_audio: std::env::var_os("VOICECRAFT_PREVIEW_NO_SYSTEM_AUDIO").is_none(),
+        paused_ms: 0,
+        // VOICECRAFT_PREVIEW_PAUSED=1 shows a paused meeting.
+        paused_since_ms: std::env::var_os("VOICECRAFT_PREVIEW_PAUSED")
+            .is_some()
+            .then(|| now_unix_ms().saturating_sub(4_000)),
     };
     // VOICECRAFT_PREVIEW_PANEL=notes shows the notes tab.
     if std::env::var("VOICECRAFT_PREVIEW_PANEL").as_deref() == Ok("notes") {

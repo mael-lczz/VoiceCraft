@@ -64,9 +64,9 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
     languages(ui, app, t);
 }
 
-/// Smarter dictation: numbers, AI clean-up with a style per kind of app, Enter, volume.
+/// Smarter dictation: live preview, numbers, Enter, volume (the AI clean-up is in AI and MCP).
 fn smart(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
-    use cv_domain::settings::{AppCategory, PressEnter, WritingStyle};
+    use cv_domain::settings::PressEnter;
     let label = app.t("settings-live-preview");
     super::toggle(
         ui,
@@ -89,61 +89,8 @@ fn smart(ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
         },
     );
     super::switch_hint(ui, &app.t("settings-numbers-to-digits-hint"));
-    let label = app.t("settings-ai-cleanup");
-    super::toggle(
-        ui,
-        app,
-        &label,
-        |s| s.dictation.ai_cleanup,
-        |s, v| {
-            s.dictation.ai_cleanup = v;
-        },
-    );
-    super::switch_hint(ui, &app.t("settings-ai-cleanup-hint"));
-    if app.settings.dictation.ai_cleanup {
-        ui.add_space(space::S);
-        let provider = app.t(super::meetings::provider_name_key(app.settings.ai.provider));
-        widgets::card_filled(ui, t, t.lilac, |ui| {
-            ui.label(
-                egui::RichText::new(app.t("settings-ai-cleanup-how-title"))
-                    .family(crate::theme::semibold())
-                    .color(t.ink),
-            );
-            ui.add_space(space::XS);
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(
-                        app.t_args("settings-ai-cleanup-how", &[("provider", provider.into())]),
-                    )
-                    .color(t.ink),
-                )
-                .wrap(),
-            );
-        });
-        ui.add_space(space::S);
-        let styles = [
-            (WritingStyle::Natural, app.t("settings-style-natural")),
-            (WritingStyle::Formal, app.t("settings-style-formal")),
-            (WritingStyle::Casual, app.t("settings-style-casual")),
-        ];
-        for category in AppCategory::ALL {
-            let (name_key, apps_key) = match category {
-                AppCategory::Email => ("settings-apps-email", "settings-apps-email-list"),
-                AppCategory::Chat => ("settings-apps-chat", "settings-apps-chat-list"),
-                AppCategory::Notes => ("settings-apps-notes", "settings-apps-notes-list"),
-                AppCategory::Code => ("settings-apps-code", "settings-apps-code-list"),
-                AppCategory::Other => ("settings-apps-other", "settings-apps-other-list"),
-            };
-            let (name, apps) = (app.t(name_key), app.t(apps_key));
-            let current = app.settings.dictation.app_styles.get(category);
-            let chosen = widgets::form_row(ui, t, &name, Some(&apps), |ui, _| {
-                widgets::dropdown(ui, ("app-style", category as u8), &name, &current, &styles)
-            });
-            if let Some(style) = chosen {
-                app.edit_settings(|s| s.dictation.app_styles.set(category, style));
-            }
-        }
-    }
+    ui.add(egui::Label::new(widgets::small_muted(t, app.t("settings-ai-cleanup-moved"))).wrap());
+    ui.add_space(space::S);
     ui.add_space(space::S);
     let enter_label = app.t("settings-press-enter");
     let enter_options = [

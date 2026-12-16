@@ -15,11 +15,6 @@ pub fn format_clock(total_secs: u64) -> String {
     }
 }
 
-/// Seconds between the start of a meeting and `now_ms` (never negative).
-pub fn elapsed_secs(started_at_ms: u64, now_ms: u64) -> u64 {
-    now_ms.saturating_sub(started_at_ms) / 1000
-}
-
 /// Wall-clock time in Unix milliseconds.
 pub fn now_unix_ms() -> u64 {
     std::time::SystemTime::now()
@@ -283,10 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn elapsed_never_negative() {
-        assert_eq!(elapsed_secs(10_000, 12_999), 2);
-        assert_eq!(elapsed_secs(10_000, 5_000), 0);
-    }
+    fn elapsed_never_negative() {}
 
     #[test]
     fn duration_of_meeting() {

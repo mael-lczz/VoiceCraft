@@ -458,11 +458,55 @@ impl ProviderKind {
     ];
 }
 
+/// Jobs that can each use their own model of the chosen provider.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AiJob {
+    /// Tidying a dictation.
+    Dictation,
+    /// Meeting summaries and merges.
+    Summary,
+    /// Questions about meetings (chat).
+    Chat,
+}
+
+impl AiJob {
+    pub const ALL: [Self; 3] = [Self::Dictation, Self::Summary, Self::Chat];
+}
+
+/// The model of each job; an empty name means the provider's main model.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TaskModels {
+    pub dictation: String,
+    pub summary: String,
+    pub chat: String,
+}
+
+impl TaskModels {
+    pub fn get(&self, job: AiJob) -> &str {
+        match job {
+            AiJob::Dictation => &self.dictation,
+            AiJob::Summary => &self.summary,
+            AiJob::Chat => &self.chat,
+        }
+    }
+
+    pub fn get_mut(&mut self, job: AiJob) -> &mut String {
+        match job {
+            AiJob::Dictation => &mut self.dictation,
+            AiJob::Summary => &mut self.summary,
+            AiJob::Chat => &mut self.chat,
+        }
+    }
+}
+
 /// A hosted provider where the user only picks a model and pastes an API key.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CloudSettings {
     pub model: String,
+    /// Models chosen for some jobs (Settings › AI and MCP).
+    pub tasks: TaskModels,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -470,6 +514,7 @@ pub struct CloudSettings {
 pub struct OllamaSettings {
     pub base_url: String,
     pub model: String,
+    pub tasks: TaskModels,
 }
 
 impl Default for OllamaSettings {
@@ -477,6 +522,7 @@ impl Default for OllamaSettings {
         Self {
             base_url: "http://127.0.0.1:11434".to_owned(),
             model: String::new(),
+            tasks: TaskModels::default(),
         }
     }
 }
@@ -488,6 +534,7 @@ pub struct OpenAiSettings {
     pub model: String,
     /// Keychain account holding the API key (the key itself is never stored here).
     pub keychain_account: String,
+    pub tasks: TaskModels,
 }
 
 impl Default for OpenAiSettings {
@@ -496,6 +543,7 @@ impl Default for OpenAiSettings {
             base_url: String::new(),
             model: String::new(),
             keychain_account: "openai-compatible".to_owned(),
+            tasks: TaskModels::default(),
         }
     }
 }
@@ -525,11 +573,13 @@ impl Default for AiSettings {
             openai: OpenAiSettings::default(),
             anthropic: CloudSettings {
                 model: DEFAULT_ANTHROPIC_MODEL.to_owned(),
+                tasks: TaskModels::default(),
             },
             // OpenAI model names change often: the user picks one from the live list.
             openai_cloud: CloudSettings::default(),
             mistral: CloudSettings {
                 model: DEFAULT_MISTRAL_MODEL.to_owned(),
+                tasks: TaskModels::default(),
             },
         }
     }
@@ -669,6 +719,67 @@ pub enum AutoSummary {
 }
 
 impl AiSettings {
+    /// Main model of a provider.
+    pub fn model(&self, kind: ProviderKind) -> &str {
+        match kind {
+            ProviderKind::Anthropic => &self.anthropic.model,
+            ProviderKind::OpenAi => &self.openai_cloud.model,
+            ProviderKind::Mistral => &self.mistral.model,
+            ProviderKind::Ollama => &self.ollama.model,
+            ProviderKind::OpenAiCompatible => &self.openai.model,
+        }
+    }
+
+    pub fn model_mut(&mut self, kind: ProviderKind) -> &mut String {
+        match kind {
+            ProviderKind::Anthropic => &mut self.anthropic.model,
+            ProviderKind::OpenAi => &mut self.openai_cloud.model,
+            ProviderKind::Mistral => &mut self.mistral.model,
+            ProviderKind::Ollama => &mut self.ollama.model,
+            ProviderKind::OpenAiCompatible => &mut self.openai.model,
+        }
+    }
+
+    /// Models chosen per job for a provider.
+    pub fn task_models(&self, kind: ProviderKind) -> &TaskModels {
+        match kind {
+            ProviderKind::Anthropic => &self.anthropic.tasks,
+            ProviderKind::OpenAi => &self.openai_cloud.tasks,
+            ProviderKind::Mistral => &self.mistral.tasks,
+            ProviderKind::Ollama => &self.ollama.tasks,
+            ProviderKind::OpenAiCompatible => &self.openai.tasks,
+        }
+    }
+
+    pub fn task_models_mut(&mut self, kind: ProviderKind) -> &mut TaskModels {
+        match kind {
+            ProviderKind::Anthropic => &mut self.anthropic.tasks,
+            ProviderKind::OpenAi => &mut self.openai_cloud.tasks,
+            ProviderKind::Mistral => &mut self.mistral.tasks,
+            ProviderKind::Ollama => &mut self.ollama.tasks,
+            ProviderKind::OpenAiCompatible => &mut self.openai.tasks,
+        }
+    }
+
+    /// The model the current provider uses for `job`: the one chosen for it, else the main one.
+    pub fn model_for(&self, job: AiJob) -> &str {
+        let chosen = self.task_models(self.provider).get(job).trim();
+        if chosen.is_empty() {
+            self.model(self.provider)
+        } else {
+            chosen
+        }
+    }
+
+    /// These settings with the main model of the current provider replaced by the one chosen
+    /// for `job`.
+    pub fn for_job(&self, job: AiJob) -> Self {
+        let mut ai = self.clone();
+        let model = self.model_for(job).to_owned();
+        *ai.model_mut(self.provider) = model;
+        ai
+    }
+
     /// The online service that receives the text with the current provider (a provider name or
     /// the host of an address); `None` when the text stays on this Mac.
     pub fn online_service(&self) -> Option<String> {
@@ -899,6 +1010,29 @@ mod tests {
         assert_eq!(s.ai, AiSettings::default());
         let empty: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(empty, Settings::default());
+    }
+
+    #[test]
+    fn each_job_uses_its_model_or_the_main_one() {
+        let mut ai = AiSettings {
+            provider: ProviderKind::Mistral,
+            ..AiSettings::default()
+        };
+        ai.mistral.model = "mistral-medium-latest".into();
+        ai.mistral.tasks.summary = "mistral-large-latest".into();
+        // Another provider's choices do not apply.
+        ai.anthropic.tasks.dictation = "claude-haiku-5-5".into();
+        assert_eq!(ai.model_for(AiJob::Summary), "mistral-large-latest");
+        assert_eq!(ai.model_for(AiJob::Dictation), "mistral-medium-latest");
+        assert_eq!(ai.model_for(AiJob::Chat), "mistral-medium-latest");
+        let summary = ai.for_job(AiJob::Summary);
+        assert_eq!(summary.mistral.model, "mistral-large-latest");
+        assert_eq!(ai.for_job(AiJob::Chat), ai);
+        // Settings written before 0.6.2 have no per-job models.
+        let old: AiSettings =
+            serde_json::from_str(r#"{"provider":"mistral","mistral":{"model":"m"}}"#).unwrap();
+        assert_eq!(old.mistral.tasks, TaskModels::default());
+        assert_eq!(old.model_for(AiJob::Summary), "m");
     }
 
     #[test]

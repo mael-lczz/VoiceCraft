@@ -155,11 +155,16 @@ pub fn content(sv: &Services, s: &LiveState, now: u64) -> PillState {
                 shake: false,
             };
         }
+        let time = Arg::from(elapsed(0, m.elapsed_ms(now)));
+        if m.is_paused() {
+            return PillState::Meeting {
+                label: sv.t_args("pill-meeting-paused", &[("time", time)]),
+                hint: sv.t("pill-meeting-paused-hint"),
+                level: 0.0,
+            };
+        }
         return PillState::Meeting {
-            label: sv.t_args(
-                "pill-meeting",
-                &[("time", Arg::from(elapsed(m.started_at_ms, now)))],
-            ),
+            label: sv.t_args("pill-meeting", &[("time", time)]),
             hint: sv.t("pill-meeting-hint"),
             level: s.meeting_level,
         };

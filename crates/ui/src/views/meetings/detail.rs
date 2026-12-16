@@ -11,7 +11,7 @@ use cv_storage::{ChatMessage, Meeting, MeetingStatus, Prompt, PromptKind, Segmen
 use egui::text::{LayoutJob, TextFormat};
 use egui::{FontId, Id, RichText, ScrollArea, TextEdit, Ui};
 
-use super::export::{self, ExportLabels, elapsed_secs, format_clock};
+use super::export::{self, ExportLabels, format_clock};
 use super::pdf::{PdfPart, file_name_ext, meeting_pdf};
 use super::{audio, chat, display_title, meta_line};
 use crate::app::CraftApp;
@@ -367,15 +367,24 @@ fn chat_section(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, st: &mut DetailStat
 fn live_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &cv_domain::app::LiveMeeting) {
     widgets::section_header(ui, t, &app.t("meetings-live-title"));
     widgets::card(ui, t, |ui| {
-        let secs = elapsed_secs(live.started_at_ms, export::now_unix_ms());
+        let secs = live.elapsed_ms(export::now_unix_ms()) / 1000;
+        let paused = live.is_paused();
         ui.horizontal(|ui| {
-            widgets::pulse_dot(ui, t);
+            if !paused {
+                widgets::pulse_dot(ui, t);
+            }
             ui.label(
                 RichText::new(format_clock(secs))
                     .font(FontId::new(size::DISPLAY + 8.0, theme::serif()))
-                    .color(t.danger_text),
+                    .color(if paused { t.muted } else { t.danger_text }),
             );
+            if paused {
+                widgets::tag(ui, t, &app.t("meetings-live-paused"), widgets::TagKind::Sun);
+            }
         });
+        if paused {
+            ui.add(egui::Label::new(app.t("meetings-live-paused-note")).wrap());
+        }
         let mic = if live.mic_muted {
             app.t("meetings-live-mic-off")
         } else {
@@ -408,10 +417,24 @@ fn live_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &cv_domain::app:
                 crate::icons::Icon::MicOff
             };
             if ui
-                .add(widgets::secondary_button(t, &toggle).icon(mic_icon))
+                .add_enabled(
+                    !paused,
+                    widgets::secondary_button(t, &toggle).icon(mic_icon),
+                )
                 .clicked()
             {
                 app.send(Command::SetMeetingMicMuted(!live.mic_muted));
+            }
+            let (pause_label, pause_icon) = if paused {
+                (app.t("meetings-live-resume"), crate::icons::Icon::Play)
+            } else {
+                (app.t("meetings-live-pause"), crate::icons::Icon::Pause)
+            };
+            if ui
+                .add(widgets::secondary_button(t, &pause_label).icon(pause_icon))
+                .clicked()
+            {
+                app.send(Command::SetMeetingPaused(!paused));
             }
             if ui
                 .add(

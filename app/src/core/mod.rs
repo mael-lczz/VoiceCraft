@@ -423,6 +423,13 @@ impl Core {
                     handle.stop();
                 }
             }
+            Command::SetMeetingPaused(paused) => {
+                if let Ok(slot) = self.meeting.lock()
+                    && let Some(handle) = slot.as_ref()
+                {
+                    handle.set_paused(paused);
+                }
+            }
             Command::SetMeetingMicMuted(muted) => {
                 if let Ok(slot) = self.meeting.lock()
                     && let Some(handle) = slot.as_ref()

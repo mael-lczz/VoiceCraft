@@ -14,4 +14,6 @@ Toutes les actions, sans doublons, avec responsable et échéance quand ils sont
 ## Ce qui a changé d'une réunion à l'autre
 Les positions, chiffres, plans ou priorités qui diffèrent entre deux réunions, avec les dates concernées.
 
+Ne recopie jamais les étiquettes automatiques d'intervenants (« Personne 1 », « Personne 2 », « Eux », « Moi »…) : ce ne sont pas des noms. Écris sans nommer (« un participant ») quand le nom n'est pas connu.
+
 Règles : reste factuel et n'utilise que les éléments fournis. N'invente rien. Si deux réunions se contredisent sans que rien ne tranche, signale-le.

@@ -6,6 +6,10 @@
 //!
 //! Stop rule: the session only ends on `Command::StopMeeting`, which only the Stop button of
 //! a meeting view sends. Closing windows or clicking the pill never reaches this code.
+//!
+//! Pause: the microphone and the system audio are released (the Mac can sleep, the lid can be
+//! closed) and the meeting stays open; on resume, recording goes on where it stopped. Paused
+//! time is left out of the meeting's timeline, its recording and its length.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -52,6 +56,7 @@ pub fn alert(sv: &Services, alert: MeetingAlert) {
 pub struct MeetingHandle {
     stop: Arc<AtomicBool>,
     muted: Arc<AtomicBool>,
+    paused: Arc<AtomicBool>,
 }
 
 impl MeetingHandle {
@@ -62,6 +67,10 @@ impl MeetingHandle {
 
     pub fn set_muted(&self, muted: bool) {
         self.muted.store(muted, Ordering::SeqCst);
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::SeqCst);
     }
 }
 
@@ -107,14 +116,27 @@ pub fn start(sv: &Services) -> Option<MeetingHandle> {
         .ok()?;
     let stop = Arc::new(AtomicBool::new(false));
     let muted = Arc::new(AtomicBool::new(false));
+    let paused = Arc::new(AtomicBool::new(false));
     let handle = MeetingHandle {
         stop: stop.clone(),
         muted: muted.clone(),
+        paused: paused.clone(),
     };
     let sv2 = sv.clone();
     let spawned = thread::Builder::new()
         .name("cv-meeting".into())
-        .spawn(move || run(&sv2, id, started, &stop, &muted));
+        .spawn(move || {
+            run(
+                &sv2,
+                id,
+                started,
+                &Controls {
+                    stop: &stop,
+                    muted: &muted,
+                    paused: &paused,
+                },
+            );
+        });
     if spawned.is_err() {
         let _ = sv.storage.update_meeting_status(id, MeetingStatus::Failed);
         log("meeting", "could not start the meeting thread");
@@ -130,6 +152,8 @@ pub fn start(sv: &Services) -> Option<MeetingHandle> {
             mic_lost: false,
             pending_segments: 0,
             capturing_system_audio: false,
+            paused_ms: 0,
+            paused_since_ms: None,
         });
         // Only the floating panel shows up (setting); the main window stays where it is.
         if open_panel {
@@ -145,7 +169,19 @@ fn segmenter(threshold: f32) -> LiveSegmenter {
     LiveSegmenter::new(3 * RATE, 15 * RATE, 600, threshold)
 }
 
-fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &AtomicBool) {
+/// What the user can change while the meeting runs.
+struct Controls<'a> {
+    stop: &'a AtomicBool,
+    muted: &'a AtomicBool,
+    paused: &'a AtomicBool,
+}
+
+fn run(sv: &Services, id: MeetingId, started: u64, controls: &Controls<'_>) {
+    let Controls {
+        stop,
+        muted,
+        paused,
+    } = *controls;
     let _recording = sv.activity.begin(ActivityKind::Recording);
     let settings = sv.settings();
     let threshold = threshold_for(settings.dictation.sensitivity);
@@ -184,8 +220,20 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
         log("meeting", "the recording file could not be created");
         alert(sv, MeetingAlert::AudioNotSaved);
     }
-    // Keeps the Mac awake while the meeting records and its end is transcribed.
-    let _awake = cv_platform_macos::power::KeepAwake::new("VoiceCraft: meeting recording");
+    // Keeps the Mac awake while the meeting records and its end is transcribed (not during a
+    // pause).
+    let keep_awake = || cv_platform_macos::power::KeepAwake::new("VoiceCraft: meeting recording");
+    let mut awake = Some(keep_awake());
+    // Pauses: when the current one began (wall clock, so a sleeping Mac counts) and the time
+    // spent in finished ones.
+    let mut pause_since: Option<u64> = None;
+    let mut paused_total: u64 = 0;
+    // Recorded time so far, pauses left out.
+    let active_ms = |paused_total: u64| {
+        now_ms()
+            .saturating_sub(started)
+            .saturating_sub(paused_total)
+    };
 
     // Without the System Audio Recording permission a tap only delivers silence: ask for it
     // the first time, and (re)start the tap once it is granted.
@@ -252,6 +300,84 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
 
     loop {
         let stopping = stop.load(Ordering::SeqCst);
+        let want_pause = paused.load(Ordering::SeqCst) && !stopping;
+        if want_pause && pause_since.is_none() {
+            // The microphone and the system audio are let go; what was said so far is still
+            // transcribed.
+            drop(mic.take());
+            drop(tap.take());
+            if let Some(seg) = mic_seg.finish() {
+                queue(&mut pending, SegmentSource::Me, seg);
+            }
+            if let Some(seg) = tap_seg.finish() {
+                queue(&mut pending, SegmentSource::Them, seg);
+            }
+            drop(awake.take());
+            let now = now_ms();
+            pause_since = Some(now);
+            sv.set_state(|s| {
+                if let Some(m) = s.meeting.as_mut() {
+                    m.paused_since_ms = Some(now);
+                    m.mic_lost = false;
+                    m.capturing_system_audio = false;
+                }
+                s.meeting_level = 0.0;
+            });
+            menu::refresh(sv);
+            log("meeting", &format!("meeting {} paused", id.0));
+        } else if !want_pause && let Some(since) = pause_since.take() {
+            paused_total += now_ms().saturating_sub(since);
+            sv.set_state(|s| {
+                if let Some(m) = s.meeting.as_mut() {
+                    m.paused_since_ms = None;
+                    m.paused_ms = paused_total;
+                }
+            });
+            if !stopping {
+                drop(awake.replace(keep_awake()));
+                // Recording goes on where it stopped: the pause is not in the timeline.
+                let frame = active_ms(paused_total) * RATE as u64 / 1000;
+                mic_frames = mic_frames.max(frame);
+                mic_seg.restart_at(mic_frames);
+                if let Some(r) = recorder.as_mut() {
+                    r.pad_left_to(mic_frames);
+                }
+                match Recorder::start(mic_uid.as_deref()) {
+                    Ok(rec) => {
+                        mic = Some(rec);
+                        mic_heard = Instant::now();
+                    }
+                    Err(e) => {
+                        log("meeting", &format!("microphone unavailable: {}", e.kind()));
+                        set_mic_lost(true);
+                        alert(sv, MeetingAlert::MicLost);
+                        mic_retry = Instant::now();
+                    }
+                }
+                if want_system {
+                    tap = start_tap();
+                    tap_seg.restart_at(frame);
+                    show_tap(tap.is_some(), tap_authorized);
+                }
+                log("meeting", &format!("meeting {} resumed", id.0));
+            }
+            menu::refresh(sv);
+        }
+        if pause_since.is_some() {
+            collect(
+                sv,
+                id,
+                &tidy,
+                &mut pending,
+                &mut recent,
+                &mut voices,
+                &mut missed,
+                filter_echo,
+                false,
+            );
+            thread::sleep(POLL);
+            continue;
+        }
         let mut level = 0.0_f32;
         if let Some(rec) = mic.as_mut() {
             // The sound is handed over, not kept: a long meeting does not fill the memory.
@@ -291,7 +417,7 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
             if let Ok(rec) = Recorder::start(mic_uid.as_deref()) {
                 log("meeting", "the microphone is back");
                 // Silence for the time it was missing: what follows stays at the right time.
-                let now_frame = now_ms().saturating_sub(started) * RATE as u64 / 1000;
+                let now_frame = active_ms(paused_total) * RATE as u64 / 1000;
                 mic_frames = mic_frames.max(now_frame);
                 mic_seg.restart_at(mic_frames);
                 if let Some(r) = recorder.as_mut() {
@@ -310,8 +436,7 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
                 tap_authorized = true;
                 drop(tap.take());
                 tap = start_tap();
-                let elapsed_ms = now_ms().saturating_sub(started);
-                tap_seg.restart_at(elapsed_ms * RATE as u64 / 1000);
+                tap_seg.restart_at(active_ms(paused_total) * RATE as u64 / 1000);
                 show_tap(tap.is_some(), true);
             }
         }
@@ -355,6 +480,7 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     }
 
     // Stop capturing, flush the last partial segments, then wait for every transcription.
+    let recorded_ms = active_ms(paused_total);
     drop(mic.take());
     drop(tap.take());
     let recorded = recorder.take().is_some_and(MeetingRecorder::finish);
@@ -398,9 +524,10 @@ fn run(sv: &Services, id: MeetingId, started: u64, stop: &AtomicBool, muted: &At
     }
     let my_voice = speakers.as_ref().and_then(SpeakerWorker::my_voice);
     speakers::settle_meeting(sv, id, &voices.spoken, my_voice);
+    // The end is where the recording ends: pauses and the final transcription do not count.
     let _ = sv
         .storage
-        .set_meeting_end(id, i64::try_from(now_ms()).unwrap_or(0));
+        .set_meeting_end(id, i64::try_from(started + recorded_ms).unwrap_or(0));
     let _ = sv.storage.update_meeting_status(id, MeetingStatus::Done);
     sv.data_changed();
     log(

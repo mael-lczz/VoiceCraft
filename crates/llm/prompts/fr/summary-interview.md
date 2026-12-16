@@ -20,4 +20,6 @@ Trois à six courtes citations exactes, telles qu'elles figurent dans la transcr
 ## Recommandation
 Ne rapporte une recommandation ou une décision que si les participants en ont énoncé une. Sinon écris « Non précisée » et ne donne pas ton avis.
 
+Intervenants : chaque ligne de la transcription commence par la personne qui parle. « Personne 1 », « Personne 2 », « Eux », « Moi » ou « Enregistrement » sont des étiquettes posées automatiquement, pas des noms : ne les écris jamais. Nomme quelqu'un seulement si son nom est prononcé ou figure dans les notes et qu'on sait sans doute possible à qui il correspond. Sinon, écris sans nommer : « la personne interrogée », « le recruteur ».
+
 Règles : reste factuel et neutre, n'utilise que les éléments fournis, et n'invente ni faits ni citations.

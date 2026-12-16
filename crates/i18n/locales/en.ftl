@@ -38,7 +38,7 @@ settings-tab-meetings = Meetings
 settings-tab-prompts = Prompts
 settings-tab-data = My data
 settings-tab-permissions = Permissions
-settings-tab-mcp = MCP
+settings-tab-ai = AI and MCP
 mcp-intro = AI apps that speak the MCP protocol (Claude, ChatGPT, some editors) can read your meetings when you ask them, for example: “Summarize my chemistry lectures of the week”.
 mcp-enabled = Let AI apps read VoiceCraft
 mcp-enabled-hint = Meeting titles, summaries, notes and transcripts. VoiceCraft only reads: nothing is changed, and neither audio nor your chats with the AI are shared. What an app reads goes to its provider (Anthropic for Claude, OpenAI for ChatGPT…).
@@ -166,7 +166,7 @@ settings-ai-cleanup = Tidy up with AI
 settings-ai-cleanup-hint = After each dictation, the AI reads the text before it is pasted: it removes "um"s and repetitions, fixes punctuation and adapts the tone to the app.
 settings-ai-cleanup-how-title = How it works
 settings-ai-cleanup-how = 1. You dictate: the text is first transcribed on your Mac, as usual.
-    2. That text is sent to { $provider } (the provider chosen in Settings › Meetings), with the tone set for the app you are writing in.
+    2. That text is sent to { $provider } (the provider chosen above), with the tone set for the app you are writing in.
     3. The corrected version is pasted. This usually adds one to three seconds.
     If the AI does not answer within 8 seconds, or its answer changes the text too much, your original text is pasted.
     With an online service (Claude, ChatGPT, Mistral), the dictated text leaves your Mac; with Ollama, everything stays local.
@@ -301,6 +301,8 @@ settings-identify-speakers-hint = Splits the voices into "Person 1", "Person 2"�
 settings-detect-calls-hint = When a call app (Zoom, Teams, Meet in the browser…) uses the microphone, the pill offers to record. Nothing starts without your click.
 pill-meeting = Meeting · { $time }
 pill-meeting-hint = Opens the meeting window. Recording continues.
+pill-meeting-paused = Meeting paused · { $time }
+pill-meeting-paused-hint = Opens the meeting window, to resume it.
 
 ## Menu bar
 menu-open = Open VoiceCraft
@@ -334,9 +336,9 @@ prompt-name-ask-default = Default answer
 ## Shared formats and AI errors
 date-format = %Y-%m-%d
 time-format = %H:%M
-ai-error-offline = Cannot reach the AI provider — check Settings › Meetings.
+ai-error-offline = Cannot reach the AI provider — check Settings › AI and MCP.
 ai-error-auth = API key refused: check it or save a new one.
-ai-error-model-not-found = The AI provider does not know this model — check Settings › Meetings.
+ai-error-model-not-found = The AI provider does not know this model — check Settings › AI and MCP.
 ai-error-rate-limited = The AI provider is limiting requests. Try again in a moment.
 ai-error-other = The AI request failed. Try again.
 
@@ -380,6 +382,7 @@ meetings-start = Start a meeting
 meetings-open = Open
 meetings-open-live = Open
 meetings-recording = Recording · { $time }
+meetings-paused = Paused · { $time }
 meetings-search-hint = Search meetings
 meetings-empty = No meeting yet.
 meetings-empty-search = No meeting matches this search.
@@ -487,6 +490,10 @@ meetings-live-pending =
 meetings-live-mute = Mute microphone
 meetings-live-unmute = Unmute microphone
 meetings-live-stop = Stop the meeting
+meetings-live-pause = Pause
+meetings-live-resume = Resume
+meetings-live-paused = Paused
+meetings-live-paused-note = Nothing is recorded and the microphone is free. You can close the computer: the meeting picks up where it stopped when you click “Resume”.
 meetings-live-note = Closing windows does not stop the recording. Use “Stop the meeting” to end it.
 
 ## Floating meeting panel
@@ -602,7 +609,7 @@ auto-summary-allow-now = Allow and summarize
 auto-summary-refuse = No, only when I ask
 auto-summary-allowed = Automatic sending to { $service } is allowed. Turn the option off to take your agreement back.
 settings-auto-summary = Summary at the end of a meeting
-settings-auto-summary-hint = When a meeting or a transcribed file is finished, the summary is written by itself with the AI provider below.
+settings-auto-summary-hint = When a meeting or a transcribed file is finished, the summary is written by itself with the AI provider chosen above.
 settings-light-cleanup = Light clean-up
 settings-light-cleanup-hint = Removes hesitations (“um”, “uh”) and words said twice by mistake, in English and French.
 settings-voice-commands = Voice commands (English)
@@ -638,6 +645,18 @@ settings-provider-mistral-desc = Mistral AI models, hosted in Europe. All you ne
 settings-provider-ollama-desc = Models running on this Mac with Ollama. Nothing leaves your computer.
 settings-provider-openai-desc = Any service that speaks the OpenAI protocol: give its address, a model and a key.
 settings-model-other = Other model…
+settings-model-main = Main model
+settings-task-models = Model for each task
+settings-task-models-hint = Each task uses the main model unless you choose another one. For example, a fast model for dictations and a more powerful one for summaries.
+settings-task-model-dictation = Tidying up dictations
+settings-task-model-summary = Meeting summaries and merges
+settings-task-model-chat = Questions about meetings
+settings-task-model-main = Main model
+settings-task-model-main-named = Main model ({ $model })
+settings-ai-dictation = Tidying up dictations
+settings-ai-summaries = Meeting summaries
+settings-ai-mcp = AI apps access (MCP)
+settings-ai-cleanup-moved = Tidying up dictations with AI is set in the "AI and MCP" tab.
 settings-models-loading = Loading models…
 settings-models-refresh = Refresh
 settings-test = Test

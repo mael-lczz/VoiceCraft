@@ -23,4 +23,6 @@ Les questions posées et les réponses apportées, ainsi que les points que l'in
 ## Travail à faire
 Les lectures, exercices, échéances ou consignes annoncés. Écris « Aucun » s'il n'y en a pas.
 
+Intervenants : chaque ligne de la transcription commence par la personne qui parle. « Personne 1 », « Personne 2 », « Eux », « Moi » ou « Enregistrement » sont des étiquettes posées automatiquement, pas des noms : ne les écris jamais. Nomme quelqu'un seulement si son nom est prononcé ou figure dans les notes et qu'on sait sans doute possible à qui il correspond. Sinon, écris sans nommer : « l'enseignant », « l'intervenant », « un étudiant », « une question de la salle ».
+
 Règles : reste fidèle au contenu, n'ajoute pas de connaissances extérieures et n'invente rien. Si un passage est inaudible ou confus, signale-le plutôt que de deviner.

@@ -1,5 +1,7 @@
-//! Settings: General, Dictation, Transcription, Meetings, Prompts, My data, Permissions.
+//! Settings: General, Dictation, Transcription, Meetings, AI and MCP, Prompts, My data,
+//! Permissions.
 
+mod ai;
 mod audio;
 mod backup;
 mod choices;
@@ -40,10 +42,11 @@ pub enum SettingsTab {
     Dictation,
     Transcription,
     Meetings,
+    /// AI provider, models, AI features, and the MCP access of AI apps.
+    Ai,
     Prompts,
     Data,
     Permissions,
-    Mcp,
 }
 
 impl SettingsTab {
@@ -52,10 +55,10 @@ impl SettingsTab {
         Self::Dictation,
         Self::Transcription,
         Self::Meetings,
+        Self::Ai,
         Self::Prompts,
         Self::Data,
         Self::Permissions,
-        Self::Mcp,
     ];
 
     fn label_key(self) -> &'static str {
@@ -67,7 +70,7 @@ impl SettingsTab {
             Self::Prompts => "settings-tab-prompts",
             Self::Data => "settings-tab-data",
             Self::Permissions => "settings-tab-permissions",
-            Self::Mcp => "settings-tab-mcp",
+            Self::Ai => "settings-tab-ai",
         }
     }
 }
@@ -90,8 +93,8 @@ pub struct SettingsView {
     api_key: String,
     /// (provider, key present) the model list was last requested for.
     models_requested: Option<(cv_domain::settings::ProviderKind, bool)>,
-    /// Providers whose model is typed by hand ("Other model…").
-    manual_model: Vec<cv_domain::settings::ProviderKind>,
+    /// Model rows whose model is typed by hand ("Other model…").
+    manual_model: Vec<(cv_domain::settings::ProviderKind, ai::Slot)>,
     confirm_delete_history: bool,
     confirm_reset_stats: bool,
     /// Meeting audio shown in My data (cached scan) and the deletion awaiting confirmation.
@@ -154,11 +157,11 @@ impl SettingsView {
                     SettingsTab::General => general::show(ui, app, self, &t),
                     SettingsTab::Dictation => dictation::show(ui, app, self, &t),
                     SettingsTab::Transcription => transcription::show(ui, app, &t),
-                    SettingsTab::Meetings => meetings::show(ui, app, self, &t),
+                    SettingsTab::Meetings => meetings::show(ui, app, &t),
+                    SettingsTab::Ai => ai::show(ui, app, self, &t),
                     SettingsTab::Prompts => prompts::show(ui, app, self, &t),
                     SettingsTab::Data => data::show(ui, app, self, &t),
                     SettingsTab::Permissions => permissions::show(ui, app, &t),
-                    SettingsTab::Mcp => mcp::show(ui, app, &t),
                 }
                 ui.add_space(space::L);
             });

@@ -57,6 +57,7 @@ const STEPS: &[(&str, Screen, bool)] = &[
         Screen::Settings(SettingsTab::Meetings),
         false,
     ),
+    ("11b-settings-ai", Screen::Settings(SettingsTab::Ai), false),
     (
         "12-settings-prompts",
         Screen::Settings(SettingsTab::Prompts),

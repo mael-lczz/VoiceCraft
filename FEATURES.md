@@ -59,6 +59,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Enregistrement micro (« Moi ») et audio système (« Eux ») | Tap de processus Core Audio (macOS 14.2+) ; segments de 3 à 15 s découpés aux pauses ; capture au vrai débit de la sortie audio. | 0.1 | ✅ |
 | Transcription en direct, segments horodatés | File de transcription sérielle par réunion, avec nettoyage léger et vocabulaire. | 0.1 | ✅ |
 | Couper le micro pendant la réunion | Bouton dans la barre d'outils. | 0.1 | ✅ |
+| Mettre une réunion en pause | « Mettre en pause » / « Reprendre » dans la fenêtre flottante et la page de la réunion : le micro et l'audio du système sont libérés, le Mac peut se mettre en veille, la réunion reste ouverte. Le temps de pause ne compte ni dans la durée, ni dans l'enregistrement audio, ni dans les horaires des lignes. | 0.6.2 | ✅ |
 | **Arrêt** | Seul le bouton **Stop** de la vue réunion (fenêtre principale ou panneau flottant) arrête. Fermer une fenêtre n'arrête jamais l'enregistrement ni la transcription. | 0.1 | ✅ |
 | Notes libres « Mes notes » | Modifiables pendant l'enregistrement ; éditeur avec listes, cases à cocher, titres, citations et séparateurs ; même texte dans l'app et le panneau flottant (0.4.3). | 0.1 | ✅ |
 | Identification des locuteurs | « Personne 1 », « Personne 2 »… (empreinte vocale pyannote community-1, Core ML), renommables ; aussi pour les voix entendues par le micro, et la voix de l'utilisateur apprise de ses dictées (0.4.3). | 0.3 | ✅ |
@@ -98,6 +99,8 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | ~~Apple Intelligence~~ | Abandonné (2026-11-28) : VoiceCraft reste 100 % Rust, sans passerelle Swift. | — | ❌ |
 | Qwen intégré (Qwen3.5-2B GGUF, llama.cpp) | Modèle exécuté dans le processus, avec Metal. | 0.2+ | ⬜ |
 | Test du modèle de notes | Test du fournisseur avec un échantillon synthétique. | 0.1 | ✅ |
+| Modèle par tâche | Réglages › IA et MCP : un modèle principal, et au choix un autre modèle du même fournisseur pour la mise au propre des dictées, les résumés et fusions, les questions sur les réunions (par exemple Mistral Medium pour les dictées, Mistral Large pour les résumés). Tous les réglages d'IA sont dans cet onglet. | 0.6.2 | ✅ |
+| Étiquettes d'intervenants | Les prompts fournis, et une consigne ajoutée à tous les prompts, demandent à l'IA de ne jamais écrire « Personne 1 », « Eux », « Moi »… : elle nomme les gens seulement quand leur nom est connu, sinon écrit « un participant », « l'enseignant »… Les prompts fournis jamais modifiés sont mis à jour au lancement. | 0.6.2 | ✅ |
 
 ## 7. Application, réglages, plateforme
 
@@ -115,7 +118,7 @@ Statut : ⬜ à faire · 🟨 partiel · ✅ fait.
 | Permissions d'automatisation, d'enregistrement d'écran, de reconnaissance vocale | Demandées selon les fonctionnalités activées. | 0.2+ | ⬜ |
 | Ouvrir au démarrage, afficher dans le Dock | Ouverture au démarrage via SMAppService (0.2) ; affichage dans le Dock, un clic sur l'icône rouvre la fenêtre (0.4). | 0.2 | ✅ |
 | Toasts | Notifications brèves affichées dans la pilule. | 0.1 | ✅ |
-| Serveur MCP (Réglages › MCP) | `voicecraft --mcp`, lecture seule : `list_meetings`, `get_meeting`, `search`, `list_dictations` ; désactivé par défaut ; bouton « Ajouter à Claude ». | 0.5 | ✅ |
+| Serveur MCP (Réglages › IA et MCP) | `voicecraft --mcp`, lecture seule : `list_meetings`, `get_meeting`, `search`, `list_dictations` ; désactivé par défaut ; bouton « Ajouter à Claude ». | 0.5 | ✅ |
 | CLI de développement | Sous-ensemble : `--transcribe-file` pour transcrire un fichier. | 0.1 | ✅ |
 | Localisation | Fluent, clés stables ; anglais et français complets dès le départ. | 0.1 | ✅ |
 | Stockage | Données dans `~/Library/Application Support/VoiceCraft/` : SQLite versionné et `settings.json` versionné. Clés API dans le trousseau (Keychain). | 0.1 | ✅ |
@@ -161,3 +164,6 @@ Corrections et fiabilité des réunions : crash de l'éditeur de notes corrigé,
 
 ## v0.6.1 (2026-12-07)
 Réunions fusionnées regroupées dans un cadre sous leur fusion ; statistiques gardées (au choix) quand on supprime des dictées ou des réunions, « Ne plus demander », et « Réinitialiser mes statistiques » dans Réglages › Mes données.
+
+## v0.6.2 (2026-12-16)
+Modèle d'IA au choix pour chaque tâche (dictées, résumés, questions) et tous les réglages d'IA réunis dans l'onglet « IA et MCP » ; résumés sans « Personne 1 », « Personne 2 » quand on ne connaît pas les noms ; pause d'une réunion pour fermer l'ordinateur et reprendre plus tard.

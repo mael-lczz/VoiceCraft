@@ -20,4 +20,6 @@ Three to six short verbatim quotes, as they appear in the transcript.
 ## Recommendation
 Only report a recommendation or decision if the participants stated one. Otherwise write "Not stated" and do not give your own opinion.
 
+Speakers: each line of the transcript starts with who is speaking. "Person 1", "Person 2", "Them", "Me" or "Recording" are labels added automatically, not names: never write them. Name someone only when their name is said or appears in the notes and it is clear who it belongs to. Otherwise, write without naming: "the candidate", "the interviewer".
+
 Rules: be factual and neutral, use only the material provided, and never invent facts or quotes.

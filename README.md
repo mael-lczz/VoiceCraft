@@ -44,11 +44,11 @@ Speech recognition runs **on your Mac**, on the Neural Engine. Your voice is nev
 
 ## Your meetings in Claude (MCP)
 
-In **Settings › MCP**, let AI apps such as Claude read your meetings (and, if you want, your dictations) to ask them questions, for example “summarize my lectures of the week”. Off by default, read only; a button adds VoiceCraft to the Claude app. What an app reads goes to its provider.
+In **Settings › AI and MCP**, let AI apps such as Claude read your meetings (and, if you want, your dictations) to ask them questions, for example “summarize my lectures of the week”. Off by default, read only; a button adds VoiceCraft to the Claude app. What an app reads goes to its provider.
 
 ## AI summaries: your choice
 
-Dictation and transcription need no AI service. Summaries, questions and the AI tidy-up use the provider you set in **Settings › Meetings**:
+Dictation and transcription need no AI service. Summaries, questions and the AI tidy-up use the provider you set in **Settings › AI and MCP**:
 
 - **Ollama**, running locally on your Mac (nothing leaves the computer), or
 - **Claude**, **ChatGPT** or **Mistral**, with your own API key, or

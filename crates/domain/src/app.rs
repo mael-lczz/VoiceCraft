@@ -131,6 +131,28 @@ pub struct LiveMeeting {
     /// Segments waiting for transcription.
     pub pending_segments: usize,
     pub capturing_system_audio: bool,
+    /// Time spent in finished pauses.
+    pub paused_ms: u64,
+    /// When the current pause began (nothing is recorded until "Resume").
+    pub paused_since_ms: Option<u64>,
+}
+
+impl LiveMeeting {
+    /// Whether the meeting is paused.
+    pub fn is_paused(&self) -> bool {
+        self.paused_since_ms.is_some()
+    }
+
+    /// Recorded time at `now_ms`: pauses do not count.
+    pub fn elapsed_ms(&self, now_ms: u64) -> u64 {
+        let current_pause = self
+            .paused_since_ms
+            .map_or(0, |since| now_ms.saturating_sub(since));
+        now_ms
+            .saturating_sub(self.started_at_ms)
+            .saturating_sub(self.paused_ms)
+            .saturating_sub(current_pause)
+    }
 }
 
 /// Something the user must know about a meeting, shown for a moment in the pill and the main
@@ -374,6 +396,9 @@ pub enum Command {
     /// Only sent by the Stop button of a meeting view.
     StopMeeting,
     SetMeetingMicMuted(bool),
+    /// Pause (`true`) or resume the meeting: while paused the microphone and the system audio
+    /// are released and nothing is recorded, but the meeting stays open.
+    SetMeetingPaused(bool),
     Summarize {
         meeting: MeetingId,
         prompt: Option<PromptId>,
@@ -443,3 +468,29 @@ pub enum PrivacyPaneId {
 
 /// Sends commands to the services.
 pub type CommandSender = crossbeam_channel::Sender<Command>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pauses_do_not_count_in_the_elapsed_time() {
+        let mut m = LiveMeeting {
+            id: MeetingId(1),
+            started_at_ms: 1_000,
+            mic_muted: false,
+            mic_lost: false,
+            pending_segments: 0,
+            capturing_system_audio: false,
+            paused_ms: 0,
+            paused_since_ms: None,
+        };
+        assert_eq!(m.elapsed_ms(61_000), 60_000);
+        m.paused_since_ms = Some(61_000);
+        assert!(m.is_paused());
+        assert_eq!(m.elapsed_ms(3_661_000), 60_000);
+        m.paused_since_ms = None;
+        m.paused_ms = 3_600_000;
+        assert_eq!(m.elapsed_ms(3_671_000), 70_000);
+    }
+}

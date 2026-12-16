@@ -18,7 +18,7 @@ use egui::{TextEdit, Ui};
 pub use self::chat::chat_suggestions;
 use self::detail::DetailState;
 pub use self::detail::MeetingTab;
-use self::export::{DayLabel, day_label, duration_secs, elapsed_secs, format_clock, group_by_day};
+use self::export::{DayLabel, day_label, duration_secs, format_clock, group_by_day};
 use self::merge::MergeDialog;
 use crate::app::CraftApp;
 use crate::format::{format_local, num};
@@ -201,15 +201,20 @@ impl MeetingsView {
                     {
                         self.open = Some(live.id);
                     }
-                    let secs = elapsed_secs(live.started_at_ms, export::now_unix_ms());
-                    let text =
-                        app.t_args("meetings-recording", &[("time", format_clock(secs).into())]);
-                    ui.label(
-                        RichText::new(text)
-                            .color(t.danger_text)
-                            .family(theme::semibold()),
-                    );
-                    widgets::pulse_dot(ui, t);
+                    let secs = live.elapsed_ms(export::now_unix_ms()) / 1000;
+                    let time = format_clock(secs);
+                    if live.is_paused() {
+                        let text = app.t_args("meetings-paused", &[("time", time.into())]);
+                        ui.label(RichText::new(text).color(t.muted).family(theme::semibold()));
+                    } else {
+                        let text = app.t_args("meetings-recording", &[("time", time.into())]);
+                        ui.label(
+                            RichText::new(text)
+                                .color(t.danger_text)
+                                .family(theme::semibold()),
+                        );
+                        widgets::pulse_dot(ui, t);
+                    }
                 } else if ui
                     .add(
                         widgets::primary_button(t, &app.t("meetings-start"))

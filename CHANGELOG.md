@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.2] - 2026-12-16
+
+### Added
+
+- Pause a meeting: "Pause" and "Resume" in the floating panel and on the meeting's page. While paused the microphone and the system audio are released, nothing is recorded and the Mac can sleep; the meeting stays open and goes on where it stopped. Paused time does not count in the meeting's length, its recording or the times of its lines. The pill shows "Meeting paused".
+- A model for each AI task: tidying up dictations, meeting summaries and merges, questions about meetings. Each one uses the provider's main model unless another one is chosen (for example Mistral Medium for dictations and Mistral Large for summaries).
+
+### Changed
+
+- Settings: the MCP tab becomes "AI and MCP" and now holds every AI setting: provider, key, main model, model for each task, tidying up dictations (with the style for each kind of app), automatic summaries and their language.
+- Built-in prompts: the AI no longer writes "Person 1", "Person 2", "Them" or "Me" in summaries, merges and answers. It names people only when their name is known, and otherwise writes "a participant", "the teacher", "the client"… The same rule is added to prompts you wrote. Built-in prompts you never edited are brought up to date at launch; edited ones are kept as they are.
+- A meeting's end is now the end of its recording (before, the time its last line finished being transcribed).
+
 ## [0.6.1] - 2026-12-07
 
 ### Added

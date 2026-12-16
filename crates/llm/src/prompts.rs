@@ -109,6 +109,49 @@ impl DefaultPrompts {
         }
     }
 
+    /// Built-in text of 0.6.1 and earlier, before the rules about speaker labels.
+    fn previous(lang: PromptLang, which: PromptTemplate) -> &'static str {
+        use PromptLang::{En, Fr};
+        use PromptTemplate::*;
+        match (lang, which) {
+            (En, SummaryDefault) => include_str!("../prompts/previous/en/summary-default.md"),
+            (Fr, SummaryDefault) => include_str!("../prompts/previous/fr/summary-default.md"),
+            (En, SummaryClientReport) => {
+                include_str!("../prompts/previous/en/summary-client-report.md")
+            }
+            (Fr, SummaryClientReport) => {
+                include_str!("../prompts/previous/fr/summary-client-report.md")
+            }
+            (En, SummaryTeamStandup) => {
+                include_str!("../prompts/previous/en/summary-team-standup.md")
+            }
+            (Fr, SummaryTeamStandup) => {
+                include_str!("../prompts/previous/fr/summary-team-standup.md")
+            }
+            (En, SummaryInterview) => include_str!("../prompts/previous/en/summary-interview.md"),
+            (Fr, SummaryInterview) => include_str!("../prompts/previous/fr/summary-interview.md"),
+            (En, SummaryLecture) => include_str!("../prompts/previous/en/summary-lecture.md"),
+            (Fr, SummaryLecture) => include_str!("../prompts/previous/fr/summary-lecture.md"),
+            (En, MergeDefault) => include_str!("../prompts/previous/en/merge-default.md"),
+            (Fr, MergeDefault) => include_str!("../prompts/previous/fr/merge-default.md"),
+            (En, AskDefault) => include_str!("../prompts/previous/en/ask-default.md"),
+            (Fr, AskDefault) => include_str!("../prompts/previous/fr/ask-default.md"),
+        }
+    }
+
+    /// The current built-in text for a stored prompt that still holds, unedited, the built-in
+    /// text of an earlier version (same preset, either language); `None` when the user changed
+    /// it or it is already current.
+    pub fn upgrade(preset_key: &str, stored: &str) -> Option<&'static str> {
+        let which = PromptTemplate::ALL
+            .into_iter()
+            .find(|t| t.preset_key() == preset_key)?;
+        [PromptLang::Fr, PromptLang::En]
+            .into_iter()
+            .find(|&lang| stored.trim() == Self::previous(lang, which).trim())
+            .map(|lang| Self::get(lang, which))
+    }
+
     /// Internal prompt used to condense one part of a long transcript.
     pub fn condense(lang: PromptLang) -> &'static str {
         match lang {
@@ -196,6 +239,31 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), 7);
+    }
+
+    #[test]
+    fn unedited_old_prompts_are_upgraded_in_their_language() {
+        for t in PromptTemplate::ALL {
+            for lang in [PromptLang::En, PromptLang::Fr] {
+                let old = DefaultPrompts::previous(lang, t);
+                let new = DefaultPrompts::get(lang, t);
+                assert_ne!(old.trim(), new.trim(), "{t:?} {lang:?}");
+                assert_eq!(DefaultPrompts::upgrade(t.preset_key(), old), Some(new));
+                // Already current, or edited by the user: left alone.
+                assert_eq!(DefaultPrompts::upgrade(t.preset_key(), new), None);
+                let edited = format!("{old}\nAlways answer in bullet points.");
+                assert_eq!(DefaultPrompts::upgrade(t.preset_key(), &edited), None);
+            }
+        }
+        assert_eq!(DefaultPrompts::upgrade("unknown", "x"), None);
+    }
+
+    #[test]
+    fn built_in_prompts_forbid_speaker_labels() {
+        for t in PromptTemplate::ALL {
+            assert!(DefaultPrompts::get(PromptLang::Fr, t).contains("« Personne 1 »"));
+            assert!(DefaultPrompts::get(PromptLang::En, t).contains("\"Person 1\""));
+        }
     }
 
     #[test]

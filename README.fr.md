@@ -44,11 +44,11 @@ La reconnaissance vocale tourne **sur votre Mac**, sur le Neural Engine. Votre v
 
 ## Vos réunions dans Claude (MCP)
 
-Dans **Réglages › MCP**, autorisez les apps d'IA comme Claude à lire vos réunions (et, si vous le voulez, vos dictées) pour leur poser des questions, par exemple « résume mes cours de la semaine ». Désactivé par défaut, en lecture seule ; un bouton ajoute VoiceCraft à l'app Claude. Ce qu'une app lit part chez son fournisseur.
+Dans **Réglages › IA et MCP**, autorisez les apps d'IA comme Claude à lire vos réunions (et, si vous le voulez, vos dictées) pour leur poser des questions, par exemple « résume mes cours de la semaine ». Désactivé par défaut, en lecture seule ; un bouton ajoute VoiceCraft à l'app Claude. Ce qu'une app lit part chez son fournisseur.
 
 ## Résumés par IA : à vous de choisir
 
-La dictée et la transcription n'ont besoin d'aucun service d'IA. Les résumés, les questions et la mise au propre utilisent le service choisi dans **Réglages › Réunions** :
+La dictée et la transcription n'ont besoin d'aucun service d'IA. Les résumés, les questions et la mise au propre utilisent le service choisi dans **Réglages › IA et MCP** :
 
 - **Ollama**, qui tourne sur votre Mac (rien ne quitte l'ordinateur), ou
 - **Claude**, **ChatGPT** ou **Mistral**, avec votre propre clé d'API, ou

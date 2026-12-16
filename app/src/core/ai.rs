@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Instant;
 
 use cv_domain::app::{AiTask, FailureKind};
-use cv_domain::{MeetingId, PromptId, SummaryLanguage};
+use cv_domain::{AiJob, MeetingId, PromptId, SummaryLanguage};
 use cv_llm::{
     ChatMeeting, DEFAULT_BUDGET_CHARS, DefaultPrompts, LlmError, MergeSource, PromptLang,
     PromptTemplate, Provider, SummaryJob, all_meetings_chat_request, meeting_chat_request,
@@ -57,7 +57,15 @@ fn prompt_lang(sv: &Services) -> PromptLang {
     }
 }
 
-pub(crate) fn provider(sv: &Services) -> Box<dyn Provider> {
+/// The provider of the settings, with the model chosen for `job`.
+pub(crate) fn provider(sv: &Services, job: AiJob) -> Box<dyn Provider> {
+    let ai = sv.settings().ai;
+    let key = api_key(ai.provider);
+    provider_from_settings(&ai.for_job(job), key)
+}
+
+/// The provider of the settings with its main model ("Test").
+fn main_provider(sv: &Services) -> Box<dyn Provider> {
     let ai = sv.settings().ai;
     let key = api_key(ai.provider);
     provider_from_settings(&ai, key)
@@ -123,9 +131,10 @@ fn me_label(sv: &Services) -> String {
         .map_or_else(|| sv.t("meeting-speaker-me"), str::to_owned)
 }
 
-/// Adds who is who to a prompt when the user gave their first name.
+/// Adds who is who to a prompt: the user's first name when given, and the automatic speaker
+/// labels never to be written.
 fn with_speakers(sv: &Services, body: String) -> String {
-    match sv.settings().user_name() {
+    let body = match sv.settings().user_name() {
         Some(name) => format!(
             "{}\n\nIn the transcript, \"{name}\" is the user, who recorded the meeting; \"{}\" \
              and every other name are the other participants. Refer to the user by this first name when relevant.",
@@ -133,7 +142,41 @@ fn with_speakers(sv: &Services, body: String) -> String {
             sv.t("meeting-speaker-them")
         ),
         None => body,
+    };
+    with_label_rule(sv, body)
+}
+
+/// Adds the rule about automatic speaker labels ("Person 1", "Them"…), for prompts the user
+/// wrote too.
+fn with_label_rule(sv: &Services, body: String) -> String {
+    let person = |n: f64| {
+        sv.t_args(
+            "meeting-speaker-person",
+            &[("number", cv_i18n::Arg::Num(n))],
+        )
+    };
+    let mut labels = vec![
+        person(1.0),
+        person(2.0),
+        sv.t("meeting-speaker-them"),
+        sv.t("meeting-speaker-file"),
+    ];
+    if sv.settings().user_name().is_none() {
+        labels.push(sv.t("meeting-speaker-me"));
     }
+    let labels = labels
+        .iter()
+        .map(|l| format!("\"{l}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "{}\n\nSpeaker labels such as {labels} are added automatically by the recorder; they are \
+         not names. Never write them in your answer. Name someone only when their name is said in \
+         the material or the notes and it is clear who it belongs to; otherwise refer to people \
+         without naming them (a participant, another person, the teacher, a student…) or use an \
+         impersonal phrasing.",
+        body.trim_end()
+    )
 }
 
 fn language_code(lang: &SummaryLanguage) -> Option<String> {
@@ -188,7 +231,7 @@ impl AiService {
                     partial: String::new(),
                 })
             });
-            let provider = provider(sv);
+            let provider = provider(sv, AiJob::Summary);
             let mut partial = String::new();
             let mut last = Instant::now();
             let result = summarize_long(
@@ -249,7 +292,7 @@ impl AiService {
             sv.data_changed();
             let settings = sv.settings();
             let prompt = prompt.or(settings.meetings.merge_prompt_id);
-            let body = prompt_body(sv, prompt, PromptKind::Merge);
+            let body = with_label_rule(sv, prompt_body(sv, prompt, PromptKind::Merge));
             let mut sources: Vec<(i64, MergeSource)> = meetings
                 .iter()
                 .filter_map(|id| sv.storage.get_meeting(*id).ok())
@@ -282,7 +325,7 @@ impl AiService {
                     partial: String::new(),
                 })
             });
-            let provider = provider(sv);
+            let provider = provider(sv, AiJob::Summary);
             let mut partial = String::new();
             let mut last = Instant::now();
             let result = provider.complete(
@@ -363,7 +406,7 @@ impl AiService {
                     partial: String::new(),
                 })
             });
-            let provider = provider(sv);
+            let provider = provider(sv, AiJob::Chat);
             let mut partial = String::new();
             let mut last = Instant::now();
             let result = provider.complete(
@@ -442,7 +485,7 @@ impl AiService {
             let blocks = pick_meetings(&question, &meetings);
             let body = with_speakers(sv, prompt_body(sv, None, PromptKind::Ask));
             let req = all_meetings_chat_request(&body, &blocks, &history, &question);
-            let provider = provider(sv);
+            let provider = provider(sv, AiJob::Chat);
             let mut partial = String::new();
             let mut last = Instant::now();
             let result = provider.complete(
@@ -496,7 +539,8 @@ impl AiService {
                 s.ai_test = Some(None);
                 s.ai_error_detail = None;
             });
-            let result = test_provider(provider(sv).as_ref(), cancel).map_err(|e| report(sv, &e));
+            let result =
+                test_provider(main_provider(sv).as_ref(), cancel).map_err(|e| report(sv, &e));
             sv.set_state(|s| s.ai_test = Some(Some(result)));
         });
     }

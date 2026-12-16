@@ -16,7 +16,7 @@ use anyhow::Context as _;
 use cv_domain::app::SharedState;
 use cv_domain::{Activity, Settings};
 use cv_i18n::{I18n, Lang};
-use cv_llm::{PromptLang, SeedKind, seeds};
+use cv_llm::{DefaultPrompts, PromptLang, SeedKind, seeds};
 use cv_platform_macos::shell;
 use cv_storage::{AppPaths, PromptKind, Storage, load_settings};
 use cv_ui::egui;
@@ -45,7 +45,8 @@ fn main() -> ExitCode {
 }
 
 /// Writes the built-in prompts (default, presets) on first launch, in the UI language.
-/// Existing rows, possibly edited by the user, are left untouched.
+/// Existing rows edited by the user are left untouched; those still holding the built-in text
+/// of an earlier version get the current one.
 fn seed_prompts(storage: &Storage, i18n: &I18n, lang: Lang) {
     let plang = match lang {
         Lang::Fr => PromptLang::Fr,
@@ -57,13 +58,20 @@ fn seed_prompts(storage: &Storage, i18n: &I18n, lang: Lang) {
             SeedKind::Merge => PromptKind::Merge,
             SeedKind::Ask => PromptKind::Ask,
         };
-        let _ = storage.upsert_seed(
+        let Ok(id) = storage.upsert_seed(
             kind,
             seed.preset_key,
             &i18n.t(seed.name_key),
             seed.body,
             seed.is_default,
-        );
+        ) else {
+            continue;
+        };
+        if let Ok(stored) = storage.get_prompt(id)
+            && let Some(current) = DefaultPrompts::upgrade(seed.preset_key, &stored.body)
+        {
+            let _ = storage.reset_prompt_body(id, current);
+        }
     }
 }
 
