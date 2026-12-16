@@ -57,6 +57,12 @@ pub fn run(ctx: UiContext) -> Result<(), UiError> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(title.clone())
+            // A clear title bar over the content (sidebar and page run up to the top edge),
+            // the window buttons kept; the title stays set for the Window menu and Mission
+            // Control, and to find the window.
+            .with_title_shown(false)
+            .with_titlebar_shown(false)
+            .with_fullsize_content_view(true)
             .with_inner_size([960.0, 640.0])
             .with_min_inner_size([760.0, 520.0]),
         renderer: eframe::Renderer::Wgpu,

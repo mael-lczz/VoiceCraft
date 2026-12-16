@@ -1,4 +1,5 @@
-//! Floating meeting panel (D3): a small always-on-top window shown while a meeting records.
+//! Floating meeting panel (D3): an always-on-top column at the right of the screen, as tall as
+//! the screen, shown while a meeting records.
 //!
 //! Closing it only hides it. Stopping the meeting is the Stop button (here or in the main
 //! window); the panel disappears when `LiveState.meeting` becomes `None`.
@@ -13,12 +14,16 @@ use crate::theme::{self, Tokens, size, space};
 use crate::views::meetings::export::{format_clock, now_unix_ms};
 use crate::widgets::{self, TagKind};
 
-const PANEL_SIZE: [f32; 2] = [430.0, 600.0];
+const PANEL_WIDTH: f32 = 430.0;
+/// Height when the screen cannot be measured.
+const FALLBACK_HEIGHT: f32 = 600.0;
 /// Font size of the timer.
 const TIMER_SIZE: f32 = 30.0;
 /// Most recent segments kept in the panel.
 const TRANSCRIPT_SEGMENTS: usize = 30;
-const SCREEN_MARGIN: f32 = 16.0;
+/// Space between the panel and the edges of the usable screen (menu bar, Dock, right edge).
+const SCREEN_MARGIN: f32 = 12.0;
+/// Top offset when the screen cannot be measured (under the menu bar).
 const TOP_OFFSET: f32 = 48.0;
 
 #[derive(Debug, Default)]
@@ -95,11 +100,26 @@ fn until_next_second(started_at_ms: u64, now_ms: u64) -> std::time::Duration {
     std::time::Duration::from_millis(1000 - into + 15)
 }
 
-/// Top-left corner that puts the panel near the top-right of the screen.
-pub fn panel_position(monitor_width: f32) -> egui::Pos2 {
-    egui::pos2(
-        (monitor_width - PANEL_SIZE[0] - SCREEN_MARGIN).max(0.0),
-        TOP_OFFSET,
+/// Top-left corner and size of the panel: against the right edge of the usable screen area
+/// (`[x, y, width, height]`, without the menu bar and the Dock), from its top to its bottom.
+fn panel_frame(area: [f32; 4]) -> (egui::Pos2, egui::Vec2) {
+    let [x, y, width, height] = area;
+    let pos = egui::pos2(
+        (x + width - PANEL_WIDTH - SCREEN_MARGIN).max(x),
+        y + SCREEN_MARGIN,
+    );
+    let height = (height - 2.0 * SCREEN_MARGIN).max(FALLBACK_HEIGHT.min(height));
+    (pos, egui::vec2(PANEL_WIDTH, height))
+}
+
+/// Frame of the panel when only the monitor width is known.
+fn fallback_frame(monitor_width: f32) -> (egui::Pos2, egui::Vec2) {
+    (
+        egui::pos2(
+            (monitor_width - PANEL_WIDTH - SCREEN_MARGIN).max(0.0),
+            TOP_OFFSET,
+        ),
+        egui::vec2(PANEL_WIDTH, FALLBACK_HEIGHT),
     )
 }
 
@@ -151,15 +171,26 @@ impl CraftApp {
             self.panel.chat = self.shared.storage.list_chat(live.id).unwrap_or_default();
             self.panel.loaded = Some(version);
         }
+        // The title stays set (it finds the window) but is not shown: the content runs under
+        // the clear title bar, round the window buttons.
         let mut builder = ViewportBuilder::default()
             .with_title(self.t("panel-title"))
-            .with_inner_size(PANEL_SIZE)
+            .with_title_shown(false)
+            .with_titlebar_shown(false)
+            .with_fullsize_content_view(true)
             .with_resizable(false)
             .with_minimize_button(false)
             .with_maximize_button(false)
             .with_window_level(WindowLevel::AlwaysOnTop);
-        if let Some(monitor) = ctx.input(|i| i.viewport().monitor_size) {
-            builder = builder.with_position(panel_position(monitor.x));
+        let frame = cv_platform_macos::shell::usable_screen_area()
+            .map(panel_frame)
+            .or_else(|| {
+                ctx.input(|i| i.viewport().monitor_size)
+                    .map(|m| fallback_frame(m.x))
+            });
+        match frame {
+            Some((pos, size)) => builder = builder.with_position(pos).with_inner_size(size),
+            None => builder = builder.with_inner_size([PANEL_WIDTH, FALLBACK_HEIGHT]),
         }
         let t = theme::tokens(ctx);
         let mut actions = Vec::new();
@@ -172,6 +203,7 @@ impl CraftApp {
                     actions.push(PanelAction::Closed);
                 }
                 draw(ui, view, &t, &live, &mut actions);
+                widgets::window_drag_band(ui);
             },
         );
         // Every frame (one per second): the window may be created again by the toolkit, and the
@@ -239,8 +271,11 @@ fn draw(
         )
         .show_separator_line(false)
         .show(ui, |ui| controls(ui, app, t, live, actions));
+    // The window buttons sit in the clear title bar, above the timer.
+    let top = widgets::titlebar_height(ui.ctx()).round() as i8;
     egui::CentralPanel::default()
         .frame(Frame::new().fill(t.canvas).inner_margin(Margin {
+            top,
             bottom: space::S as i8,
             ..margin
         }))
@@ -532,18 +567,25 @@ fn transcript(ui: &mut Ui, app: &CraftApp, t: &Tokens) {
                             .wrap(),
                         );
                     }
+                    // Each turn: the name right above its words, more room between turns.
+                    ui.spacing_mut().item_spacing.y = space::M;
                     for (other, text) in &app.panel.transcript {
                         let who = other.clone().unwrap_or_else(|| app.me_label());
-                        ui.label(
-                            RichText::new(who)
-                                .size(size::SMALL)
-                                .family(theme::semibold())
-                                .color(t.muted),
-                        );
-                        ui.add(
-                            egui::Label::new(RichText::new(text).size(size::SMALL).color(t.ink))
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.label(
+                                RichText::new(who)
+                                    .size(size::SMALL)
+                                    .family(theme::semibold())
+                                    .color(t.muted),
+                            );
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(text).size(size::SMALL).color(t.ink),
+                                )
                                 .wrap(),
-                        );
+                            );
+                        });
                     }
                 });
         });
@@ -666,10 +708,28 @@ mod tests {
     }
 
     #[test]
-    fn position_is_top_right() {
-        let pos = panel_position(1440.0);
-        assert_eq!(pos.x, 1440.0 - PANEL_SIZE[0] - 16.0);
-        assert_eq!(pos.y, TOP_OFFSET);
-        assert_eq!(panel_position(100.0).x, 0.0);
+    fn the_panel_takes_the_whole_height_on_the_right() {
+        // 1440 × 900 screen, menu bar 33 points, Dock 70 points at the bottom.
+        let (pos, size) = panel_frame([0.0, 33.0, 1440.0, 797.0]);
+        assert_eq!(pos.x, 1440.0 - PANEL_WIDTH - SCREEN_MARGIN);
+        assert_eq!(pos.y, 33.0 + SCREEN_MARGIN);
+        assert_eq!(size, egui::vec2(PANEL_WIDTH, 797.0 - 2.0 * SCREEN_MARGIN));
+        // A second screen on the left of the main one.
+        let (pos, _) = panel_frame([-1920.0, 25.0, 1920.0, 1055.0]);
+        assert_eq!(pos.x, -PANEL_WIDTH - SCREEN_MARGIN);
+        // A screen narrower than the panel keeps it inside.
+        let (pos, _) = panel_frame([0.0, 25.0, 300.0, 500.0]);
+        assert_eq!(pos.x, 0.0);
+    }
+
+    #[test]
+    fn without_a_screen_the_panel_keeps_its_old_place() {
+        let (pos, size) = fallback_frame(1440.0);
+        assert_eq!(
+            pos,
+            egui::pos2(1440.0 - PANEL_WIDTH - SCREEN_MARGIN, TOP_OFFSET)
+        );
+        assert_eq!(size, egui::vec2(PANEL_WIDTH, FALLBACK_HEIGHT));
+        assert_eq!(fallback_frame(100.0).0.x, 0.0);
     }
 }

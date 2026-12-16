@@ -311,7 +311,7 @@ impl MeetingsView {
         )
     }
 
-    /// Count line above the list; clear button and note while rows are selected.
+    /// Count line above the list; a note while the meeting in progress is selected.
     fn selection_bar(&mut self, ui: &mut Ui, app: &mut CraftApp, t: &Tokens) {
         ui.horizontal(|ui| {
             ui.set_min_height(CONTROL_HEIGHT);
@@ -324,12 +324,6 @@ impl MeetingsView {
                 return;
             }
             let (_, excluded) = self.actionable(app);
-            if ui
-                .add(widgets::ghost_button(t, &app.t("history-clear-selection")).small())
-                .clicked()
-            {
-                self.select.clear();
-            }
             if excluded {
                 ui.label(widgets::small_muted(t, app.t("meetings-live-excluded")));
             }
@@ -345,6 +339,7 @@ impl MeetingsView {
         let (ids, _) = self.actionable(app);
         let mut merge = false;
         let mut delete = false;
+        let mut clear = false;
         let folders = &mut self.folders;
         widgets::floating_bar(
             ui.ctx(),
@@ -352,7 +347,15 @@ impl MeetingsView {
             Id::unique("meetings-selection-bar"),
             ui.max_rect(),
             |ui| {
-                ui.label(app.t_args("selection-count", &[("count", num(selected as u64))]));
+                // The count is also the button that deselects everything.
+                let count = app.t_args("selection-count", &[("count", num(selected as u64))]);
+                if ui
+                    .add(widgets::bar_button(t, &count).icon(crate::icons::Icon::Close))
+                    .on_hover_text(app.t("selection-clear-all"))
+                    .clicked()
+                {
+                    clear = true;
+                }
                 let merge_label = app.t_args(
                     "meetings-merge-selected",
                     &[("count", num(ids.len() as u64))],
@@ -379,7 +382,9 @@ impl MeetingsView {
                 }
             },
         );
-        if merge {
+        if clear {
+            self.select.clear();
+        } else if merge {
             self.merge = Some(MergeDialog::new(app, ids));
         } else if delete {
             self.confirm_delete = true;

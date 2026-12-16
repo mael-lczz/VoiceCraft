@@ -3,7 +3,7 @@
 
 use cv_domain::{FolderId, MeetingId};
 use cv_storage::Folder;
-use egui::{Id, Modal, RichText, TextEdit, Ui};
+use egui::{Id, Modal, TextEdit, Ui};
 
 use crate::app::CraftApp;
 use crate::format::num;
@@ -135,26 +135,27 @@ impl FolderBar {
     /// "Move to…" menu of the selection bar: each folder, "No folder", "New folder…".
     pub fn move_menu(&mut self, ui: &mut Ui, app: &mut CraftApp, t: &Tokens, ids: &[MeetingId]) {
         let label = app.t_args("meetings-folder-move", &[("count", num(ids.len() as u64))]);
-        ui.add_enabled_ui(!ids.is_empty(), |ui| {
-            ui.menu_button(RichText::new(label).color(t.on_ink), |ui| {
-                for folder in &self.folders {
-                    if ui.button(&folder.name).clicked() {
-                        move_to(app, ids, Some(folder.id));
-                    }
+        // Same outlined pill as the other buttons of the dark bar (the toolkit's own menu button
+        // had a light fill under light text, in both themes).
+        let button = ui.add_enabled(!ids.is_empty(), widgets::bar_button(t, &label));
+        egui::Popup::menu(&button).show(|ui| {
+            for folder in &self.folders {
+                if ui.button(&folder.name).clicked() {
+                    move_to(app, ids, Some(folder.id));
                 }
-                if !self.folders.is_empty() {
-                    if ui.button(app.t("meetings-folder-none")).clicked() {
-                        move_to(app, ids, None);
-                    }
-                    ui.separator();
+            }
+            if !self.folders.is_empty() {
+                if ui.button(app.t("meetings-folder-none")).clicked() {
+                    move_to(app, ids, None);
                 }
-                if ui.button(app.t("meetings-folder-new-ellipsis")).clicked() {
-                    self.dialog = Some(Dialog::Create {
-                        name: String::new(),
-                        then_move: ids.to_vec(),
-                    });
-                }
-            });
+                ui.separator();
+            }
+            if ui.button(app.t("meetings-folder-new-ellipsis")).clicked() {
+                self.dialog = Some(Dialog::Create {
+                    name: String::new(),
+                    then_move: ids.to_vec(),
+                });
+            }
         });
     }
 

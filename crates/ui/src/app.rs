@@ -369,6 +369,8 @@ impl CraftApp {
             .show_separator_line(false)
             .frame(frame)
             .show(ui, |ui| {
+                // The window buttons sit above the name, in the clear title bar.
+                ui.add_space(widgets::titlebar_height(ui.ctx()));
                 self.brand(ui, &t);
                 ui.add_space(space::M);
                 let search = self.t("search-open");
@@ -495,6 +497,18 @@ impl CraftApp {
     }
 }
 
+/// Whether eframe paints the main window this frame: not while it is minimized or covered
+/// (on another desktop, under other windows). Unknown counts as painted, like eframe does.
+///
+/// The main window and the floating panel share one font texture. A frame of the main window
+/// that is not painted keeps its texture changes waiting, while the panel, painted every
+/// second, sends its own on top of them; when the main window had made the texture grow, the
+/// panel wrote past the old size and the graphics library stopped the app (crash of
+/// 16 December 2026). Drawing nothing then leaves no change waiting.
+fn main_window_painted(ctx: &Context) -> bool {
+    ctx.input(|i| i.viewport().visible()) != Some(false)
+}
+
 impl eframe::App for CraftApp {
     fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.refresh(ctx);
@@ -512,7 +526,6 @@ impl eframe::App for CraftApp {
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        self.quit_confirmation(&ctx);
         // The window only hides; quitting goes through `Command::Quit`.
         if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -521,6 +534,10 @@ impl eframe::App for CraftApp {
                 self.send(Command::CancelShortcutCapture);
             }
         }
+        if !main_window_painted(&ctx) {
+            return;
+        }
+        self.quit_confirmation(&ctx);
         // Recording a shortcut only makes sense in Settings › Dictation (the tab itself cancels
         // when it is left); stop when another screen or the hidden window takes over.
         if self.state.shortcut_capture == ShortcutCapture::Listening
@@ -553,5 +570,6 @@ impl eframe::App for CraftApp {
                 });
             });
         crate::views::search::show(&ctx, self);
+        widgets::window_drag_band(ui);
     }
 }

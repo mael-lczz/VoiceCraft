@@ -57,6 +57,9 @@ pub mod size {
 pub const SIDEBAR_WIDTH: f32 = 196.0;
 pub const CONTENT_MAX_WIDTH: f32 = 1040.0;
 pub const CONTROL_HEIGHT: f32 = 32.0;
+/// Height of the clear title bar of the windows (macOS points): the content runs under it and
+/// leaves this band to the window buttons and to moving the window.
+pub const TITLEBAR_HEIGHT: f32 = 28.0;
 /// Height of small buttons.
 pub const SMALL_CONTROL_HEIGHT: f32 = 28.0;
 /// Height of large buttons (main action of a screen).

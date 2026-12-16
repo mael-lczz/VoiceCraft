@@ -764,6 +764,7 @@ selection-count =
         [one] { $count } sélectionnée
        *[other] { $count } sélectionnées
     }
+selection-clear-all = Tout désélectionner
 ai-error-billing = Le compte du fournisseur n’a pas de crédit ou la facturation n’est pas activée.
 ai-error-refused = Le modèle a refusé la demande.
 ai-error-no-key = Aucune clé d’API n’est enregistrée pour ce fournisseur : ajoutez-la dans Réglages › IA et MCP.

@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- The floating meeting panel runs the whole height of the screen, against its right edge (same width, same behaviour).
+- The title bar of the main window and of the floating panel blends into the interface: the window buttons sit on the sidebar and the content runs up to the top edge; the window still moves by its top edge.
+- Selected meetings: the count in the dark bar ("✕ 6 selected") deselects them all in one click.
+
+### Fixed
+
+- "Move to…" in the dark bar of selected meetings was unreadable, in both themes.
+- The app could stop during a meeting while the main window was on another desktop or covered by other windows.
+
 ## [0.6.3] - 2026-12-16
 
 ### Added

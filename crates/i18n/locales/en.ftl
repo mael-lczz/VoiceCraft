@@ -760,6 +760,7 @@ settings-pill-position-left = Bottom left
 settings-pill-position-center = Bottom centre
 settings-pill-position-right = Bottom right
 selection-count = { $count } selected
+selection-clear-all = Deselect all
 ai-error-billing = The provider account has no credit or billing is not enabled.
 ai-error-refused = The model refused the request.
 ai-error-no-key = No API key is saved for this provider: add it in Settings › AI and MCP.

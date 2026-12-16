@@ -508,3 +508,22 @@ pub fn macos_version() -> String {
         format!("{}.{}", v.majorVersion, v.minorVersion)
     }
 }
+
+/// Part of the screen with the menu bar that windows may use (without the menu bar and the
+/// Dock), in points from the top-left corner of the main display: `[x, y, width, height]`.
+/// Main thread only (`None` otherwise, or without a screen).
+pub fn usable_screen_area() -> Option<[f32; 4]> {
+    use objc2_app_kit::NSScreen;
+    let mtm = MainThreadMarker::new()?;
+    let visible = NSScreen::mainScreen(mtm)?.visibleFrame();
+    // AppKit counts from the bottom of the main display; windows are placed from its top.
+    let display_height = NSScreen::screens(mtm).firstObject()?.frame().size.height;
+    let top = display_height - (visible.origin.y + visible.size.height);
+    #[allow(clippy::cast_possible_truncation)] // screen sizes in points fit an f32
+    Some([
+        visible.origin.x as f32,
+        top as f32,
+        visible.size.width as f32,
+        visible.size.height as f32,
+    ])
+}

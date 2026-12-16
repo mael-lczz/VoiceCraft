@@ -875,12 +875,32 @@ pub fn floating_bar(ctx: &Context, t: &Tokens, id: Id, area: Rect, add: impl FnO
         });
 }
 
+/// Height of the clear title bar in this window's points (the interface size scales points,
+/// not the system title bar).
+pub fn titlebar_height(ctx: &Context) -> f32 {
+    theme::TITLEBAR_HEIGHT / ctx.zoom_factor()
+}
+
+/// Moves the window when the clear title bar band at its top is dragged. Call it after the
+/// rest of the window, so that the band is above it; nothing else should sit in the band.
+pub fn window_drag_band(ui: &Ui) {
+    let ctx = ui.ctx();
+    let screen = ctx.content_rect();
+    let band = Rect::from_min_size(screen.min, vec2(screen.width(), titlebar_height(ctx)));
+    let id = Id::unique(("window-drag-band", ctx.viewport_id()));
+    let response = ui.interact(band, id, Sense::click_and_drag());
+    if response.drag_started() {
+        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    }
+}
+
 /// Centred content column of at most `CONTENT_MAX_WIDTH`, with a constant top padding.
 pub fn content_column<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let avail = ui.available_rect_before_wrap();
     let width = theme::CONTENT_MAX_WIDTH.min((avail.width() - 2.0 * space::XL).max(0.0));
     let left = avail.center().x - width / 2.0;
-    let top = avail.top() + space::L;
+    // Below the clear title bar of the window.
+    let top = avail.top() + space::L.max(titlebar_height(ui.ctx()) + space::XS);
     let rect = Rect::from_min_max(pos2(left, top), pos2(left + width, avail.bottom().max(top)));
     ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
         ui.set_width(width);
