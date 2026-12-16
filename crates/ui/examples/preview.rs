@@ -228,6 +228,13 @@ fn seed_meetings(storage: &Storage, paths: &AppPaths) -> Result<(), Box<dyn std:
         parts.push(part);
     }
     storage.create_merged_meeting("Lecture (merged)", &parts)?;
+    // Folders, two marked moments, and a summary that could not be written.
+    let work = storage.create_folder("Work")?;
+    let lectures = storage.create_folder("Lectures")?;
+    storage.move_to_folder(&[first, second], Some(work))?;
+    storage.move_to_folder(&parts, Some(lectures))?;
+    storage.add_mark(first, 35_000)?;
+    storage.set_summary_error(second, Some("rate_limited"))?;
     // Silent recordings so the "Audio" tag, the recording card, the player and Settings
     // show something.
     for (id, bytes) in [(first, 42_000_000), (second, 18_500_000)] {

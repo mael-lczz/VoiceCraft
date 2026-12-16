@@ -120,6 +120,12 @@ pub fn meeting_alert_keys(
             "meeting-alert-parts-missed",
             Some(n),
         ),
+        A::SummaryFailed => (
+            "pill-alert-summary-failed",
+            "meeting-alert-summary-failed",
+            None,
+        ),
+        A::Marked => ("pill-alert-marked", "meeting-alert-marked", None),
     }
 }
 

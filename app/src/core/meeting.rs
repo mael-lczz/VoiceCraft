@@ -21,7 +21,9 @@ use cv_audio::capture::Recorder;
 use cv_audio::level::{is_speech_with, threshold_for};
 use cv_audio::resample::Resampler;
 use cv_audio::segment::{LiveSegment, LiveSegmenter};
-use cv_domain::app::{AiTask, Command, FocusTarget, LiveMeeting, MeetingAlert, Permission};
+use cv_domain::app::{
+    AiTask, Command, FailureKind, FocusTarget, LiveMeeting, MeetingAlert, Permission,
+};
 use cv_domain::{ActivityKind, AutoSummary, MeetingId, SegmentId};
 use cv_platform_macos::system_audio::SystemAudioTap;
 use cv_storage::diagnostic::log;
@@ -154,6 +156,8 @@ pub fn start(sv: &Services) -> Option<MeetingHandle> {
             capturing_system_audio: false,
             paused_ms: 0,
             paused_since_ms: None,
+            paused_by_sleep: false,
+            resume_offer_hidden_at: None,
         });
         // Only the floating panel shows up (setting); the main window stays where it is.
         if open_panel {
@@ -331,6 +335,8 @@ fn run(sv: &Services, id: MeetingId, started: u64, controls: &Controls<'_>) {
                 if let Some(m) = s.meeting.as_mut() {
                     m.paused_since_ms = None;
                     m.paused_ms = paused_total;
+                    m.paused_by_sleep = false;
+                    m.resume_offer_hidden_at = None;
                 }
             });
             if !stopping {
@@ -569,22 +575,6 @@ pub fn summarize_when_finished(sv: &Services, id: MeetingId) {
         AutoSummary::Allowed => {}
     }
     let state = sv.state.get();
-    if !state.api_keys.get(settings.ai.provider) {
-        log(
-            "summary",
-            "automatic summary skipped: no API key for the provider",
-        );
-        return;
-    }
-    let busy = matches!(
-        state.ai,
-        Some(
-            AiTask::Summarizing { .. }
-                | AiTask::Merging { .. }
-                | AiTask::Answering { .. }
-                | AiTask::AnsweringAll { .. }
-        )
-    );
     let has_summary = sv
         .storage
         .get_meeting(id)
@@ -596,7 +586,32 @@ pub fn summarize_when_finished(sv: &Services, id: MeetingId) {
         .iter()
         .map(|s| s.text.split_whitespace().count())
         .sum();
-    if busy || has_summary || words < AUTO_SUMMARY_MIN_WORDS {
+    if has_summary || words < AUTO_SUMMARY_MIN_WORDS {
+        return;
+    }
+    if !state.api_keys.get(settings.ai.provider) {
+        log(
+            "summary",
+            "automatic summary skipped: no API key for the provider",
+        );
+        super::ai::summary_failed(sv, id, FailureKind::AiNoKey);
+        return;
+    }
+    let busy = matches!(
+        state.ai,
+        Some(
+            AiTask::Summarizing { .. }
+                | AiTask::Merging { .. }
+                | AiTask::Answering { .. }
+                | AiTask::AnsweringAll { .. }
+        )
+    );
+    if busy {
+        log(
+            "summary",
+            "automatic summary skipped: another AI request is running",
+        );
+        super::ai::summary_failed(sv, id, FailureKind::AiBusy);
         return;
     }
     log("summary", &format!("automatic summary of meeting {}", id.0));

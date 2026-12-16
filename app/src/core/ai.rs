@@ -16,6 +16,14 @@ use cv_storage::{PromptKind, SegmentSource};
 
 use super::Services;
 
+/// Keeps with the meeting why its summary could not be written (shown with "Try again") and
+/// says so in the pill.
+pub(crate) fn summary_failed(sv: &Services, meeting: MeetingId, kind: FailureKind) {
+    let _ = sv.storage.set_summary_error(meeting, Some(kind.ai_key()));
+    super::meeting::alert(sv, cv_domain::app::MeetingAlert::SummaryFailed);
+    sv.data_changed();
+}
+
 pub(crate) fn failure(e: &LlmError) -> FailureKind {
     match e {
         LlmError::Offline => FailureKind::AiOffline,
@@ -92,7 +100,22 @@ fn prompt_body(sv: &Services, id: Option<PromptId>, kind: PromptKind) -> String 
     DefaultPrompts::get(prompt_lang(sv), which).to_owned()
 }
 
-/// A meeting's transcript as "Speaker: text" lines. The other participants carry the name
+/// Start of the transcript lines the user marked important.
+const MARKED: &str = "★";
+
+/// Adds what the ★ lines mean when the transcript has some.
+fn with_marks_rule<S: AsRef<str>>(body: String, mut lines: impl Iterator<Item = S>) -> String {
+    if !lines.any(|l| l.as_ref().starts_with(MARKED)) {
+        return body;
+    }
+    format!(
+        "{}\n\nLines starting with {MARKED} were marked as important by the user during the \
+         meeting. Make sure what they say is in your answer, and point it out with {MARKED}.",
+        body.trim_end()
+    )
+}
+
+/// A meeting's transcript as "Speaker: text" lines (★ first when marked important). The other participants carry the name
 /// the user gave them, else "Person n"; "Them" when the voices were not told apart.
 fn transcript_lines(sv: &Services, id: MeetingId) -> Vec<String> {
     let segments = sv.storage.list_segments(id).unwrap_or_default();
@@ -103,6 +126,7 @@ fn transcript_lines(sv: &Services, id: MeetingId) -> Vec<String> {
             &[("number", cv_i18n::Arg::Num(f64::from(n)))],
         )
     });
+    let marks = sv.storage.list_marks(id).unwrap_or_default();
     segments
         .into_iter()
         .map(|s| {
@@ -115,7 +139,12 @@ fn transcript_lines(sv: &Services, id: MeetingId) -> Vec<String> {
                 (SegmentSource::Them, None) => sv.t("meeting-speaker-them"),
                 (SegmentSource::File, None) => sv.t("meeting-speaker-file"),
             };
-            format!("{who}: {}", s.text.trim())
+            let star = if marks.iter().any(|m| m.covers(s.start_ms, s.end_ms)) {
+                format!("{MARKED} ")
+            } else {
+                String::new()
+            };
+            format!("{star}{who}: {}", s.text.trim())
         })
         .collect()
 }
@@ -146,8 +175,50 @@ fn with_speakers(sv: &Services, body: String) -> String {
     with_label_rule(sv, body)
 }
 
+/// Most vocabulary words given to the AI.
+const MAX_VOCABULARY_HINTS: usize = 200;
+
+/// The words of Vocabulary, for the AI to spell names and terms right (setting, on by
+/// default).
+fn vocabulary_hint(sv: &Services) -> Option<String> {
+    if !sv.settings().ai.share_vocabulary {
+        return None;
+    }
+    let entries = sv.storage.list_vocab().ok()?;
+    vocabulary_line(
+        entries
+            .iter()
+            .map(|e| (e.phrase.as_str(), e.replacement.as_str())),
+    )
+}
+
+/// One line listing the vocabulary; a `phrase → replacement` entry says how the word may appear
+/// misheard. `None` when there is nothing to say.
+fn vocabulary_line<'a>(entries: impl Iterator<Item = (&'a str, &'a str)>) -> Option<String> {
+    let words: Vec<String> = entries
+        .take(MAX_VOCABULARY_HINTS)
+        .filter_map(|(phrase, replacement)| {
+            let (phrase, replacement) = (phrase.trim(), replacement.trim());
+            if replacement.is_empty() {
+                return (!phrase.is_empty()).then(|| phrase.to_owned());
+            }
+            if phrase.is_empty() || phrase.eq_ignore_ascii_case(replacement) {
+                return Some(replacement.to_owned());
+            }
+            Some(format!("{replacement} (may appear as \"{phrase}\")"))
+        })
+        .collect();
+    (!words.is_empty()).then(|| {
+        format!(
+            "Words and names the user uses; the transcript may contain them misheard or misspelt. \
+             Write them exactly this way: {}.",
+            words.join("; ")
+        )
+    })
+}
+
 /// Adds the rule about automatic speaker labels ("Person 1", "Them"…), for prompts the user
-/// wrote too.
+/// wrote too, and the words of Vocabulary.
 fn with_label_rule(sv: &Services, body: String) -> String {
     let person = |n: f64| {
         sv.t_args(
@@ -169,14 +240,19 @@ fn with_label_rule(sv: &Services, body: String) -> String {
         .map(|l| format!("\"{l}\""))
         .collect::<Vec<_>>()
         .join(", ");
-    format!(
+    let mut out = format!(
         "{}\n\nSpeaker labels such as {labels} are added automatically by the recorder; they are \
          not names. Never write them in your answer. Name someone only when their name is said in \
          the material or the notes and it is clear who it belongs to; otherwise refer to people \
          without naming them (a participant, another person, the teacher, a student…) or use an \
          impersonal phrasing.",
         body.trim_end()
-    )
+    );
+    if let Some(words) = vocabulary_hint(sv) {
+        out.push_str("\n\n");
+        out.push_str(&words);
+    }
+    out
 }
 
 fn language_code(lang: &SummaryLanguage) -> Option<String> {
@@ -217,6 +293,7 @@ impl AiService {
                 return;
             };
             let segments: Vec<String> = transcript_lines(sv, meeting);
+            let body = with_marks_rule(body, segments.iter());
             let lang = settings.meetings.summary_language.clone();
             let job = SummaryJob {
                 body: &body,
@@ -266,6 +343,7 @@ impl AiService {
                 Err(LlmError::Cancelled) => sv.set_state(|s| s.ai = None),
                 Err(e) => {
                     let kind = report(sv, &e);
+                    summary_failed(sv, meeting, kind);
                     sv.set_state(|s| s.ai = Some(AiTask::Failed { kind }));
                 }
             }
@@ -354,6 +432,7 @@ impl AiService {
                 Err(LlmError::Cancelled) => sv.set_state(|s| s.ai = None),
                 Err(e) => {
                     let kind = report(sv, &e);
+                    summary_failed(sv, merged, kind);
                     sv.set_state(|s| s.ai = Some(AiTask::Failed { kind }));
                 }
             }
@@ -399,6 +478,7 @@ impl AiService {
                 transcript,
             };
             let body = with_speakers(sv, prompt_body(sv, None, PromptKind::Ask));
+            let body = with_marks_rule(body, source.transcript.lines());
             let req = meeting_chat_request(&body, &source, &history, &question);
             sv.set_state(|s| {
                 s.ai = Some(AiTask::Answering {
@@ -543,5 +623,27 @@ impl AiService {
                 test_provider(main_provider(sv).as_ref(), cancel).map_err(|e| report(sv, &e));
             sv.set_state(|s| s.ai_test = Some(Some(result)));
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::vocabulary_line;
+
+    #[test]
+    fn vocabulary_is_listed_with_how_it_may_be_heard() {
+        let line = vocabulary_line(
+            [
+                ("chat GPT", "ChatGPT"),
+                ("Lavoisier", ""),
+                ("", ""),
+                ("mitose", "Mitose"),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        assert!(line.ends_with("ChatGPT (may appear as \"chat GPT\"); Lavoisier; Mitose."));
+        assert_eq!(vocabulary_line(std::iter::empty()), None);
+        assert_eq!(vocabulary_line([(" ", " ")].into_iter()), None);
     }
 }

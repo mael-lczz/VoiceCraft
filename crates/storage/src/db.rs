@@ -115,6 +115,26 @@ CREATE TABLE stats_archive (
 CREATE INDEX idx_stats_archive_kind ON stats_archive(kind, at);
 ";
 
+/// Version 7: folders of meetings, moments marked important, why a summary could not be
+/// written.
+const MIGRATION_7: &str = "
+CREATE TABLE meeting_folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+ALTER TABLE meetings ADD COLUMN folder_id INTEGER REFERENCES meeting_folders(id) ON DELETE SET NULL;
+CREATE INDEX idx_meetings_folder ON meetings(folder_id);
+ALTER TABLE meetings ADD COLUMN summary_error TEXT;
+CREATE TABLE meeting_marks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+    at_ms INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_marks_meeting ON meeting_marks(meeting_id, at_ms);
+";
+
 /// Ordered SQL migrations; migration `n` (1-based) brings the schema to version `n`.
 pub const MIGRATIONS: &[&str] = &[
     MIGRATION_1,
@@ -123,6 +143,7 @@ pub const MIGRATIONS: &[&str] = &[
     MIGRATION_4,
     MIGRATION_5,
     MIGRATION_6,
+    MIGRATION_7,
 ];
 
 /// Handle to the database, shared through `Arc<Storage>`.

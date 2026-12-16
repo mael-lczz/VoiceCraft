@@ -32,6 +32,62 @@ impl Drop for KeepAwake {
     }
 }
 
+/// The Mac is about to sleep, or woke up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SleepEvent {
+    WillSleep,
+    DidWake,
+}
+
+type SleepHandler = Box<dyn Fn(SleepEvent) + Send + Sync>;
+static SLEEP_HANDLER: std::sync::OnceLock<SleepHandler> = std::sync::OnceLock::new();
+
+/// Calls `handler` (on the main thread) when the Mac goes to sleep and when it wakes. Once per
+/// process; later calls are ignored. macOS waits for the handler before sleeping, a few seconds
+/// at most.
+pub fn on_sleep_and_wake(handler: impl Fn(SleepEvent) + Send + Sync + 'static) {
+    if SLEEP_HANDLER.set(Box::new(handler)).is_err() {
+        return;
+    }
+    crate::shell::on_main_later(|_mtm| {
+        use block2::RcBlock;
+        use objc2_app_kit::{
+            NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceWillSleepNotification,
+        };
+        use objc2_foundation::{NSNotification, NSOperationQueue};
+        use std::ptr::NonNull;
+
+        let center = NSWorkspace::sharedWorkspace().notificationCenter();
+        for (name, event) in [
+            // SAFETY: these are AppKit's constant notification names.
+            (
+                unsafe { NSWorkspaceWillSleepNotification },
+                SleepEvent::WillSleep,
+            ),
+            (
+                unsafe { NSWorkspaceDidWakeNotification },
+                SleepEvent::DidWake,
+            ),
+        ] {
+            let block = RcBlock::new(move |_n: NonNull<NSNotification>| {
+                if let Some(handler) = SLEEP_HANDLER.get() {
+                    handler(event);
+                }
+            });
+            // SAFETY: the block only calls the handler set above; the observer is kept by the
+            // notification centre for the whole session.
+            let _observer = unsafe {
+                center.addObserverForName_object_queue_usingBlock(
+                    Some(name),
+                    None,
+                    Some(&NSOperationQueue::mainQueue()),
+                    &block,
+                )
+            };
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

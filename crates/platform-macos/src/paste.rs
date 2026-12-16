@@ -101,6 +101,21 @@ fn v_key_code() -> u16 {
     })
 }
 
+/// Key code typing `ch` (lower case) with the keyboard layout of the first call (cached).
+pub fn key_code_for(ch: char) -> Option<u16> {
+    static CODES: OnceLock<std::collections::HashMap<String, u16>> = OnceLock::new();
+    let codes = CODES.get_or_init(|| {
+        let mut map = std::collections::HashMap::new();
+        for code in 0u16..128 {
+            if let Some(c) = char_for_key(code) {
+                map.entry(c).or_insert(code);
+            }
+        }
+        map
+    });
+    codes.get(&ch.to_lowercase().to_string()).copied()
+}
+
 /// Label of a key with the current keyboard layout (e.g. "A", "É", "1"), for printable keys.
 pub fn key_label(code: u16) -> Option<String> {
     char_for_key(code)

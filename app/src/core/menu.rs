@@ -1,5 +1,5 @@
-//! Menu-bar item: open the app, dictate, start or open a meeting, the last dictations (a click
-//! copies one), quit.
+//! Menu-bar item: open the app, dictate, start or open a meeting, pause or resume it, the last
+//! dictations (a click copies one), quit.
 //! There is deliberately no "stop meeting" entry: only the meeting view's Stop button stops.
 
 use cv_domain::app::{Command, DictationPhase, FocusTarget};
@@ -10,6 +10,7 @@ use super::{Services, now_ms};
 const OPEN: isize = 1;
 const DICTATE: isize = 2;
 const MEETING: isize = 3;
+const PAUSE: isize = 4;
 const QUIT: isize = 9;
 /// Tags of the recent dictations: `RECENT + index`.
 const RECENT: isize = 100;
@@ -66,8 +67,19 @@ fn entries(sv: &Services) -> Vec<MenuEntry> {
             }),
             enabled: true,
         },
-        MenuEntry::separator(),
     ];
+    if let Some(m) = &s.meeting {
+        entries.push(MenuEntry {
+            tag: PAUSE,
+            title: sv.t(if m.is_paused() {
+                "menu-resume-meeting"
+            } else {
+                "menu-pause-meeting"
+            }),
+            enabled: true,
+        });
+    }
+    entries.push(MenuEntry::separator());
     let recent = recent_texts(sv);
     if !recent.is_empty() {
         entries.push(MenuEntry {
@@ -141,6 +153,11 @@ fn select(sv: &Services, tag: isize) {
                 let _ = sv.commands.send(Command::StartMeeting);
             }
         },
+        PAUSE => {
+            if let Some(m) = sv.state.get().meeting {
+                let _ = sv.commands.send(Command::SetMeetingPaused(!m.is_paused()));
+            }
+        }
         QUIT => {
             let _ = sv.commands.send(Command::Quit);
         }

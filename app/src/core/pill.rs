@@ -7,7 +7,8 @@ use std::time::Duration;
 use crossbeam_channel::{Receiver, Sender, bounded};
 
 use cv_domain::app::{
-    Command, CopyReason, DictationNotice, DictationPhase, FailureKind, FocusTarget, LiveState,
+    Command, CopyReason, DictationNotice, DictationPhase, FailureKind, FocusTarget, LiveMeeting,
+    LiveState,
 };
 use cv_i18n::Arg;
 use cv_platform_macos::pill::{self, PillClick, PillState};
@@ -73,7 +74,9 @@ fn failure_key(kind: FailureKind) -> &'static str {
         | FailureKind::AiRateLimited
         | FailureKind::AiOther
         | FailureKind::AiBilling
-        | FailureKind::AiRefused => "pill-error-generic",
+        | FailureKind::AiRefused
+        | FailureKind::AiNoKey
+        | FailureKind::AiBusy => "pill-error-generic",
     }
 }
 
@@ -142,7 +145,7 @@ pub fn content(sv: &Services, s: &LiveState, now: u64) -> PillState {
     {
         return PillState::Message {
             text: alert_text(sv, *alert),
-            error: *alert != cv_domain::app::MeetingAlert::MicBack,
+            error: alert.is_error(),
             shake: false,
         };
     }
@@ -156,6 +159,23 @@ pub fn content(sv: &Services, s: &LiveState, now: u64) -> PillState {
             };
         }
         let time = Arg::from(elapsed(0, m.elapsed_ms(now)));
+        if let Some(since) = m.paused_since_ms
+            && m.offers_resume(now)
+        {
+            let paused_for = now.saturating_sub(since);
+            let text = if paused_for >= LiveMeeting::PAUSE_REMINDER_MS {
+                let hours = paused_for / 3_600_000;
+                sv.t_args("pill-paused-reminder", &[("hours", Arg::Num(hours as f64))])
+            } else if m.paused_by_sleep {
+                sv.t("pill-paused-sleep")
+            } else {
+                sv.t_args("pill-meeting-paused", &[("time", time)])
+            };
+            return PillState::Suggest {
+                text,
+                action: sv.t("pill-resume"),
+            };
+        }
         if m.is_paused() {
             return PillState::Meeting {
                 label: sv.t_args("pill-meeting-paused", &[("time", time)]),
@@ -235,6 +255,28 @@ fn on_click(sv: &Services, click: PillClick) {
         PillClick::OpenApp => {
             sv.set_state(|s| s.focus_request = Some((FocusTarget::Main, now_ms())));
             cv_platform_macos::shell::activate_app();
+        }
+        // A paused meeting: ✕ hides the offer to resume (it comes back after a while), the
+        // button resumes.
+        PillClick::Cancel
+            if state
+                .meeting
+                .as_ref()
+                .is_some_and(|m| m.offers_resume(now_ms())) =>
+        {
+            sv.set_state(|s| {
+                if let Some(m) = s.meeting.as_mut() {
+                    m.resume_offer_hidden_at = Some(now_ms());
+                }
+            });
+        }
+        PillClick::Confirm
+            if state
+                .meeting
+                .as_ref()
+                .is_some_and(|m| m.offers_resume(now_ms())) =>
+        {
+            let _ = sv.commands.send(Command::SetMeetingPaused(false));
         }
         PillClick::Cancel if state.call_suggestion.is_some() && state.meeting.is_none() => {
             let _ = sv.commands.send(Command::DismissCallSuggestion);

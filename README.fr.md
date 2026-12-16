@@ -26,6 +26,7 @@ La reconnaissance vocale tourne **sur votre Mac**, sur le Neural Engine. Votre v
 - Cliquez sur une ligne pour réécouter à partir de ce moment, corrigez une ligne, ou retranscrivez toute la réunion.
 - Un résumé est rédigé à la fin : aperçu, points clés, décisions, actions. Le prompt est modifiable.
 - Posez des questions sur une réunion ou sur toutes, avec des réponses citées.
+- Marquez un moment important (**⌃⌥M**) : il est surligné et le résumé le reprend. Mettez une réunion en pause, et rangez vos réunions dans des dossiers.
 - Vos propres notes à côté de la transcription. Export en PDF, ou copie en Markdown.
 - Transcription de fichiers audio ou vidéo, par simple glisser-déposer.
 

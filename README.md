@@ -26,6 +26,7 @@ Speech recognition runs **on your Mac**, on the Neural Engine. Your voice is nev
 - Click a line to listen from that moment, correct a line, or transcribe the whole meeting again.
 - A summary is written at the end: overview, key points, decisions, actions. You can tune the prompt.
 - Ask questions about one meeting, or about all of them, and get answers with quotes.
+- Mark an important moment (**⌃⌥M**): it is highlighted and the summary covers it. Pause a meeting, and file your meetings in folders.
 - Your own notes next to the transcript. Export to PDF, or copy as Markdown.
 - Transcribe audio or video files by dropping them in.
 

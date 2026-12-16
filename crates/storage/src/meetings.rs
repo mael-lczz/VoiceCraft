@@ -1,7 +1,7 @@
 //! Meetings, their segments, and merging (D19).
 
 use crate::{Storage, StorageError, like_pattern};
-use cv_domain::{MeetingId, PromptId, SegmentId};
+use cv_domain::{FolderId, MeetingId, PromptId, SegmentId};
 use std::collections::HashMap;
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -97,6 +97,10 @@ pub struct Meeting {
     pub summary_language: Option<String>,
     /// Source meetings if this one was merged.
     pub merged_from: Vec<MeetingId>,
+    /// Folder the meeting is in.
+    pub folder: Option<FolderId>,
+    /// Why the last summary could not be written (a `FailureKind` key), until one is.
+    pub summary_error: Option<String>,
 }
 
 /// Data for a new meeting (status starts as `Recording`).
@@ -145,7 +149,7 @@ pub struct NewSegment {
 }
 
 const COLS: &str = "id, title, started_at, ended_at, status, my_notes, summary, \
-                    summary_prompt_id, summary_language, merged_from";
+                    summary_prompt_id, summary_language, merged_from, folder_id, summary_error";
 
 fn map_meeting(r: &Row<'_>) -> rusqlite::Result<Result<Meeting, StorageError>> {
     let status: String = r.get(4)?;
@@ -158,6 +162,8 @@ fn map_meeting(r: &Row<'_>) -> rusqlite::Result<Result<Meeting, StorageError>> {
     let summary: Option<String> = r.get(6)?;
     let prompt: Option<i64> = r.get(7)?;
     let summary_language: Option<String> = r.get(8)?;
+    let folder: Option<i64> = r.get(10)?;
+    let summary_error: Option<String> = r.get(11)?;
     Ok((|| {
         Ok(Meeting {
             id: MeetingId(id),
@@ -170,6 +176,8 @@ fn map_meeting(r: &Row<'_>) -> rusqlite::Result<Result<Meeting, StorageError>> {
             summary_prompt_id: prompt.map(PromptId),
             summary_language,
             merged_from: serde_json::from_str(&merged)?,
+            folder: folder.map(FolderId),
+            summary_error,
         })
     })())
 }
@@ -217,33 +225,58 @@ impl Storage {
         limit: usize,
         offset: usize,
     ) -> Result<Vec<Meeting>, StorageError> {
+        self.list_meetings_in(query, None, limit, offset)
+    }
+
+    /// Like [`Storage::list_meetings`], only the meetings of `folder` when one is given.
+    pub fn list_meetings_in(
+        &self,
+        query: Option<&str>,
+        folder: Option<FolderId>,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<Meeting>, StorageError> {
         let conn = self.conn()?;
-        let sql = match query.filter(|q| !q.is_empty()) {
-            None => format!(
-                "SELECT {COLS} FROM meetings ORDER BY started_at DESC, id DESC LIMIT ?1 OFFSET ?2"
-            ),
-            Some(_) => format!(
-                "SELECT {COLS} FROM meetings WHERE title LIKE ?3 ESCAPE '\\'
-                 OR summary LIKE ?3 ESCAPE '\\'
+        let search = query.filter(|q| !q.is_empty());
+        let mut filters = Vec::new();
+        if folder.is_some() {
+            filters.push("folder_id = ?4");
+        }
+        if search.is_some() {
+            filters.push(
+                "(title LIKE ?3 ESCAPE '\\' OR summary LIKE ?3 ESCAPE '\\'
                  OR EXISTS (SELECT 1 FROM meeting_segments s
-                            WHERE s.meeting_id = meetings.id AND s.text LIKE ?3 ESCAPE '\\')
-                 ORDER BY started_at DESC, id DESC LIMIT ?1 OFFSET ?2"
-            ),
+                            WHERE s.meeting_id = meetings.id AND s.text LIKE ?3 ESCAPE '\\'))",
+            );
+        }
+        let filter = if filters.is_empty() {
+            String::new()
+        } else {
+            format!("WHERE {}", filters.join(" AND "))
         };
+        let sql = format!(
+            "SELECT {COLS} FROM meetings {filter}
+             ORDER BY started_at DESC, id DESC LIMIT ?1 OFFSET ?2"
+        );
         let mut stmt = conn.prepare(&sql)?;
         let (limit, offset) = (limit as i64, offset as i64);
+        let pattern = search.map(like_pattern).unwrap_or_default();
+        let folder = folder.map_or(0, |f| f.0);
+        // SQLite counts parameters up to the highest number used: each shape binds that many.
+        let rows = match (search.is_some(), folder != 0) {
+            (false, false) => stmt
+                .query_map(params![limit, offset], map_meeting)?
+                .collect::<Vec<_>>(),
+            (true, false) => stmt
+                .query_map(params![limit, offset, pattern], map_meeting)?
+                .collect(),
+            (_, true) => stmt
+                .query_map(params![limit, offset, pattern, folder], map_meeting)?
+                .collect(),
+        };
         let mut out = Vec::new();
-        match query.filter(|q| !q.is_empty()) {
-            None => {
-                for row in stmt.query_map(params![limit, offset], map_meeting)? {
-                    out.push(row??);
-                }
-            }
-            Some(q) => {
-                for row in stmt.query_map(params![limit, offset, like_pattern(q)], map_meeting)? {
-                    out.push(row??);
-                }
-            }
+        for row in rows {
+            out.push(row??);
         }
         Ok(out)
     }
@@ -307,9 +340,24 @@ impl Storage {
         let conn = self.conn()?;
         update_one(
             &conn,
-            "UPDATE meetings SET summary = ?1, summary_prompt_id = ?2, summary_language = ?3
-             WHERE id = ?4",
+            "UPDATE meetings SET summary = ?1, summary_prompt_id = ?2, summary_language = ?3,
+             summary_error = NULL WHERE id = ?4",
             params![text, prompt_id.map(|p| p.0), language, id.0],
+            id,
+        )
+    }
+
+    /// Records why the summary could not be written (`None` clears it).
+    pub fn set_summary_error(
+        &self,
+        id: MeetingId,
+        error: Option<&str>,
+    ) -> Result<(), StorageError> {
+        let conn = self.conn()?;
+        update_one(
+            &conn,
+            "UPDATE meetings SET summary_error = ?1 WHERE id = ?2",
+            params![error, id.0],
             id,
         )
     }

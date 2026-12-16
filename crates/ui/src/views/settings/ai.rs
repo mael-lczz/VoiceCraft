@@ -64,6 +64,16 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, view: &mut SettingsView, t: &Tokens
     }
     crate::views::auto_summary_question(ui, app, t, None);
     summary_language(ui, app, t);
+    ui.add_space(space::S);
+    let label = app.t("settings-share-vocabulary");
+    toggle(
+        ui,
+        app,
+        &label,
+        |s| s.ai.share_vocabulary,
+        |s, v| s.ai.share_vocabulary = v,
+    );
+    switch_hint(ui, &app.t("settings-share-vocabulary-hint"));
 
     widgets::section_header(ui, t, &app.t("settings-ai-mcp"));
     super::mcp::show(ui, app, t);

@@ -323,6 +323,15 @@ fn header(ui: &mut Ui, app: &CraftApp, t: &Tokens, live: &LiveMeeting) {
         );
         if paused {
             widgets::tag(ui, t, &app.t("meetings-live-paused"), TagKind::Sun);
+        } else {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mark = ui
+                    .add(widgets::secondary_button(t, &app.t("meetings-mark")).small())
+                    .on_hover_text(app.t("meetings-mark-hint"));
+                if mark.clicked() {
+                    app.send(Command::MarkMoment);
+                }
+            });
         }
     });
     if live.pending_segments > 0 {
@@ -581,6 +590,8 @@ pub fn show_preview(ui: &mut Ui, app: &mut CraftApp) {
         paused_since_ms: std::env::var_os("VOICECRAFT_PREVIEW_PAUSED")
             .is_some()
             .then(|| now_unix_ms().saturating_sub(4_000)),
+        paused_by_sleep: false,
+        resume_offer_hidden_at: None,
     };
     // VOICECRAFT_PREVIEW_PANEL=notes shows the notes tab.
     if std::env::var("VOICECRAFT_PREVIEW_PANEL").as_deref() == Ok("notes") {

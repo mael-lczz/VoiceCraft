@@ -44,6 +44,14 @@ id_type!(
     /// Id of a meeting segment.
     SegmentId
 );
+id_type!(
+    /// Id of a meetings folder (a subject, a client…).
+    FolderId
+);
+id_type!(
+    /// Id of a moment marked important in a meeting.
+    MarkId
+);
 
 #[cfg(test)]
 mod tests {

@@ -67,6 +67,10 @@ pub struct DetailState {
     id: Option<MeetingId>,
     meeting: Option<Meeting>,
     segments: Vec<Segment>,
+    /// Moments marked important.
+    marks: Vec<cv_storage::Mark>,
+    /// Folders the meeting can be put in.
+    folders: Vec<cv_storage::Folder>,
     /// Names the user gave to speakers (speaker number → name).
     speaker_names: HashMap<u32, String>,
     /// Speaker being renamed and the text typed so far.
@@ -93,6 +97,8 @@ pub struct DetailState {
     vocab_offer: Option<(String, String)>,
     /// Development snapshot tour: open the correction of a line on the next frame.
     tour_edit: bool,
+    /// Development snapshot tour: tab to show once the meeting asked for is loaded.
+    tour_tab: Option<MeetingTab>,
 }
 
 /// Who said a line, as chosen when correcting it.
@@ -118,8 +124,10 @@ struct LineEdit {
 impl DetailState {
     fn load(&mut self, app: &mut CraftApp, id: MeetingId) {
         if self.id != Some(id) {
+            let tour_tab = self.tour_tab.take();
             *self = Self {
                 id: Some(id),
+                tab: tour_tab,
                 ..Self::default()
             };
         }
@@ -150,6 +158,8 @@ impl DetailState {
             Ok(segments) => self.segments = segments,
             Err(_) => app.notice = Some(app.t("common-error-generic")),
         }
+        self.marks = storage.list_marks(id).unwrap_or_default();
+        self.folders = storage.list_folders().unwrap_or_default();
         if let Ok(names) = storage.speaker_names(id) {
             self.speaker_names = names;
         }
@@ -200,6 +210,7 @@ impl DetailState {
     /// Shows a given tab (development snapshot tour).
     pub fn tour_tab(&mut self, tab: MeetingTab) {
         self.tab = Some(tab);
+        self.tour_tab = Some(tab);
     }
 
     /// Corrects the second line and offers a word to the vocabulary (development snapshot tour).
@@ -269,7 +280,10 @@ pub fn show(ui: &mut Ui, app: &mut CraftApp, st: &mut DetailState, id: MeetingId
         return back;
     };
     let live = app.state.meeting.clone().filter(|m| m.id == id);
-    ui.label(widgets::muted(&t, meta_line(app, &meeting, live.is_some())));
+    ui.horizontal_wrapped(|ui| {
+        ui.label(widgets::muted(&t, meta_line(app, &meeting, live.is_some())));
+        folder_choice(ui, app, st, &meeting);
+    });
 
     if let Some(live) = &live {
         live_card(ui, app, &t, live);
@@ -435,6 +449,16 @@ fn live_card(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, live: &cv_domain::app:
                 .clicked()
             {
                 app.send(Command::SetMeetingPaused(!paused));
+            }
+            if ui
+                .add_enabled(
+                    !paused,
+                    widgets::secondary_button(t, &app.t("meetings-mark")),
+                )
+                .on_hover_text(app.t("meetings-mark-hint"))
+                .clicked()
+            {
+                app.send(Command::MarkMoment);
             }
             if ui
                 .add(
@@ -752,7 +776,9 @@ fn summary_section(
             }
             return;
         }
-        Some(AiTask::Failed { kind }) if st.summary_requested => {
+        Some(AiTask::Failed { kind })
+            if st.summary_requested && meeting.summary_error.is_none() =>
+        {
             ui.label(widgets::error_text(t, ai_failure_text(app, *kind)));
         }
         _ => {}
@@ -760,6 +786,38 @@ fn summary_section(
     match summary.as_deref() {
         Some(summary) => {
             widgets::card(ui, t, |ui| markdown::show(ui, t, summary));
+        }
+        None if meeting.summary_error.is_some() => {
+            let kind = cv_domain::app::FailureKind::from_ai_key(
+                meeting.summary_error.as_deref().unwrap_or(""),
+            );
+            let mut retry = false;
+            widgets::card_filled(ui, t, t.sun, |ui| {
+                ui.label(
+                    RichText::new(app.t("meetings-summary-failed"))
+                        .family(theme::semibold())
+                        .color(t.ink),
+                );
+                ui.add(
+                    egui::Label::new(RichText::new(ai_failure_text(app, kind)).color(t.ink)).wrap(),
+                );
+                ui.add_space(space::XS);
+                retry = ui
+                    .add_enabled(
+                        ready && !busy,
+                        widgets::primary_button(t, &app.t("meetings-summary-retry"))
+                            .icon(crate::icons::Icon::Refresh),
+                    )
+                    .clicked();
+            });
+            if retry {
+                st.summary_requested = true;
+                st.chat_box.requested = false;
+                app.send(Command::Summarize {
+                    meeting: id,
+                    prompt: st.prompt,
+                });
+            }
         }
         None => {
             ui.label(widgets::muted(t, app.t("meetings-summary-none")));
@@ -770,6 +828,52 @@ fn summary_section(
             }
         }
     }
+}
+
+/// Folder of the meeting, changed from a dropdown (only once folders exist).
+fn folder_choice(ui: &mut Ui, app: &mut CraftApp, st: &DetailState, meeting: &Meeting) {
+    if st.folders.is_empty() {
+        return;
+    }
+    let mut options = vec![(None, app.t("meetings-folder-none"))];
+    options.extend(st.folders.iter().map(|f| (Some(f.id), f.name.clone())));
+    let label = app.t("meetings-folder-label");
+    ui.label(widgets::muted(
+        &theme::tokens(ui.ctx()),
+        format!("· {label}"),
+    ));
+    ui.spacing_mut().combo_width = 180.0;
+    if let Some(folder) = widgets::dropdown(
+        ui,
+        ("meeting-folder", meeting.id.0),
+        &label,
+        &meeting.folder,
+        &options,
+    ) {
+        match app.shared.storage.move_to_folder(&[meeting.id], folder) {
+            Ok(()) => app.data_changed(),
+            Err(_) => app.notice = Some(app.t("common-error-generic")),
+        }
+    }
+}
+
+/// "★ Important moment · 12:34" between the lines, with a button to remove it.
+fn mark_row(ui: &mut Ui, app: &mut CraftApp, t: &Tokens, mark: &cv_storage::Mark) {
+    let clock = format_clock(u64::try_from(mark.at_ms).unwrap_or(0) / 1000);
+    ui.horizontal(|ui| {
+        widgets::tag(
+            ui,
+            t,
+            &app.t_args("meetings-mark-row", &[("time", clock.into())]),
+            widgets::TagKind::Lilac,
+        );
+        if ui
+            .add(widgets::ghost_button(t, &app.t("meetings-mark-remove")).small())
+            .clicked()
+        {
+            app.send(Command::DeleteMark(mark.id));
+        }
+    });
 }
 
 /// "Speakers" row above the transcript: one pill per identified speaker; clicking one lets
@@ -955,7 +1059,13 @@ fn transcript_section(
         start_edit = st.segments.get(1).map(|s| s.id);
     }
     let segments = std::mem::take(&mut st.segments);
+    let marks = st.marks.clone();
+    let mut next_mark = 0;
     for segment in &segments {
+        while let Some(mark) = marks.get(next_mark).filter(|m| m.at_ms <= segment.start_ms) {
+            mark_row(ui, app, t, mark);
+            next_mark += 1;
+        }
         if st.editing.as_ref().is_some_and(|e| e.id == segment.id) {
             line_editor(ui, app, t, st, &speakers, &labels);
             ui.add_space(space::XS);
@@ -985,8 +1095,13 @@ fn transcript_section(
         let current = playing_ms.is_some_and(|ms| {
             ms >= segment.start_ms && ms < segment.end_ms.max(segment.start_ms + 1)
         });
+        let marked = marks
+            .iter()
+            .any(|m| m.covers(segment.start_ms, segment.end_ms));
         let fill = if current {
             t.surface_alt
+        } else if marked {
+            t.lilac
         } else {
             egui::Color32::TRANSPARENT
         };
@@ -1042,6 +1157,9 @@ fn transcript_section(
                     }
                 });
             });
+    }
+    for mark in marks.iter().skip(next_mark) {
+        mark_row(ui, app, t, mark);
     }
     put_lines_back(st, segments);
     if let (Some(secs), Some(path)) = (listen_from, audio.as_ref()) {

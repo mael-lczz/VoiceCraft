@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.3] - 2026-12-16
+
+### Added
+
+- Mark an important moment during a meeting: "★ Mark this moment" in the floating panel and on the meeting's page, or ⌃⌥M from any app. The last 30 seconds and the next 15 are highlighted in the transcript, and the summary makes sure to cover them (marked ★). A mark can be removed.
+- Folders for meetings (a subject, a client, a project…): filter at the top of the list, create, rename and delete a folder (its meetings are kept), "Move to…" for the selected meetings, and a "Folder" choice on each meeting's page.
+- The meeting pauses by itself when the Mac goes to sleep. On waking, and whenever a meeting is paused, the pill offers "Resume"; ✕ hides the offer, which comes back after 3 hours of pause.
+- "Pause the meeting" / "Resume the meeting" in the menu bar.
+- Your Vocabulary is given to the AI with summaries, merges and questions, so names and terms are spelt right ("Give my vocabulary to the AI", on by default, Settings › AI and MCP).
+
+### Changed
+
+- A summary that could not be written (automatic or asked for) is kept with the meeting: its page says why, with a "Try again" button, and the pill says so at once. This includes an automatic summary skipped because no API key was saved or another AI request was running.
+
 ## [0.6.2] - 2026-12-16
 
 ### Added

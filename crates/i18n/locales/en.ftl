@@ -303,6 +303,9 @@ pill-meeting = Meeting · { $time }
 pill-meeting-hint = Opens the meeting window. Recording continues.
 pill-meeting-paused = Meeting paused · { $time }
 pill-meeting-paused-hint = Opens the meeting window, to resume it.
+pill-paused-sleep = Meeting paused while the Mac slept
+pill-paused-reminder = Meeting paused for { $hours } h
+pill-resume = Resume
 
 ## Menu bar
 menu-open = Open VoiceCraft
@@ -310,6 +313,8 @@ menu-start-dictation = Start dictation
 menu-stop-dictation = Stop dictation
 menu-start-meeting = Start a meeting
 menu-open-meeting = Open the current meeting
+menu-pause-meeting = Pause the meeting
+menu-resume-meeting = Resume the meeting
 menu-recent = Recent dictations (click to copy)
 menu-quit = Quit VoiceCraft
 
@@ -411,6 +416,21 @@ meetings-merge-parts =
     }
 meetings-delete-selected = Delete ({ $count })
 meetings-merge-selected = Merge ({ $count })
+meetings-folder-all = All
+meetings-folder-new = Folder
+meetings-folder-new-ellipsis = New folder…
+meetings-folder-new-title = New folder
+meetings-folder-rename = Rename folder
+meetings-folder-rename-title = Rename the folder
+meetings-folder-name-hint = Folder name (a subject, a client, a project…)
+meetings-folder-create = Create
+meetings-folder-delete = Delete folder
+meetings-folder-delete-title = Delete the folder “{ $name }”?
+meetings-folder-delete-body = The meetings in it are kept: they simply no longer have a folder.
+meetings-folder-move = Move to… ({ $count })
+meetings-folder-none = No folder
+meetings-folder-label = Folder
+meetings-folder-empty = No meetings in this folder. Select meetings in “All”, then “Move to…”.
 meetings-live-excluded = The meeting being recorded is not included.
 meetings-confirm-delete-title =
     { $count ->
@@ -494,6 +514,10 @@ meetings-live-pause = Pause
 meetings-live-resume = Resume
 meetings-live-paused = Paused
 meetings-live-paused-note = Nothing is recorded and the microphone is free. You can close the computer: the meeting picks up where it stopped when you click “Resume”.
+meetings-mark = ★ Mark this moment
+meetings-mark-hint = Highlights what was just said (the last 30 seconds and the next 15) in the transcript and the summary. Shortcut: ⌃⌥M.
+meetings-mark-row = ★ Important moment · { $time }
+meetings-mark-remove = Remove
 meetings-live-note = Closing windows does not stop the recording. Use “Stop the meeting” to end it.
 
 ## Floating meeting panel
@@ -656,6 +680,8 @@ settings-task-model-main-named = Main model ({ $model })
 settings-ai-dictation = Tidying up dictations
 settings-ai-summaries = Meeting summaries
 settings-ai-mcp = AI apps access (MCP)
+settings-share-vocabulary = Give my vocabulary to the AI
+settings-share-vocabulary-hint = The words of the Vocabulary tab are sent with the transcript, so the AI spells names and technical terms right in summaries, merges and answers.
 settings-ai-cleanup-moved = Tidying up dictations with AI is set in the "AI and MCP" tab.
 settings-models-loading = Loading models…
 settings-models-refresh = Refresh
@@ -736,6 +762,8 @@ settings-pill-position-right = Bottom right
 selection-count = { $count } selected
 ai-error-billing = The provider account has no credit or billing is not enabled.
 ai-error-refused = The model refused the request.
+ai-error-no-key = No API key is saved for this provider: add it in Settings › AI and MCP.
+ai-error-busy = Another AI request was running.
 panel-stop = Stop
 nav-stats = Statistics
 title-stats = Your *statistics*
@@ -860,6 +888,12 @@ pill-alert-parts-missed =
        *[other] { $count } passages not transcribed
     }
 meeting-alert-model-not-ready = The meeting did not start: the voice model is not ready. Finish its download in Settings › Transcription, then try again.
+pill-alert-summary-failed = The summary could not be written
+meeting-alert-summary-failed = The summary could not be written. Open the meeting to see why and try again.
+pill-alert-marked = Moment marked ★
+meeting-alert-marked = Moment marked as important.
+meetings-summary-failed = The summary could not be written.
+meetings-summary-retry = Try again
 meeting-alert-mic-lost = The microphone stopped during the meeting. VoiceCraft is looking for it and resumes on its own; what was said before is kept.
 meeting-alert-mic-back = The microphone works again: the meeting goes on.
 meeting-alert-audio-not-saved = The meeting's sound can no longer be kept (disk full?). The transcript goes on.

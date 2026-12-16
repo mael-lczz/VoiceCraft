@@ -303,6 +303,9 @@ pill-meeting = Réunion · { $time }
 pill-meeting-hint = Ouvre la fenêtre de la réunion. L'enregistrement continue.
 pill-meeting-paused = Réunion en pause · { $time }
 pill-meeting-paused-hint = Ouvre la fenêtre de la réunion, pour la reprendre.
+pill-paused-sleep = Réunion mise en pause pendant la veille
+pill-paused-reminder = Réunion en pause depuis { $hours } h
+pill-resume = Reprendre
 
 ## Menu bar
 menu-open = Ouvrir VoiceCraft
@@ -310,6 +313,8 @@ menu-start-dictation = Démarrer la dictée
 menu-stop-dictation = Arrêter la dictée
 menu-start-meeting = Démarrer une réunion
 menu-open-meeting = Ouvrir la réunion en cours
+menu-pause-meeting = Mettre la réunion en pause
+menu-resume-meeting = Reprendre la réunion
 menu-recent = Dernières dictées (clic pour copier)
 menu-quit = Quitter VoiceCraft
 
@@ -411,6 +416,21 @@ meetings-merge-parts =
     }
 meetings-delete-selected = Supprimer ({ $count })
 meetings-merge-selected = Fusionner ({ $count })
+meetings-folder-all = Toutes
+meetings-folder-new = Dossier
+meetings-folder-new-ellipsis = Nouveau dossier…
+meetings-folder-new-title = Nouveau dossier
+meetings-folder-rename = Renommer le dossier
+meetings-folder-rename-title = Renommer le dossier
+meetings-folder-name-hint = Nom du dossier (une matière, un client, un projet…)
+meetings-folder-create = Créer
+meetings-folder-delete = Supprimer le dossier
+meetings-folder-delete-title = Supprimer le dossier « { $name } » ?
+meetings-folder-delete-body = Les réunions qu’il contient sont gardées : elles n’ont simplement plus de dossier.
+meetings-folder-move = Ranger dans… ({ $count })
+meetings-folder-none = Sans dossier
+meetings-folder-label = Dossier
+meetings-folder-empty = Aucune réunion dans ce dossier. Sélectionnez des réunions dans « Toutes », puis « Ranger dans… ».
 meetings-live-excluded = La réunion en cours d’enregistrement n’est pas incluse.
 meetings-confirm-delete-title =
     { $count ->
@@ -494,6 +514,10 @@ meetings-live-pause = Mettre en pause
 meetings-live-resume = Reprendre
 meetings-live-paused = En pause
 meetings-live-paused-note = Rien n’est enregistré et le micro est libéré. Vous pouvez fermer l’ordinateur : la réunion reprendra là où elle s’est arrêtée quand vous cliquerez sur « Reprendre ».
+meetings-mark = ★ Marquer ce moment
+meetings-mark-hint = Met en avant ce qui vient d’être dit (les 30 dernières secondes et les 15 suivantes) dans la transcription et le résumé. Raccourci : ⌃⌥M.
+meetings-mark-row = ★ Moment important · { $time }
+meetings-mark-remove = Retirer
 meetings-live-note = Fermer les fenêtres n’arrête pas l’enregistrement. Utilisez « Arrêter la réunion » pour le terminer.
 
 ## Floating meeting panel
@@ -656,6 +680,8 @@ settings-task-model-main-named = Modèle principal ({ $model })
 settings-ai-dictation = Mise au propre des dictées
 settings-ai-summaries = Résumés de réunion
 settings-ai-mcp = Accès des apps d’IA (MCP)
+settings-share-vocabulary = Donner mon vocabulaire à l’IA
+settings-share-vocabulary-hint = Les mots de l’onglet Vocabulaire sont envoyés avec la transcription, pour que l’IA écrive correctement les noms propres et les termes techniques dans les résumés, les fusions et les réponses.
 settings-ai-cleanup-moved = La mise au propre des dictées avec l’IA se règle dans l’onglet « IA et MCP ».
 settings-models-loading = Chargement des modèles…
 settings-models-refresh = Actualiser
@@ -740,6 +766,8 @@ selection-count =
     }
 ai-error-billing = Le compte du fournisseur n’a pas de crédit ou la facturation n’est pas activée.
 ai-error-refused = Le modèle a refusé la demande.
+ai-error-no-key = Aucune clé d’API n’est enregistrée pour ce fournisseur : ajoutez-la dans Réglages › IA et MCP.
+ai-error-busy = Une autre demande à l’IA était en cours.
 panel-stop = Arrêter
 nav-stats = Statistiques
 title-stats = Vos *statistiques*
@@ -864,6 +892,12 @@ pill-alert-parts-missed =
        *[other] { $count } passages non transcrits
     }
 meeting-alert-model-not-ready = La réunion n’a pas démarré : le modèle vocal n’est pas prêt. Terminez son téléchargement dans Réglages › Transcription, puis réessayez.
+pill-alert-summary-failed = Le résumé n’a pas pu être écrit
+meeting-alert-summary-failed = Le résumé n’a pas pu être écrit. Ouvrez la réunion pour voir pourquoi et réessayer.
+pill-alert-marked = Moment marqué ★
+meeting-alert-marked = Moment marqué comme important.
+meetings-summary-failed = Le résumé n’a pas pu être écrit.
+meetings-summary-retry = Réessayer
 meeting-alert-mic-lost = Le micro s’est coupé pendant la réunion. VoiceCraft le cherche à nouveau et reprend tout seul ; ce qui a été dit avant est gardé.
 meeting-alert-mic-back = Le micro fonctionne de nouveau : la réunion continue.
 meeting-alert-audio-not-saved = Le son de la réunion ne peut plus être gardé (disque plein ?). La transcription continue.

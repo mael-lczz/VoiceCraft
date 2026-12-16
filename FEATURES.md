@@ -167,3 +167,6 @@ Réunions fusionnées regroupées dans un cadre sous leur fusion ; statistiques 
 
 ## v0.6.2 (2026-12-16)
 Modèle d'IA au choix pour chaque tâche (dictées, résumés, questions) et tous les réglages d'IA réunis dans l'onglet « IA et MCP » ; résumés sans « Personne 1 », « Personne 2 » quand on ne connaît pas les noms ; pause d'une réunion pour fermer l'ordinateur et reprendre plus tard.
+
+## v0.6.3 (2026-12-16)
+Marquer un moment important pendant une réunion (bouton ou ⌃⌥M), repris par le résumé ; dossiers pour ranger les réunions ; échec du résumé affiché avec « Réessayer » ; pause automatique quand le Mac se met en veille, proposition de reprendre dans la pilule (et rappel après 3 h), pause et reprise dans la barre des menus ; vocabulaire donné à l'IA des résumés.

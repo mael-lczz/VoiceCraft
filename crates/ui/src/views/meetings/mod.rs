@@ -5,6 +5,7 @@ pub(crate) mod chat;
 mod correction;
 mod detail;
 pub mod export;
+mod folders;
 mod merge;
 mod pdf;
 
@@ -50,6 +51,7 @@ pub struct MeetingsView {
     all_box: chat::ChatBox,
     /// Meetings that have a recording (cached scan of the audio folder).
     audio: audio::AudioCache,
+    folders: folders::FolderBar,
 }
 
 impl Default for MeetingsView {
@@ -72,6 +74,7 @@ impl Default for MeetingsView {
             all_chat_version: None,
             all_box: chat::ChatBox::default(),
             audio: audio::AudioCache::default(),
+            folders: folders::FolderBar::default(),
         }
     }
 }
@@ -99,7 +102,7 @@ impl MeetingsView {
         match app
             .shared
             .storage
-            .list_meetings(Some(&self.query), limit, 0)
+            .list_meetings_in(Some(&self.query), self.folders.filter, limit, 0)
         {
             Ok(mut rows) => {
                 self.has_more = split_page(&mut rows, self.pages, PAGE_SIZE);
@@ -131,6 +134,9 @@ impl MeetingsView {
             self.ask_all_view(ui, app, &t);
             return;
         }
+        if self.folders.refresh(app) {
+            self.reload = true;
+        }
         if self.reload
             || self.loaded_version != Some(app.state.data_version)
             || self.query != self.applied_query
@@ -140,6 +146,11 @@ impl MeetingsView {
         self.audio.refresh(app, false);
 
         self.header(ui, app, &t);
+        if self.folders.show(ui, app, &t) {
+            self.pages = 1;
+            self.select.clear();
+            self.reload = true;
+        }
         ui.add(
             TextEdit::singleline(&mut self.query)
                 .id(Id::unique("meetings-search"))
@@ -155,7 +166,9 @@ impl MeetingsView {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if self.meetings.is_empty() {
-                    let title = if self.applied_query.is_empty() {
+                    let title = if self.folders.filter.is_some() && self.applied_query.is_empty() {
+                        app.t("meetings-folder-empty")
+                    } else if self.applied_query.is_empty() {
                         app.t("meetings-empty")
                     } else {
                         app.t("meetings-empty-search")
@@ -185,6 +198,7 @@ impl MeetingsView {
         }
 
         self.delete_dialog(ui, app, &t);
+        self.folders.dialogs(ui, app, &t);
         merge::show(ui, app, self, &t);
     }
 
@@ -331,6 +345,7 @@ impl MeetingsView {
         let (ids, _) = self.actionable(app);
         let mut merge = false;
         let mut delete = false;
+        let folders = &mut self.folders;
         widgets::floating_bar(
             ui.ctx(),
             t,
@@ -348,6 +363,7 @@ impl MeetingsView {
                 {
                     merge = true;
                 }
+                folders.move_menu(ui, app, t, &ids);
                 let delete_label = app.t_args(
                     "meetings-delete-selected",
                     &[("count", num(ids.len() as u64))],
@@ -385,6 +401,7 @@ impl MeetingsView {
             open: None,
             meetings: &self.meetings,
             audio: &self.audio,
+            folders: (self.folders.filter.is_none()).then_some(&self.folders),
         };
         let today = Local::now().date_naive();
         let days: Vec<NaiveDate> = tree
@@ -515,7 +532,11 @@ fn draw_entry(
         .position(|&i| i == entry.index)
         .unwrap_or(0);
     let has_audio = ctx.audio.has(meeting.id);
-    let row = (meeting, ctx.live, has_audio);
+    let folder = ctx
+        .folders
+        .zip(meeting.folder)
+        .and_then(|(bar, id)| bar.name(id));
+    let row = (meeting, ctx.live, has_audio, folder);
     if entry.children.is_empty() {
         if draw_row(ui, app, t, ctx.ids, position, row, select) {
             ctx.open = Some(meeting.id);
@@ -543,6 +564,7 @@ fn draw_entry(
                 let shown = RowShown {
                     meta: &meta,
                     tag: Some(&tag),
+                    folder,
                     has_audio,
                     title_size: size::HEADING,
                 };
@@ -562,7 +584,7 @@ fn draw_entry(
     }
 }
 
-/// Draws one row (no gap under it); `(meeting, live meeting, has a recording)`. `index` is the
+/// Draws one row (no gap under it); `(meeting, live meeting, has a recording, folder)`. `index` is the
 /// row's place in `ids` (the order on screen). Returns whether to open it.
 fn draw_row(
     ui: &mut Ui,
@@ -570,7 +592,7 @@ fn draw_row(
     t: &Tokens,
     ids: &[MeetingId],
     index: usize,
-    (meeting, live, has_audio): (&Meeting, Option<MeetingId>, bool),
+    (meeting, live, has_audio, folder): (&Meeting, Option<MeetingId>, bool, Option<&str>),
     select: &mut MultiSelect<MeetingId>,
 ) -> bool {
     let selected = select.contains(&meeting.id);
@@ -582,6 +604,7 @@ fn draw_row(
             let shown = RowShown {
                 meta: &meta,
                 tag: None,
+                folder,
                 has_audio,
                 title_size: size::BODY,
             };
@@ -596,6 +619,8 @@ struct RowShown<'a> {
     meta: &'a str,
     /// Lilac tag before the buttons (merged meetings: how many parts).
     tag: Option<&'a str>,
+    /// Folder of the meeting, when the list shows all folders.
+    folder: Option<&'a str>,
     has_audio: bool,
     title_size: f32,
 }
@@ -636,6 +661,9 @@ fn row_contents(
             }
             if let Some(tag) = shown.tag {
                 widgets::tag(ui, t, tag, widgets::TagKind::Lilac);
+            }
+            if let Some(folder) = shown.folder {
+                widgets::tag(ui, t, folder, widgets::TagKind::Mint);
             }
             let width = ui.available_width();
             ui.allocate_ui_with_layout(
@@ -737,6 +765,8 @@ struct RowsCtx<'a> {
     open: Option<MeetingId>,
     meetings: &'a [Meeting],
     audio: &'a audio::AudioCache,
+    /// Folders, to tag each row with its own (not when the list shows one folder).
+    folders: Option<&'a folders::FolderBar>,
 }
 
 /// Puts each loaded meeting a merge was made from inside that merge. A meeting used by
@@ -846,6 +876,8 @@ mod tests {
             summary_prompt_id: None,
             summary_language: None,
             merged_from: merged_from.iter().map(|&i| MeetingId(i)).collect(),
+            folder: None,
+            summary_error: None,
         }
     }
 

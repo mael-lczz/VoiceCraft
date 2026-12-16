@@ -207,6 +207,7 @@ impl Core {
         voice::publish(&core.services);
         pill::spawn(core.services.clone())?;
         menu::install(&core.services);
+        pause_when_sleeping(&core.services);
         thread::Builder::new()
             .name("cv-commands".into())
             .spawn(move || core.run(&commands))?;
@@ -423,6 +424,34 @@ impl Core {
                     handle.stop();
                 }
             }
+            Command::MarkMoment => {
+                if let Some(m) = sv.state.get().meeting.filter(|m| !m.is_paused()) {
+                    let at = i64::try_from(m.elapsed_ms(now_ms())).unwrap_or(0);
+                    if sv.storage.add_mark(m.id, at).is_ok() {
+                        meeting::alert(sv, cv_domain::app::MeetingAlert::Marked);
+                        sv.data_changed();
+                    }
+                }
+            }
+            Command::DeleteMark(id) => {
+                if sv.storage.delete_mark(id).is_ok() {
+                    sv.data_changed();
+                }
+            }
+            Command::PauseMeetingForSleep => {
+                if let Ok(slot) = self.meeting.lock()
+                    && let Some(handle) = slot.as_ref()
+                    && sv.state.get().meeting.is_some_and(|m| !m.is_paused())
+                {
+                    handle.set_paused(true);
+                    sv.set_state(|s| {
+                        if let Some(m) = s.meeting.as_mut() {
+                            m.paused_by_sleep = true;
+                        }
+                    });
+                    cv_storage::diagnostic::log("meeting", "the Mac goes to sleep: meeting paused");
+                }
+            }
             Command::SetMeetingPaused(paused) => {
                 if let Ok(slot) = self.meeting.lock()
                     && let Some(handle) = slot.as_ref()
@@ -531,6 +560,33 @@ fn apply_window_settings(sv: &Services) {
     });
 }
 
+/// Most time the Mac's sleep waits for the meeting to let the microphone go.
+const SLEEP_WAIT: Duration = Duration::from_secs(2);
+
+/// A meeting that records is paused when the Mac goes to sleep (lid closed, Apple menu ›
+/// Sleep); on waking, the pill offers to resume it.
+fn pause_when_sleeping(sv: &Services) {
+    let sv = sv.clone();
+    cv_platform_macos::power::on_sleep_and_wake(move |event| {
+        use cv_platform_macos::power::SleepEvent;
+        match event {
+            SleepEvent::WillSleep => {
+                if !sv.state.get().meeting.is_some_and(|m| !m.is_paused()) {
+                    return;
+                }
+                let _ = sv.commands.send(Command::PauseMeetingForSleep);
+                let started = std::time::Instant::now();
+                while started.elapsed() < SLEEP_WAIT
+                    && sv.state.get().meeting.is_some_and(|m| !m.is_paused())
+                {
+                    thread::sleep(Duration::from_millis(50));
+                }
+            }
+            SleepEvent::DidWake => menu::refresh(&sv),
+        }
+    });
+}
+
 /// Shared slot for the shortcut recorder (`Some` while recording a new shortcut).
 pub type Capture = Arc<Mutex<Option<cv_dictation::ShortcutRecorder>>>;
 
@@ -559,6 +615,17 @@ fn start_hotkey(
             }
             return ev.kind != cv_platform_macos::hotkey::KeyKind::FlagsChanged;
         }
+        // ⌃⌥M marks the moment while a meeting records (other apps never see it then).
+        if is_mark_shortcut(ev)
+            && sv
+                .state
+                .get()
+                .meeting
+                .is_some_and(|meeting| !meeting.is_paused())
+        {
+            let _ = sv.commands.send(Command::MarkMoment);
+            return true;
+        }
         let Ok(mut m) = machine.lock() else {
             return false;
         };
@@ -568,6 +635,17 @@ fn start_hotkey(
         }
         decision.swallow
     }))
+}
+
+/// ⌃⌥M (the key typing "m" with the current keyboard layout), pressed.
+fn is_mark_shortcut(ev: cv_platform_macos::hotkey::KeyEvent) -> bool {
+    let m = ev.modifiers;
+    ev.kind == cv_platform_macos::hotkey::KeyKind::Down
+        && m.control
+        && m.option
+        && !m.command
+        && !m.shift
+        && Some(ev.key_code) == cv_platform_macos::paste::key_code_for('m')
 }
 
 /// Local date and time for prompts ("2026-11-27 14:05").

@@ -230,6 +230,8 @@ mod tests {
             summary_prompt_id: None,
             summary_language: None,
             merged_from: Vec::new(),
+            folder: None,
+            summary_error: None,
         }
     }
 

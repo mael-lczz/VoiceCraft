@@ -558,6 +558,9 @@ pub struct AiSettings {
     pub anthropic: CloudSettings,
     pub openai_cloud: CloudSettings,
     pub mistral: CloudSettings,
+    /// Give the words of Vocabulary to the AI with summaries, merges and questions, so names
+    /// and terms are spelt right.
+    pub share_vocabulary: bool,
 }
 
 /// Default Claude model offered for summaries.
@@ -581,6 +584,7 @@ impl Default for AiSettings {
                 model: DEFAULT_MISTRAL_MODEL.to_owned(),
                 tasks: TaskModels::default(),
             },
+            share_vocabulary: true,
         }
     }
 }
@@ -1032,6 +1036,7 @@ mod tests {
         let old: AiSettings =
             serde_json::from_str(r#"{"provider":"mistral","mistral":{"model":"m"}}"#).unwrap();
         assert_eq!(old.mistral.tasks, TaskModels::default());
+        assert!(old.share_vocabulary, "on for settings written before 0.6.3");
         assert_eq!(old.model_for(AiJob::Summary), "m");
     }
 

@@ -7,7 +7,7 @@ pub mod ids;
 pub mod settings;
 
 pub use activity::{Activity, ActivityGuard, ActivityKind, ActivitySnapshot};
-pub use ids::{HistoryId, MeetingId, PromptId, SegmentId, VocabId};
+pub use ids::{FolderId, HistoryId, MarkId, MeetingId, PromptId, SegmentId, VocabId};
 pub use settings::{
     AiJob, AiSettings, AppCategory, AppStyles, AutoSummary, DeletedStats, DictationSettings,
     HistorySettings, Hotkey, HotkeyMode, InputSensitivity, MeetingSettings, Modifiers,

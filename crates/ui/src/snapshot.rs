@@ -22,6 +22,8 @@ enum Screen {
     MeetingLineEdit,
     MeetingRetranscribing,
     MeetingTab(MeetingTab),
+    /// The newest meeting, whose summary could not be written.
+    SummaryFailed,
     PromptsChat,
     AskAll,
     Search,
@@ -131,6 +133,7 @@ const STEPS: &[(&str, Screen, bool)] = &[
     ("32-stats", Screen::Section(Section::Stats), false),
     ("33-stats-dark", Screen::Section(Section::Stats), true),
     ("37-delete-dialog", Screen::DeleteDialog, false),
+    ("39-meeting-summary-failed", Screen::SummaryFailed, false),
     ("38-delete-dialog-dark", Screen::DeleteDialog, true),
     (
         "27-meeting-chat-dark",
@@ -230,6 +233,12 @@ impl Tour {
                 app.section = Section::Meetings;
                 app.requested_meeting = app.meetings.last_meeting_id();
                 app.meetings.tour_tab(tab);
+            }
+            Screen::SummaryFailed => {
+                app.onboarding_forced = false;
+                app.section = Section::Meetings;
+                app.requested_meeting = app.meetings.first_meeting_id();
+                app.meetings.tour_tab(MeetingTab::Summary);
             }
             Screen::Search => {
                 app.onboarding_forced = false;

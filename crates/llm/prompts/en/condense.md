@@ -4,3 +4,5 @@ Keep: names of people, companies and products; numbers, amounts, dates and deadl
 Drop: greetings, filler words, repetitions, small talk and anything without informational value.
 
 Output a plain bulleted list in chronological order. Do not add an introduction, a conclusion or any interpretation, and never invent anything. The transcript may contain recognition errors: keep doubtful words as they are rather than correct them by guessing.
+
+A line starting with ★ was marked important by the user: keep ★ in front of what comes from it.

@@ -6,7 +6,9 @@ mod chat;
 mod db;
 pub mod diagnostic;
 mod error;
+mod folders;
 mod history;
+mod marks;
 mod meeting_audio;
 mod meetings;
 mod paths;
@@ -23,7 +25,9 @@ pub use backup::{
 pub use chat::ChatMessage;
 pub use db::{MIGRATIONS, Storage};
 pub use error::StorageError;
+pub use folders::Folder;
 pub use history::{HistoryEntry, NewHistoryEntry};
+pub use marks::{MARK_AFTER_MS, MARK_BEFORE_MS, Mark};
 pub mod audio {
     //! Meeting recordings kept on disk.
     pub use crate::meeting_audio::*;

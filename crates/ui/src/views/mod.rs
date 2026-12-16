@@ -147,6 +147,8 @@ pub fn ai_failure_text(app: &CraftApp, kind: FailureKind) -> String {
         FailureKind::AiRateLimited => app.t("ai-error-rate-limited"),
         FailureKind::AiBilling => app.t("ai-error-billing"),
         FailureKind::AiRefused => app.t("ai-error-refused"),
+        FailureKind::AiNoKey => app.t("ai-error-no-key"),
+        FailureKind::AiBusy => app.t("ai-error-busy"),
         _ => app.t("ai-error-other"),
     }
 }

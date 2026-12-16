@@ -87,6 +87,41 @@ pub enum FailureKind {
     AiBilling,
     /// The model declined the request.
     AiRefused,
+    /// No API key is saved for the provider.
+    AiNoKey,
+    /// Another AI request was running.
+    AiBusy,
+}
+
+impl FailureKind {
+    /// AI failures as stored with a meeting whose summary could not be written.
+    const AI_KEYS: [(Self, &'static str); 9] = [
+        (Self::AiOffline, "offline"),
+        (Self::AiAuth, "auth"),
+        (Self::AiModelNotFound, "model_not_found"),
+        (Self::AiRateLimited, "rate_limited"),
+        (Self::AiOther, "other"),
+        (Self::AiBilling, "billing"),
+        (Self::AiRefused, "refused"),
+        (Self::AiNoKey, "no_key"),
+        (Self::AiBusy, "busy"),
+    ];
+
+    /// Stable key of an AI failure ("other" for the rest).
+    pub fn ai_key(self) -> &'static str {
+        Self::AI_KEYS
+            .iter()
+            .find(|(k, _)| *k == self)
+            .map_or("other", |(_, key)| key)
+    }
+
+    /// The AI failure of a stored key (unknown keys read as `AiOther`).
+    pub fn from_ai_key(key: &str) -> Self {
+        Self::AI_KEYS
+            .iter()
+            .find(|(_, k)| *k == key)
+            .map_or(Self::AiOther, |(kind, _)| *kind)
+    }
 }
 
 /// Download of a speech model other than the one in use (Settings › Transcription).
@@ -135,12 +170,31 @@ pub struct LiveMeeting {
     pub paused_ms: u64,
     /// When the current pause began (nothing is recorded until "Resume").
     pub paused_since_ms: Option<u64>,
+    /// The current pause was made by the Mac going to sleep.
+    pub paused_by_sleep: bool,
+    /// When the pill's "Resume" offer was dismissed (✕) during the current pause.
+    pub resume_offer_hidden_at: Option<u64>,
 }
 
 impl LiveMeeting {
     /// Whether the meeting is paused.
     pub fn is_paused(&self) -> bool {
         self.paused_since_ms.is_some()
+    }
+
+    /// How long the pill waits before offering again to resume a paused meeting.
+    pub const PAUSE_REMINDER_MS: u64 = 3 * 3_600_000;
+
+    /// Whether the pill offers to resume the paused meeting at `now_ms`: from the start of the
+    /// pause until dismissed, then again every [`Self::PAUSE_REMINDER_MS`] of pause.
+    pub fn offers_resume(&self, now_ms: u64) -> bool {
+        let Some(since) = self.paused_since_ms else {
+            return false;
+        };
+        let reminders = now_ms.saturating_sub(since) / Self::PAUSE_REMINDER_MS;
+        let last_due = since + reminders * Self::PAUSE_REMINDER_MS;
+        self.resume_offer_hidden_at
+            .is_none_or(|hidden| hidden < since || (reminders > 0 && hidden < last_due))
     }
 
     /// Recorded time at `now_ms`: pauses do not count.
@@ -169,6 +223,17 @@ pub enum MeetingAlert {
     AudioNotSaved,
     /// Passages that could not be transcribed (the recording, if kept, still has them).
     PartsMissed(u32),
+    /// The summary of a meeting could not be written (the meeting shows why, with "Retry").
+    SummaryFailed,
+    /// A moment was marked important.
+    Marked,
+}
+
+impl MeetingAlert {
+    /// Whether the alert reports a problem (red dot in the pill).
+    pub fn is_error(self) -> bool {
+        !matches!(self, Self::MicBack | Self::Marked)
+    }
 }
 
 /// A long AI task (summary, merge) in progress or finished.
@@ -395,6 +460,11 @@ pub enum Command {
     StartMeeting,
     /// Only sent by the Stop button of a meeting view.
     StopMeeting,
+    /// The Mac is going to sleep: pause the meeting if it records (the pill offers to resume).
+    PauseMeetingForSleep,
+    /// Mark the current moment of the recording meeting as important (button or ⌃⌥M).
+    MarkMoment,
+    DeleteMark(crate::ids::MarkId),
     SetMeetingMicMuted(bool),
     /// Pause (`true`) or resume the meeting: while paused the microphone and the system audio
     /// are released and nothing is recorded, but the meeting stays open.
@@ -474,6 +544,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ai_failures_are_stored_by_key() {
+        for (kind, _) in FailureKind::AI_KEYS {
+            assert_eq!(FailureKind::from_ai_key(kind.ai_key()), kind);
+        }
+        assert_eq!(FailureKind::from_ai_key("later"), FailureKind::AiOther);
+        assert_eq!(FailureKind::Storage.ai_key(), "other");
+    }
+
+    #[test]
     fn pauses_do_not_count_in_the_elapsed_time() {
         let mut m = LiveMeeting {
             id: MeetingId(1),
@@ -484,6 +563,8 @@ mod tests {
             capturing_system_audio: false,
             paused_ms: 0,
             paused_since_ms: None,
+            paused_by_sleep: false,
+            resume_offer_hidden_at: None,
         };
         assert_eq!(m.elapsed_ms(61_000), 60_000);
         m.paused_since_ms = Some(61_000);
@@ -492,5 +573,37 @@ mod tests {
         m.paused_since_ms = None;
         m.paused_ms = 3_600_000;
         assert_eq!(m.elapsed_ms(3_671_000), 70_000);
+    }
+
+    #[test]
+    fn the_resume_offer_comes_back_every_three_hours() {
+        const H: u64 = 3_600_000;
+        let mut m = LiveMeeting {
+            id: MeetingId(1),
+            started_at_ms: 0,
+            mic_muted: false,
+            mic_lost: false,
+            pending_segments: 0,
+            capturing_system_audio: false,
+            paused_ms: 0,
+            paused_since_ms: None,
+            paused_by_sleep: false,
+            resume_offer_hidden_at: None,
+        };
+        assert!(!m.offers_resume(H));
+        m.paused_since_ms = Some(H);
+        assert!(m.offers_resume(H + 1));
+        m.resume_offer_hidden_at = Some(H + 60_000);
+        assert!(!m.offers_resume(2 * H));
+        assert!(
+            m.offers_resume(4 * H),
+            "three hours of pause: offered again"
+        );
+        m.resume_offer_hidden_at = Some(4 * H + 1);
+        assert!(!m.offers_resume(6 * H));
+        assert!(m.offers_resume(7 * H));
+        // A dismissal from an earlier pause does not hide a new one.
+        m.paused_since_ms = Some(8 * H);
+        assert!(m.offers_resume(8 * H + 1));
     }
 }
